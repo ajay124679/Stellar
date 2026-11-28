@@ -25,19 +25,44 @@ pub enum Event {
     TargetInfoChanged(TargetInfo),
     TargetDestroyed(TargetId),
     TargetCrashed(TargetId),
-    AttachedToTarget { session_id: SessionId, target: TargetInfo },
-    DetachedFromTarget { session_id: SessionId, target_id: Option<TargetId> },
+    AttachedToTarget {
+        session_id: SessionId,
+        target: TargetInfo,
+    },
+    DetachedFromTarget {
+        session_id: SessionId,
+        target_id: Option<TargetId>,
+    },
     /// A frame committed a navigation (full document load).
-    FrameNavigated { frame_id: String, parent_id: Option<String>, url: String },
+    FrameNavigated {
+        frame_id: String,
+        parent_id: Option<String>,
+        url: String,
+    },
     /// Same-document navigation (history API / fragment) — SPA route changes.
-    NavigatedWithinDocument { frame_id: String, url: String },
+    NavigatedWithinDocument {
+        frame_id: String,
+        url: String,
+    },
     DomContentEventFired,
     LoadEventFired,
-    ExecutionContextCreated { id: i64, name: String, origin: String, frame_id: Option<String>, is_default: bool },
+    ExecutionContextCreated {
+        id: i64,
+        name: String,
+        origin: String,
+        frame_id: Option<String>,
+        is_default: bool,
+    },
     ExecutionContextsCleared,
-    BindingCalled { name: String, payload: String, execution_context_id: i64 },
+    BindingCalled {
+        name: String,
+        payload: String,
+        execution_context_id: i64,
+    },
     /// The inspected target asked us to go away (e.g. closed, or another client took over).
-    InspectorDetached { reason: String },
+    InspectorDetached {
+        reason: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -136,17 +161,29 @@ impl RawEvent {
             }
         }
         Some(match self.method.as_str() {
-            "Target.targetCreated" => Event::TargetCreated(p::<TargetInfoParams>(self)?.target_info),
-            "Target.targetInfoChanged" => Event::TargetInfoChanged(p::<TargetInfoParams>(self)?.target_info),
-            "Target.targetDestroyed" => Event::TargetDestroyed(p::<TargetIdParams>(self)?.target_id),
+            "Target.targetCreated" => {
+                Event::TargetCreated(p::<TargetInfoParams>(self)?.target_info)
+            }
+            "Target.targetInfoChanged" => {
+                Event::TargetInfoChanged(p::<TargetInfoParams>(self)?.target_info)
+            }
+            "Target.targetDestroyed" => {
+                Event::TargetDestroyed(p::<TargetIdParams>(self)?.target_id)
+            }
             "Target.targetCrashed" => Event::TargetCrashed(p::<TargetIdParams>(self)?.target_id),
             "Target.attachedToTarget" => {
                 let a = p::<Attached>(self)?;
-                Event::AttachedToTarget { session_id: a.session_id, target: a.target_info }
+                Event::AttachedToTarget {
+                    session_id: a.session_id,
+                    target: a.target_info,
+                }
             }
             "Target.detachedFromTarget" => {
                 let d = p::<Detached>(self)?;
-                Event::DetachedFromTarget { session_id: d.session_id, target_id: d.target_id }
+                Event::DetachedFromTarget {
+                    session_id: d.session_id,
+                    target_id: d.target_id,
+                }
             }
             "Page.frameNavigated" => {
                 let f = p::<FrameNav>(self)?.frame;
@@ -154,17 +191,27 @@ impl RawEvent {
                     Some(frag) if !frag.is_empty() => format!("{}{}", f.url, frag),
                     _ => f.url,
                 };
-                Event::FrameNavigated { frame_id: f.id, parent_id: f.parent_id, url }
+                Event::FrameNavigated {
+                    frame_id: f.id,
+                    parent_id: f.parent_id,
+                    url,
+                }
             }
             "Page.navigatedWithinDocument" => {
                 let w = p::<WithinDoc>(self)?;
-                Event::NavigatedWithinDocument { frame_id: w.frame_id, url: w.url }
+                Event::NavigatedWithinDocument {
+                    frame_id: w.frame_id,
+                    url: w.url,
+                }
             }
             "Page.domContentEventFired" => Event::DomContentEventFired,
             "Page.loadEventFired" => Event::LoadEventFired,
             "Runtime.executionContextCreated" => {
                 let c = p::<CtxCreated>(self)?.context;
-                let aux = c.aux_data.unwrap_or(AuxData { frame_id: None, is_default: false });
+                let aux = c.aux_data.unwrap_or(AuxData {
+                    frame_id: None,
+                    is_default: false,
+                });
                 Event::ExecutionContextCreated {
                     id: c.id,
                     name: c.name,
@@ -176,9 +223,15 @@ impl RawEvent {
             "Runtime.executionContextsCleared" => Event::ExecutionContextsCleared,
             "Runtime.bindingCalled" => {
                 let b = p::<Binding>(self)?;
-                Event::BindingCalled { name: b.name, payload: b.payload, execution_context_id: b.execution_context_id }
+                Event::BindingCalled {
+                    name: b.name,
+                    payload: b.payload,
+                    execution_context_id: b.execution_context_id,
+                }
             }
-            "Inspector.detached" => Event::InspectorDetached { reason: p::<InspDetached>(self)?.reason },
+            "Inspector.detached" => Event::InspectorDetached {
+                reason: p::<InspDetached>(self)?.reason,
+            },
             _ => return None,
         })
     }
@@ -190,12 +243,19 @@ mod tests {
     use serde_json::json;
 
     fn raw(method: &str, params: Value) -> RawEvent {
-        RawEvent { method: method.into(), session_id: None, params }
+        RawEvent {
+            method: method.into(),
+            session_id: None,
+            params,
+        }
     }
 
     #[test]
     fn decodes_target_lifecycle() {
-        let e = raw("Target.targetCreated", json!({"targetInfo":{"targetId":"T","type":"page","title":"Steam","url":"u","attached":false}}));
+        let e = raw(
+            "Target.targetCreated",
+            json!({"targetInfo":{"targetId":"T","type":"page","title":"Steam","url":"u","attached":false}}),
+        );
         assert!(matches!(e.decode(), Some(Event::TargetCreated(t)) if t.title == "Steam"));
         let e = raw("Target.targetDestroyed", json!({"targetId":"T"}));
         assert!(matches!(e.decode(), Some(Event::TargetDestroyed(id)) if id.as_str() == "T"));
@@ -203,19 +263,43 @@ mod tests {
 
     #[test]
     fn decodes_navigation_with_fragment() {
-        let e = raw("Page.frameNavigated", json!({"frame":{"id":"F","url":"https://x/","urlFragment":"#/a","loaderId":"L","securityOrigin":"","mimeType":"text/html"},"type":"Navigation"}));
-        assert!(matches!(e.decode(), Some(Event::FrameNavigated { url, parent_id: None, .. }) if url == "https://x/#/a"));
+        let e = raw(
+            "Page.frameNavigated",
+            json!({"frame":{"id":"F","url":"https://x/","urlFragment":"#/a","loaderId":"L","securityOrigin":"","mimeType":"text/html"},"type":"Navigation"}),
+        );
+        assert!(
+            matches!(e.decode(), Some(Event::FrameNavigated { url, parent_id: None, .. }) if url == "https://x/#/a")
+        );
     }
 
     #[test]
     fn decodes_context_created() {
-        let e = raw("Runtime.executionContextCreated", json!({"context":{"id":7,"origin":"o","name":"stellar:x","uniqueId":"u","auxData":{"isDefault":false,"type":"isolated","frameId":"F"}}}));
-        assert!(matches!(e.decode(), Some(Event::ExecutionContextCreated { id: 7, is_default: false, frame_id: Some(_), .. })));
+        let e = raw(
+            "Runtime.executionContextCreated",
+            json!({"context":{"id":7,"origin":"o","name":"stellar:x","uniqueId":"u","auxData":{"isDefault":false,"type":"isolated","frameId":"F"}}}),
+        );
+        assert!(matches!(
+            e.decode(),
+            Some(Event::ExecutionContextCreated {
+                id: 7,
+                is_default: false,
+                frame_id: Some(_),
+                ..
+            })
+        ));
     }
 
     #[test]
     fn unknown_and_malformed_are_none() {
-        assert!(raw("Network.requestWillBeSent", json!({})).decode().is_none());
-        assert!(raw("Target.targetCreated", json!({"nope":1})).decode().is_none());
+        assert!(
+            raw("Network.requestWillBeSent", json!({}))
+                .decode()
+                .is_none()
+        );
+        assert!(
+            raw("Target.targetCreated", json!({"nope":1}))
+                .decode()
+                .is_none()
+        );
     }
 }

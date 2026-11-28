@@ -25,7 +25,12 @@ pub struct Evaluate {
 impl Evaluate {
     /// Evaluate and return the result by value — the common case.
     pub fn value(expression: impl Into<String>) -> Self {
-        Self { expression: expression.into(), return_by_value: Some(true), silent: Some(true), ..Self::default() }
+        Self {
+            expression: expression.into(),
+            return_by_value: Some(true),
+            silent: Some(true),
+            ..Self::default()
+        }
     }
 
     pub fn in_context(mut self, id: i64) -> Self {
@@ -83,9 +88,16 @@ pub struct ExceptionDetails {
 
 impl ExceptionDetails {
     pub fn describe(&self) -> String {
-        let detail = self.exception.as_ref().and_then(|e| e.description.clone()).unwrap_or_default();
+        let detail = self
+            .exception
+            .as_ref()
+            .and_then(|e| e.description.clone())
+            .unwrap_or_default();
         if detail.is_empty() {
-            format!("{} at {}:{}", self.text, self.line_number, self.column_number)
+            format!(
+                "{} at {}:{}",
+                self.text, self.line_number, self.column_number
+            )
         } else {
             detail
         }

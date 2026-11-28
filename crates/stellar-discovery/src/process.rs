@@ -36,7 +36,10 @@ impl ProcessInfo {
             })
             .unwrap_or_else(|| self.name.clone());
         let lower = raw.to_ascii_lowercase();
-        lower.strip_suffix(".exe").map(str::to_owned).unwrap_or(lower)
+        lower
+            .strip_suffix(".exe")
+            .map(str::to_owned)
+            .unwrap_or(lower)
     }
 }
 
@@ -66,7 +69,11 @@ impl ProcessSource for SystemProcesses {
             .map(|p| ProcessInfo {
                 pid: p.pid().as_u32(),
                 name: p.name().to_string_lossy().into_owned(),
-                cmd: p.cmd().iter().map(|s| s.to_string_lossy().into_owned()).collect(),
+                cmd: p
+                    .cmd()
+                    .iter()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .collect(),
                 exe: p.exe().map(Path::to_path_buf),
             })
             .collect()
@@ -98,13 +105,21 @@ mod tests {
 
     #[test]
     fn stem_prefers_exe_and_strips_suffix() {
-        let proc_ = p("steamwebhelper.", &[], Some(r"C:/Steam/bin/cef/steamwebhelper.exe"));
+        let proc_ = p(
+            "steamwebhelper.",
+            &[],
+            Some(r"C:/Steam/bin/cef/steamwebhelper.exe"),
+        );
         assert_eq!(proc_.stem(), "steamwebhelper");
     }
 
     #[test]
     fn stem_from_collapsed_argv() {
-        let proc_ = p("steamwebhelp", &["/opt/steam/ubuntu12_64/steamwebhelper -lang=en --type=gpu"], None);
+        let proc_ = p(
+            "steamwebhelp",
+            &["/opt/steam/ubuntu12_64/steamwebhelper -lang=en --type=gpu"],
+            None,
+        );
         assert_eq!(proc_.stem(), "steamwebhelper");
     }
 

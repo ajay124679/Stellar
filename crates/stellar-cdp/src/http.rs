@@ -37,7 +37,10 @@ pub async fn get_json<T: DeserializeOwned>(
     timeout: Duration,
 ) -> Result<T, HttpError> {
     let body = get(addr, path, timeout).await?;
-    serde_json::from_slice(&body).map_err(|source| HttpError::Json { addr: addr.to_string(), source })
+    serde_json::from_slice(&body).map_err(|source| HttpError::Json {
+        addr: addr.to_string(),
+        source,
+    })
 }
 
 /// GET `path`, returning the body of a 2xx response.
@@ -45,15 +48,24 @@ pub async fn get(addr: SocketAddr, path: &str, timeout: Duration) -> Result<Vec<
     let addr_s = addr.to_string();
     match tokio::time::timeout(timeout, get_inner(addr, &addr_s, path)).await {
         Ok(r) => r,
-        Err(_) => Err(HttpError::Timeout { addr: addr_s, after: timeout }),
+        Err(_) => Err(HttpError::Timeout {
+            addr: addr_s,
+            after: timeout,
+        }),
     }
 }
 
 async fn get_inner(addr: SocketAddr, addr_s: &str, path: &str) -> Result<Vec<u8>, HttpError> {
     let mut stream = TcpStream::connect(addr)
         .await
-        .map_err(|source| HttpError::Connect { addr: addr_s.to_owned(), source })?;
-    let io = |source| HttpError::Io { addr: addr_s.to_owned(), source };
+        .map_err(|source| HttpError::Connect {
+            addr: addr_s.to_owned(),
+            source,
+        })?;
+    let io = |source| HttpError::Io {
+        addr: addr_s.to_owned(),
+        source,
+    };
 
     let req = format!(
         "GET {path} HTTP/1.1\r\nHost: {addr_s}\r\nAccept: application/json\r\nConnection: close\r\nUser-Agent: stellar\r\n\r\n"
@@ -77,10 +89,14 @@ async fn get_inner(addr: SocketAddr, addr_s: &str, path: &str) -> Result<Vec<u8>
         }
         // Stop as soon as a Content-Length body is complete; some servers
         // ignore `Connection: close` and would otherwise keep us waiting.
-        if let Some(Head { body_start, framing: Framing::Length(len), .. }) = parsed {
-            if raw.len() >= body_start + len {
-                break;
-            }
+        if let Some(Head {
+            body_start,
+            framing: Framing::Length(len),
+            ..
+        }) = parsed
+            && raw.len() >= body_start + len
+        {
+            break;
         }
     }
 
@@ -91,7 +107,11 @@ async fn get_inner(addr: SocketAddr, addr_s: &str, path: &str) -> Result<Vec<u8>
             .ok_or_else(|| malformed(addr_s, "connection closed before headers"))?,
     };
     if !(200..300).contains(&head.status) {
-        return Err(HttpError::Status { addr: addr_s.to_owned(), path: path.to_owned(), status: head.status });
+        return Err(HttpError::Status {
+            addr: addr_s.to_owned(),
+            path: path.to_owned(),
+            status: head.status,
+        });
     }
     let body = &raw[head.body_start..];
     match head.framing {
@@ -107,7 +127,10 @@ async fn get_inner(addr: SocketAddr, addr_s: &str, path: &str) -> Result<Vec<u8>
 }
 
 fn malformed(addr: &str, reason: &str) -> HttpError {
-    HttpError::Malformed { addr: addr.to_owned(), reason: reason.to_owned() }
+    HttpError::Malformed {
+        addr: addr.to_owned(),
+        reason: reason.to_owned(),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +150,11 @@ struct Head {
 /// `Ok(None)` means "need more bytes".
 fn parse_head(raw: &[u8]) -> Result<Option<Head>, &'static str> {
     let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
-        return if raw.len() > 64 * 1024 { Err("headers too large") } else { Ok(None) };
+        return if raw.len() > 64 * 1024 {
+            Err("headers too large")
+        } else {
+            Ok(None)
+        };
     };
     let text = std::str::from_utf8(&raw[..end]).map_err(|_| "headers are not UTF-8")?;
     let mut lines = text.split("\r\n");
@@ -137,26 +164,40 @@ fn parse_head(raw: &[u8]) -> Result<Option<Head>, &'static str> {
     if !proto.starts_with("HTTP/1.") {
         return Err("not an HTTP/1.x response");
     }
-    let status = parts.next().and_then(|s| s.parse().ok()).ok_or("bad status code")?;
+    let status = parts
+        .next()
+        .and_then(|s| s.parse().ok())
+        .ok_or("bad status code")?;
 
     let mut framing = Framing::UntilClose;
     for line in lines {
-        let Some((name, value)) = line.split_once(':') else { continue };
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
         let value = value.trim();
         if name.eq_ignore_ascii_case("content-length") {
             framing = Framing::Length(value.parse().map_err(|_| "bad Content-Length")?);
-        } else if name.eq_ignore_ascii_case("transfer-encoding") && value.to_ascii_lowercase().contains("chunked") {
+        } else if name.eq_ignore_ascii_case("transfer-encoding")
+            && value.to_ascii_lowercase().contains("chunked")
+        {
             framing = Framing::Chunked;
             break;
         }
     }
-    Ok(Some(Head { status, body_start: end + 4, framing }))
+    Ok(Some(Head {
+        status,
+        body_start: end + 4,
+        framing,
+    }))
 }
 
 fn decode_chunked(mut body: &[u8]) -> Result<Vec<u8>, &'static str> {
     let mut out = Vec::new();
     loop {
-        let line_end = body.windows(2).position(|w| w == b"\r\n").ok_or("truncated chunk size")?;
+        let line_end = body
+            .windows(2)
+            .position(|w| w == b"\r\n")
+            .ok_or("truncated chunk size")?;
         let size_str = std::str::from_utf8(&body[..line_end]).map_err(|_| "bad chunk size")?;
         let size_str = size_str.split(';').next().unwrap_or_default().trim();
         let size = usize::from_str_radix(size_str, 16).map_err(|_| "bad chunk size")?;
@@ -199,7 +240,10 @@ mod tests {
         let start = std::time::Instant::now();
         let v = version(addr, T).await.unwrap();
         assert_eq!(v.browser, "Chr/1");
-        assert!(start.elapsed() < Duration::from_millis(250), "did not wait for close");
+        assert!(
+            start.elapsed() < Duration::from_millis(250),
+            "did not wait for close"
+        );
     }
 
     #[tokio::test]
@@ -213,13 +257,19 @@ mod tests {
     #[tokio::test]
     async fn non_2xx_is_status_error() {
         let addr = serve_once(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n").await;
-        assert!(matches!(version(addr, T).await, Err(HttpError::Status { status: 404, .. })));
+        assert!(matches!(
+            version(addr, T).await,
+            Err(HttpError::Status { status: 404, .. })
+        ));
     }
 
     #[tokio::test]
     async fn garbage_is_malformed() {
         let addr = serve_once(b"SSH-2.0-OpenSSH_9.6\r\n\r\n").await;
-        assert!(matches!(version(addr, T).await, Err(HttpError::Malformed { .. })));
+        assert!(matches!(
+            version(addr, T).await,
+            Err(HttpError::Malformed { .. })
+        ));
     }
 
     #[tokio::test]
@@ -227,7 +277,10 @@ mod tests {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = l.local_addr().unwrap();
         drop(l);
-        assert!(matches!(version(addr, T).await, Err(HttpError::Connect { .. })));
+        assert!(matches!(
+            version(addr, T).await,
+            Err(HttpError::Connect { .. })
+        ));
     }
 
     #[tokio::test]

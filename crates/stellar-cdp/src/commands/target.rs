@@ -23,6 +23,22 @@ command!(GetTargets, "Target.getTargets", GetTargetsResponse);
 
 /// Attach to a target. Stellar always uses `flatten: true`, so the returned
 /// session is addressed by `sessionId` on the browser socket.
+/// Fresh info for one target. Stellar calls this after loads and navigations
+/// because not every Chromium/CEF build emits `targetInfoChanged` when only
+/// `document.title` changes.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GetTargetInfo {
+    pub target_id: TargetId,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GetTargetInfoResponse {
+    pub target_info: TargetInfo,
+}
+command!(GetTargetInfo, "Target.getTargetInfo", GetTargetInfoResponse);
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachToTarget {
@@ -32,7 +48,10 @@ pub struct AttachToTarget {
 
 impl AttachToTarget {
     pub fn flat(target_id: TargetId) -> Self {
-        Self { target_id, flatten: true }
+        Self {
+            target_id,
+            flatten: true,
+        }
     }
 }
 
@@ -41,7 +60,11 @@ impl AttachToTarget {
 pub struct AttachToTargetResponse {
     pub session_id: SessionId,
 }
-command!(AttachToTarget, "Target.attachToTarget", AttachToTargetResponse);
+command!(
+    AttachToTarget,
+    "Target.attachToTarget",
+    AttachToTargetResponse
+);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
