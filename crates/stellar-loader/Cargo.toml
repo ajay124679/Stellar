@@ -1,0 +1,29 @@
+[package]
+name = "stellar-loader"
+description = "Scan, validate, watch and compile Stellar themes and plugins."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+stellar-core.workspace = true
+stellar-manifest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+toml = "1"
+semver = "1"
+notify = "8.2"
+
+[dev-dependencies]
+stellar-testkit = { path = "../stellar-testkit" }
+tempfile = "3"
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

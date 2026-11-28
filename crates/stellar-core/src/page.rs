@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -61,7 +62,9 @@ pub(crate) enum Report {
 }
 
 struct AppliedItem {
+    /// DOM key (`set/item`).
     key: String,
+    revision: u64,
     world: World,
     is_style: bool,
     script_id: String,
@@ -73,11 +76,24 @@ struct AppliedSet {
     teardown: Option<(World, String)>,
 }
 
-fn set_revision(set: &InjectionSet) -> u64 {
+/// The items of `set` that apply to a page — and the revision of exactly
+/// that subset, so a page whose kind changes gets the right items even when
+/// the set as a whole still matches.
+fn effective<'a>(
+    set: &'a InjectionSet,
+    kind: PageKind,
+    title: &str,
+    url: &str,
+) -> (Vec<&'a Injection>, u64) {
+    let items: Vec<&Injection> = set
+        .items
+        .iter()
+        .filter(|i| i.applies_to(kind, title, url))
+        .collect();
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    set.items.hash(&mut h);
+    items.hash(&mut h);
     set.teardown.hash(&mut h);
-    h.finish()
+    (items, h.finish())
 }
 
 pub(crate) struct PageWorker {
@@ -199,27 +215,26 @@ impl PageWorker {
     /// Make this page match `desired`. Idempotent; returns early only when
     /// the target or connection is gone.
     async fn reconcile(&mut self, desired: &[InjectionSet]) -> Result<(), CdpError> {
-        let wanted: Vec<&InjectionSet> = desired
+        let (kind, title, url) = (self.kind, self.info.title.clone(), self.info.url.clone());
+        let wanted: Vec<(&InjectionSet, Vec<&Injection>, u64)> = desired
             .iter()
-            .filter(|s| {
-                s.matcher
-                    .matches(self.kind, &self.info.title, &self.info.url)
+            .filter(|s| s.matcher.matches(kind, &title, &url))
+            .map(|s| {
+                let (items, rev) = effective(s, kind, &title, &url);
+                (s, items, rev)
             })
+            .filter(|(_, items, _)| !items.is_empty())
             .collect();
         let mut last_error = None;
 
-        // Remove sets that are no longer wanted or whose content changed.
-        let stale: Vec<String> = self
+        // 1. Remove sets that are no longer wanted at all (runs teardown).
+        let gone: Vec<String> = self
             .applied
-            .iter()
-            .filter(|(id, a)| {
-                !wanted
-                    .iter()
-                    .any(|s| &s.id == *id && set_revision(s) == a.revision)
-            })
-            .map(|(id, _)| id.clone())
+            .keys()
+            .filter(|id| !wanted.iter().any(|(s, _, _)| &s.id == *id))
+            .cloned()
             .collect();
-        for id in stale {
+        for id in gone {
             if let Err(e) = self.remove_set(&id).await {
                 if e.is_target_gone() || e.is_disconnect() {
                     return Err(e);
@@ -228,11 +243,15 @@ impl PageWorker {
             }
         }
 
-        for set in wanted {
-            if self.applied.contains_key(&set.id) {
+        // 2. Apply new sets; diff changed ones item by item. An update never
+        //    removes a stylesheet before its replacement is in place, so hot
+        //    reloads cannot flash unstyled content, and teardown hooks only
+        //    run on real removal.
+        for (set, items, rev) in wanted {
+            if self.applied.get(&set.id).is_some_and(|a| a.revision == rev) {
                 continue;
             }
-            if let Err(e) = self.apply_set(set).await {
+            if let Err(e) = self.sync_set(set, &items, rev).await {
                 if e.is_target_gone() || e.is_disconnect() {
                     return Err(e);
                 }
@@ -251,57 +270,130 @@ impl PageWorker {
         Ok(())
     }
 
-    async fn apply_set(&mut self, set: &InjectionSet) -> Result<(), CdpError> {
+    /// Bring one set to `items`, reusing unchanged items from the previous
+    /// application of the same set.
+    async fn sync_set(
+        &mut self,
+        set: &InjectionSet,
+        items: &[&Injection],
+        revision: u64,
+    ) -> Result<(), CdpError> {
+        let mut previous: Vec<AppliedItem> = self
+            .applied
+            .remove(&set.id)
+            .map(|a| a.items)
+            .unwrap_or_default();
         let mut record = AppliedSet {
-            revision: set_revision(set),
+            revision,
             items: Vec::new(),
             teardown: set.teardown.clone(),
         };
+
         let result = async {
-            for item in &set.items {
+            for item in items {
                 let key = inject::dom_key(&set.id, item.key());
-                let (world, source, is_style) = match item {
-                    Injection::Style { css, .. } => (
-                        World::Isolated(STYLE_WORLD.into()),
-                        inject::style_apply_js(&key, css),
-                        true,
-                    ),
-                    Injection::Script { source, world, .. } => {
-                        (world.clone(), inject::script_wrap_js(&key, source), false)
-                    }
+                let item_rev = item.revision();
+                let old = previous
+                    .iter()
+                    .position(|o| o.key == key)
+                    .map(|i| previous.swap_remove(i));
+                let applied = match old {
+                    Some(o) if o.revision == item_rev => o,
+                    old => self.apply_item(&key, item, item_rev, old).await?,
                 };
-                let world_name = match &world {
-                    World::Main => None,
-                    World::Isolated(n) => Some(n.clone()),
-                };
-                let added = self
-                    .session
-                    .call(&page::AddScriptToEvaluateOnNewDocument {
-                        source: source.clone(),
-                        world_name,
-                        run_immediately: None,
-                    })
-                    .await?;
-                record.items.push(AppliedItem {
-                    key: key.clone(),
-                    world: world.clone(),
-                    is_style,
-                    script_id: added.identifier,
-                });
-                // And now, for the document that is already loaded.
-                if let Err(e) = self.eval_raw(&world, &source).await {
-                    match e {
-                        CoreError::Cdp(c) => return Err(c),
-                        other => tracing::warn!(%key, %other, "current-document apply threw"),
-                    }
-                }
+                record.items.push(applied);
+            }
+            // Items that disappeared from the set.
+            for o in std::mem::take(&mut previous) {
+                self.undo_item(&o).await?;
             }
             Ok(())
         }
         .await;
-        // Record partial progress too, so a later removal cleans it up.
+        // Record progress even on failure, so a later removal cleans it up;
+        // anything left in `previous` is still live in the page.
+        record.items.extend(previous);
         self.applied.insert(set.id.clone(), record);
         result
+    }
+
+    /// Install one item (replacing `old` in place when given).
+    async fn apply_item(
+        &self,
+        key: &str,
+        item: &Injection,
+        revision: u64,
+        old: Option<AppliedItem>,
+    ) -> Result<AppliedItem, CdpError> {
+        let (world, source, is_style) = match item {
+            Injection::Style { css, .. } => (
+                World::Isolated(STYLE_WORLD.into()),
+                inject::style_apply_js(key, css),
+                true,
+            ),
+            Injection::Script { source, world, .. } => {
+                (world.clone(), inject::script_wrap_js(key, source), false)
+            }
+        };
+        if let Some(o) = &old {
+            // Stop future documents getting the old version…
+            self.session
+                .call(&page::RemoveScriptToEvaluateOnNewDocument {
+                    identifier: o.script_id.clone(),
+                })
+                .await?;
+            // …and let a changed script run again in this one. Styles need
+            // nothing: the new apply rewrites the element's text in place.
+            if !o.is_style
+                && let Err(CoreError::Cdp(e)) = self
+                    .eval_raw(&o.world, &inject::script_forget_js(key))
+                    .await
+            {
+                return Err(e);
+            }
+        }
+        let world_name = match &world {
+            World::Main => None,
+            World::Isolated(n) => Some(n.clone()),
+        };
+        let added = self
+            .session
+            .call(&page::AddScriptToEvaluateOnNewDocument {
+                source: source.clone(),
+                world_name,
+                run_immediately: None,
+            })
+            .await?;
+        // And now for the document that is already loaded.
+        match self.eval_raw(&world, &source).await {
+            Err(CoreError::Cdp(c)) => return Err(c),
+            Err(other) => tracing::warn!(%key, %other, "current-document apply threw"),
+            Ok(_) => {}
+        }
+        Ok(AppliedItem {
+            key: key.to_owned(),
+            revision,
+            world,
+            is_style,
+            script_id: added.identifier,
+        })
+    }
+
+    async fn undo_item(&self, item: &AppliedItem) -> Result<(), CdpError> {
+        self.session
+            .call(&page::RemoveScriptToEvaluateOnNewDocument {
+                identifier: item.script_id.clone(),
+            })
+            .await?;
+        let undo = if item.is_style {
+            inject::style_remove_js(&item.key)
+        } else {
+            inject::script_forget_js(&item.key)
+        };
+        if let Err(CoreError::Cdp(e)) = self.eval_raw(&item.world, &undo).await {
+            return Err(e);
+        }
+        Ok(())
     }
 
     async fn remove_set(&mut self, id: &str) -> Result<(), CdpError> {
@@ -309,24 +401,17 @@ impl PageWorker {
             return Ok(());
         };
         for item in &set.items {
-            self.session
-                .call(&page::RemoveScriptToEvaluateOnNewDocument {
-                    identifier: item.script_id.clone(),
-                })
-                .await?;
-            let undo = if item.is_style {
-                inject::style_remove_js(&item.key)
-            } else {
-                inject::script_forget_js(&item.key)
-            };
-            if let Err(CoreError::Cdp(e)) = self.eval_raw(&item.world, &undo).await {
-                return Err(e);
-            }
+            self.undo_item(item).await?;
         }
-        if let Some((world, source)) = &set.teardown
-            && let Err(CoreError::Cdp(e)) = self.eval_raw(world, source).await
-        {
-            return Err(e);
+        if let Some((world, source)) = &set.teardown {
+            // Own scope, so teardown code may declare `const`s freely and
+            // never collides with earlier evaluations in the same world.
+            let wrapped = format!("(() => {{\n{source}\n}})()");
+            match self.eval_raw(world, &wrapped).await {
+                Err(CoreError::Cdp(e)) => return Err(e),
+                Err(e) => tracing::warn!(set = %id, %e, "teardown threw"),
+                Ok(_) => {}
+            }
         }
         Ok(())
     }

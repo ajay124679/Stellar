@@ -1,0 +1,172 @@
+//! Scanning package directories.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use stellar_manifest::{FILE_NAME, Kind, Manifest, Warning};
+
+use crate::paths::Paths;
+
+/// Per-file size cap. Real themes are tens of KiB.
+const MAX_FILE: u64 = 2 * 1024 * 1024;
+/// Per-package cap across all files.
+const MAX_PACKAGE: u64 = 8 * 1024 * 1024;
+
+/// A valid package with its files read into memory.
+#[derive(Debug, Clone, Serialize)]
+pub struct Package {
+    pub manifest: Manifest,
+    pub dir: PathBuf,
+    /// Relative path (as written in the manifest) → contents.
+    #[serde(skip)]
+    pub files: BTreeMap<String, String>,
+    pub warnings: Vec<Warning>,
+}
+
+impl Package {
+    pub fn qualified_id(&self) -> String {
+        self.manifest.qualified_id()
+    }
+}
+
+/// A directory that looked like a package but could not be loaded.
+#[derive(Debug, Clone, Serialize)]
+pub struct LoadError {
+    pub dir: PathBuf,
+    pub kind: Kind,
+    pub message: String,
+}
+
+/// Everything found under `themes/` and `plugins/`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Library {
+    pub packages: Vec<Package>,
+    pub errors: Vec<LoadError>,
+}
+
+impl Library {
+    /// Scan both directories. Never fails as a whole: broken packages are
+    /// listed in `errors` and the rest load normally.
+    pub fn scan(paths: &Paths, steam_profile: &str) -> Library {
+        let version = semver::Version::parse(env!("CARGO_PKG_VERSION"))
+            .unwrap_or(semver::Version::new(0, 0, 0));
+        let mut lib = Library::default();
+        for (kind, dir) in [
+            (Kind::Theme, paths.themes()),
+            (Kind::Plugin, paths.plugins()),
+        ] {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            let mut dirs: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+            dirs.sort();
+            for pkg_dir in dirs {
+                if !pkg_dir.join(FILE_NAME).is_file() {
+                    continue;
+                }
+                match load_package(&pkg_dir, kind, &version, steam_profile) {
+                    Ok(pkg) => {
+                        let qid = pkg.qualified_id();
+                        if lib.packages.iter().any(|p| p.qualified_id() == qid) {
+                            lib.errors.push(LoadError {
+                                dir: pkg_dir,
+                                kind,
+                                message: format!("duplicate id `{qid}`; this copy is ignored"),
+                            });
+                        } else {
+                            lib.packages.push(pkg);
+                        }
+                    }
+                    Err(message) => lib.errors.push(LoadError {
+                        dir: pkg_dir,
+                        kind,
+                        message,
+                    }),
+                }
+            }
+        }
+        lib
+    }
+
+    pub fn get(&self, qualified_id: &str) -> Option<&Package> {
+        self.packages
+            .iter()
+            .find(|p| p.qualified_id() == qualified_id)
+    }
+
+    /// Accepts `theme:x`, `plugin:x`, or a bare `x` when unambiguous.
+    pub fn resolve(&self, id: &str) -> Result<&Package, String> {
+        if let Some(p) = self.get(id) {
+            return Ok(p);
+        }
+        let matches: Vec<&Package> = self
+            .packages
+            .iter()
+            .filter(|p| p.manifest.id == id)
+            .collect();
+        match matches.as_slice() {
+            [one] => Ok(one),
+            [] => Err(format!("no installed theme or plugin called `{id}`")),
+            _ => Err(format!(
+                "`{id}` is ambiguous; use theme:{id} or plugin:{id}"
+            )),
+        }
+    }
+}
+
+fn load_package(
+    dir: &Path,
+    expected: Kind,
+    version: &semver::Version,
+    profile: &str,
+) -> Result<Package, String> {
+    let text = std::fs::read_to_string(dir.join(FILE_NAME))
+        .map_err(|e| format!("cannot read {FILE_NAME}: {e}"))?;
+    let manifest = Manifest::parse(&text).map_err(|e| e.to_string())?;
+    if manifest.kind != expected {
+        return Err(format!(
+            "declares kind = \"{}\" but lives in {}s/; move it or fix the manifest",
+            manifest.kind, expected
+        ));
+    }
+
+    let root = dir
+        .canonicalize()
+        .map_err(|e| format!("cannot resolve package directory: {e}"))?;
+    let mut files = BTreeMap::new();
+    let mut total = 0u64;
+    for rel in manifest.files() {
+        if files.contains_key(rel) {
+            continue;
+        }
+        let path = root.join(rel);
+        // Resolve symlinks and refuse anything that leaves the package.
+        let real = path.canonicalize().map_err(|e| format!("`{rel}`: {e}"))?;
+        if !real.starts_with(&root) {
+            return Err(format!("`{rel}` resolves outside the package directory"));
+        }
+        let len = real.metadata().map_err(|e| format!("`{rel}`: {e}"))?.len();
+        if len > MAX_FILE {
+            return Err(format!("`{rel}` is {len} bytes; the limit is {MAX_FILE}"));
+        }
+        total += len;
+        if total > MAX_PACKAGE {
+            return Err(format!("package files exceed {MAX_PACKAGE} bytes in total"));
+        }
+        let content = std::fs::read_to_string(&real).map_err(|e| format!("`{rel}`: {e}"))?;
+        files.insert(rel.to_owned(), content);
+    }
+
+    let warnings = manifest.warnings(version, profile);
+    Ok(Package {
+        manifest,
+        dir: dir.to_path_buf(),
+        files,
+        warnings,
+    })
+}

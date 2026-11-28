@@ -29,6 +29,8 @@ pub enum TargetMatcher {
     UrlContains(String),
     /// Every injectable page.
     Any,
+    /// Matches if any inner matcher does.
+    AnyOf(Vec<TargetMatcher>),
 }
 
 impl TargetMatcher {
@@ -42,6 +44,7 @@ impl TargetMatcher {
             Self::Any => kind != PageKind::Web,
             Self::Title(t) => title == t,
             Self::UrlContains(s) => url.contains(s.as_str()),
+            Self::AnyOf(ms) => ms.iter().any(|m| m.matches(kind, title, url)),
         }
     }
 }
@@ -61,13 +64,21 @@ pub enum World {
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Injection {
     /// A `<style>` element owned by Stellar.
-    Style { key: String, css: String },
+    Style {
+        key: String,
+        css: String,
+        /// Narrow this item to a subset of the set's pages.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        only: Option<TargetMatcher>,
+    },
     /// A script that runs at document start in every new document *and* once
     /// in the current one. Must be idempotent.
     Script {
         key: String,
         source: String,
         world: World,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        only: Option<TargetMatcher>,
     },
 }
 
@@ -75,6 +86,42 @@ impl Injection {
     pub fn key(&self) -> &str {
         match self {
             Self::Style { key, .. } | Self::Script { key, .. } => key,
+        }
+    }
+
+    /// A stylesheet applying wherever its set does.
+    pub fn style(key: impl Into<String>, css: impl Into<String>) -> Self {
+        Self::Style {
+            key: key.into(),
+            css: css.into(),
+            only: None,
+        }
+    }
+
+    /// A script applying wherever its set does.
+    pub fn script(key: impl Into<String>, source: impl Into<String>, world: World) -> Self {
+        Self::Script {
+            key: key.into(),
+            source: source.into(),
+            world,
+            only: None,
+        }
+    }
+
+    /// Restrict to pages matching `m` (in addition to the set's matcher).
+    pub fn only(mut self, m: TargetMatcher) -> Self {
+        match &mut self {
+            Self::Style { only, .. } | Self::Script { only, .. } => *only = Some(m),
+        }
+        self
+    }
+
+    /// Does this item apply to a page the set already matched?
+    pub fn applies_to(&self, kind: PageKind, title: &str, url: &str) -> bool {
+        match self {
+            Self::Style { only, .. } | Self::Script { only, .. } => {
+                only.as_ref().is_none_or(|m| m.matches(kind, title, url))
+            }
         }
     }
 
@@ -105,10 +152,7 @@ impl InjectionSet {
     pub fn css(id: impl Into<String>, matcher: TargetMatcher, css: impl Into<String>) -> Self {
         let id = id.into();
         Self {
-            items: vec![Injection::Style {
-                key: "main".into(),
-                css: css.into(),
-            }],
+            items: vec![Injection::style("main", css)],
             id,
             matcher,
             teardown: None,
@@ -255,18 +299,21 @@ mod tests {
         assert!(TargetMatcher::Kinds(vec![PageKind::Web]).matches(PageKind::Web, "", ""));
         assert!(TargetMatcher::Any.matches(PageKind::MainWindow, "", ""));
         assert!(TargetMatcher::Title("Steam".into()).matches(PageKind::Other, "Steam", ""));
+        let any_of = TargetMatcher::AnyOf(vec![
+            TargetMatcher::Kinds(vec![PageKind::Menu]),
+            TargetMatcher::UrlContains("/x".into()),
+        ]);
+        assert!(
+            any_of.matches(PageKind::Menu, "", "") && any_of.matches(PageKind::Other, "", "a/x")
+        );
+        assert!(!any_of.matches(PageKind::Overlay, "", "/x"));
     }
 
     #[test]
     fn revision_tracks_content() {
-        let a = Injection::Style {
-            key: "main".into(),
-            css: "a{}".into(),
-        };
-        let b = Injection::Style {
-            key: "main".into(),
-            css: "b{}".into(),
-        };
+        let a = Injection::style("main", "a{}");
+        let b = Injection::style("main", "b{}");
+        assert_ne!(a.revision(), a.clone().only(TargetMatcher::Any).revision());
         assert_eq!(a.revision(), a.clone().revision());
         assert_ne!(a.revision(), b.revision());
     }
