@@ -718,16 +718,20 @@ async fn run(
             }
         ));
     }
+    let steam_profile = profile(cli, paths)?;
+    let profile_label = steam_profile.name.clone();
     let mut cfg = stellar_runtime::HostConfig::new(paths.clone());
     cfg.supervisor = SupervisorConfig {
         locator: locator(cli),
-        profile: profile(cli, paths)?,
+        profile: steam_profile,
         ..SupervisorConfig::default()
     };
     cfg.watch = watch;
     let host = stellar_runtime::Host::start(cfg)?;
 
-    let server = crate::panel::serve(host.clone(), panel, panel_port).await?;
+    let home_label = paths.home.display().to_string();
+    let server =
+        crate::panel::serve(host.clone(), panel, panel_port, home_label, profile_label).await?;
     let info = daemon::DaemonInfo {
         pid: std::process::id(),
         version: env!("CARGO_PKG_VERSION").into(),

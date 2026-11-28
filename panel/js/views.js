@@ -1,0 +1,222 @@
+// View renderers. Each takes the latest state snapshot and fills its
+// section. They're pure DOM construction through `h()`, so every untrusted
+// string ends up as text.
+
+import { h, icon, clear, fmtTime } from './dom.js';
+
+const KIND_LABEL = {
+  'shared-context': 'Shared context', 'main-window': 'Main window', 'friends-list': 'Friends',
+  'big-picture': 'Big Picture', menu: 'Menu', notifications: 'Notifications', overlay: 'Overlay', web: 'Web page', other: 'Unrecognised',
+};
+
+/** Human summary of the connection phase. */
+export function phaseSummary(state, linkUp) {
+  if (!linkUp) return { tone: 'offline', label: 'Offline', title: ['Daemon ', h('span', { class: 'state' }, 'unreachable')], lede: 'The panel lost contact with `stellar run`. It reconnects on its own; if it stays like this, check the terminal where Stellar is running.', hint: null };
+  const p = state.status.phase;
+  switch (p.state) {
+    case 'connected': {
+      const shaped = state.status.pages.filter((pg) => pg.applied.length).length;
+      return { tone: 'connected', label: 'Connected', title: ['Linked to ', h('span', { class: 'state' }, 'Steam')],
+        lede: shaped ? `Stellar is shaping ${shaped} of ${state.status.pages.length} Steam windows. Saved edits to your themes and plugins apply immediately.` : 'Connected and watching Steam. Enable a theme or plugin in the library and it appears without restarting Steam.', hint: null };
+    }
+    case 'waiting': {
+      const hints = {
+        'steam-not-running': ['Steam isn\'t running', 'stellar launch'],
+        'debugging-disabled': ['Debugging is off', 'stellar launch'],
+        'not-steam': ['Wrong program on the port', 'stellar doctor'],
+        unreachable: ['Waiting for Steam', 'stellar doctor'],
+        'connect-failed': ['Can\'t reach Steam', 'stellar doctor'],
+        'connection-lost': ['Steam went away', null],
+        'remote-redirect': ['Refused for safety', 'stellar doctor'],
+      };
+      const [t, cmd] = hints[p.code] || ['Waiting for Steam', 'stellar doctor'];
+      const secs = Math.max(1, Math.round(p.retry_in_ms / 1000));
+      return { tone: 'waiting', label: 'Waiting', title: [h('span', { class: 'state' }, t)], lede: `${p.reason}. Retrying in ${secs}s.`, hint: cmd };
+    }
+    case 'stopped': return { tone: 'offline', label: 'Stopped', title: ['Stellar has ', h('span', { class: 'state' }, 'stopped')], lede: 'Everything Stellar injected has been removed from Steam.', hint: 'stellar run --panel' };
+    default: return { tone: 'waiting', label: 'Searching', title: ['Looking for ', h('span', { class: 'state' }, 'Steam')], lede: 'Scanning for the Steam client and its debug port.', hint: null };
+  }
+}
+
+function hintLine(cmd) {
+  return cmd ? h('p', { class: 'hint reveal' }, 'Next step', h('code', {}, cmd)) : null;
+}
+
+export function overview(root, state, linkUp, go) {
+  const s = phaseSummary(state, linkUp);
+  const pkgs = state.host.packages;
+  const active = (k) => pkgs.filter((p) => p.kind === k && p.state === 'active').length;
+  const pages = state.status.pages;
+  const reconnects = Math.max(0, state.status.connections - 1);
+  const attention = [
+    ...pkgs.filter((p) => p.state === 'blocked').map((p) => ({ kind: 'Blocked', text: `${p.name} is waiting for permission: ${p.needs.join(', ')}`, route: 'trust' })),
+    ...state.host.errors.map((e) => ({ kind: 'Load error', text: `${e.dir.split(/[\\/]/).pop()}: ${e.message.split('\n')[0]}`, route: 'system' })),
+    ...(state.host.config_error ? [{ kind: 'Config', text: state.host.config_error, route: 'system' }] : []),
+  ];
+
+  clear(root).append(
+    h('div', { class: 'hero' },
+      h('p', { class: 'eyebrow reveal' }, 'Steam client'),
+      h('h1', { class: 'title reveal', id: 'h-overview' }, ...s.title),
+      h('p', { class: 'lede reveal' }, s.lede),
+      hintLine(s.hint)),
+    h('div', { class: 'metrics reveal', role: 'list' },
+      metric(pages.length, 'Windows'), metric(active('theme'), 'Themes on'), metric(active('plugin'), 'Plugins on'), metric(reconnects, 'Reconnects')),
+    attention.length ? h('div', { class: 'section reveal' },
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Needs attention'), h('span', { class: 'count' }, String(attention.length))),
+      h('ul', { class: 'rows' }, attention.map((a) => h('li', { class: 'row' },
+        h('span', { class: 'kind', 'data-muted': a.kind !== 'Blocked' || null }, a.kind),
+        h('span', { class: 'name' }, a.text),
+        h('button', { class: 'btn btn-ghost', onclick: () => go(a.route) }, 'Review'))))) : null,
+    h('div', { class: 'section reveal' },
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Open Steam windows'), h('span', { class: 'count' }, String(pages.length))),
+      pages.length
+        ? h('ul', { class: 'rows' }, pages.map((p) => h('li', { class: 'row' },
+            h('span', { class: 'kind', 'data-muted': (p.kind === 'other' || p.kind === 'web') || null }, KIND_LABEL[p.kind] || p.kind),
+            h('span', { class: 'name', title: p.url }, p.title || p.url || 'Untitled'),
+            h('span', { class: 'meta' }, p.applied.length ? `${p.applied.length} applied` : p.kind === 'overlay' ? 'never touched' : '—'))))
+        : h('p', { class: 'empty' }, linkUp && state.status.phase.state === 'connected' ? 'Steam has no windows open right now.' : 'Windows appear here once Stellar is linked to Steam.')),
+  );
+}
+
+function metric(value, label) {
+  return h('div', { class: 'metric', role: 'listitem' }, h('div', { class: 'value' }, String(value).padStart(2, '0')), h('div', { class: 'label' }, label));
+}
+
+export function library(root, state, ui) {
+  const filter = ui.libraryFilter;
+  const pkgs = state.host.packages.filter((p) => filter === 'all' || p.kind === filter);
+  const seg = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Filter' }, h('span', { class: 'thumb', 'aria-hidden': 'true' }),
+    ['all', 'theme', 'plugin'].map((f) => h('button', { type: 'button', 'aria-pressed': String(f === filter), 'data-filter': f, onclick: () => ui.setFilter(f) },
+      { all: 'All', theme: 'Themes', plugin: 'Plugins' }[f])));
+
+  clear(root).append(
+    h('p', { class: 'eyebrow reveal' }, 'Installed'),
+    h('h1', { class: 'title reveal', id: 'h-library' }, 'Library'),
+    h('p', { class: 'lede reveal' }, 'Themes restyle Steam with CSS. Plugins add behaviour, each sealed in its own JavaScript world. Changes apply live.'),
+    h('div', { class: 'section reveal' },
+      h('div', { class: 'section-head' }, seg, h('span', { class: 'count' }, `${pkgs.length} ${pkgs.length === 1 ? 'package' : 'packages'}`)),
+      pkgs.length ? h('div', {}, pkgs.map((p) => pkgRow(p, ui))) : h('p', { class: 'empty' },
+        'Nothing here yet. Create one with ', h('code', {}, filter === 'plugin' ? 'stellar new plugin <id>' : 'stellar new theme <id>'),
+        ' or drop a folder with a stellar.toml into ', h('code', {}, filter === 'plugin' ? 'plugins/' : 'themes/'), '.')),
+  );
+}
+
+function pkgRow(p, ui) {
+  const open = ui.open.has(p.id);
+  const sw = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(p.enabled), 'aria-label': `${p.enabled ? 'Disable' : 'Enable'} ${p.name}`, onclick: (e) => ui.toggle(p, e.currentTarget) }, h('span', { class: 'knob' }));
+  const chips = h('div', { class: 'chips' },
+    p.state !== 'disabled' ? h('span', { class: 'chip', 'data-state': p.state }, p.state) : null,
+    p.permissions.filter((x) => x.risk !== 'normal').map((x) => h('span', { class: 'chip', 'data-risk': x.risk }, x.name)));
+  const body = h('div', { class: 'pkg-body' }, h('div', { class: 'pkg-body-inner' },
+    h('dl', { class: 'kv' },
+      kv('Id', h('span', { class: 'mono' }, p.id)),
+      p.authors.length ? kv('Authors', p.authors.join(', ')) : null,
+      kv('Targets', p.targets.join(', ')),
+      kv('Permissions', p.permissions.length ? p.permissions.map((x) => `${x.name}${x.granted ? '' : ' (not granted)'}`).join(', ') : 'None'),
+      kv('Location', h('span', { class: 'mono' }, p.dir))),
+    p.warnings.length ? h('div', { class: 'notice' }, p.warnings.map((w) => h('div', {}, w))) : null,
+    p.findings.length ? h('div', {}, h('p', { class: 'eyebrow' }, 'Code review'), h('ul', { class: 'findings' }, p.findings.map((f) =>
+      h('li', {}, h('span', { class: 'sev', 'data-sev': f.severity }), h('span', { class: 'api' }, f.api), h('span', {}, `${f.note} · ${f.file}:${f.line}`))))) : null,
+    p.state === 'blocked' ? h('div', {}, h('button', { class: 'btn btn-primary', onclick: () => ui.review(p) }, 'Review permissions')) : null));
+  if (open) body.style.height = 'auto';
+  const el = h('div', { class: 'pkg', 'data-open': open || null, 'data-id': p.id },
+    h('div', { class: 'pkg-head' },
+      h('button', { class: 'expand', 'aria-expanded': String(open), 'aria-label': `Details for ${p.name}`, onclick: (e) => ui.expand(p.id, el, e.currentTarget) }, icon('i-chevron')),
+      h('div', { class: 'pkg-main' },
+        h('div', { class: 'pkg-title' }, h('span', { class: 'n' }, p.name), h('span', { class: 'v' }, `${p.kind} · v${p.version}`)),
+        p.description ? h('div', { class: 'pkg-desc' }, p.description) : null),
+      chips, sw),
+    body);
+  return el;
+}
+
+function kv(k, v) {
+  return [h('dt', {}, k), h('dd', {}, v)];
+}
+
+const PERMS = ['dom-read', 'dom-write', 'storage', 'network', 'cookies', 'main-world'];
+
+export function trust(root, state, ui) {
+  const plugins = state.host.packages.filter((p) => p.kind === 'plugin');
+  const blocked = plugins.filter((p) => p.state === 'blocked');
+  clear(root).append(
+    h('p', { class: 'eyebrow reveal' }, 'Permissions'),
+    h('h1', { class: 'title reveal', id: 'h-trust' }, 'Trust'),
+    h('p', { class: 'lede reveal' }, 'What each plugin declares it can touch. Anything that can reach cookies or Steam\'s internals stays off until you approve it here or with ', h('code', {}, 'stellar grant'), '.'),
+    blocked.length ? h('div', { class: 'section reveal' },
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Waiting for you'), h('span', { class: 'count' }, String(blocked.length))),
+      blocked.map((p) => h('div', { class: 'pending-row' },
+        h('div', {}, h('div', {}, p.name), h('div', { class: 'meta mono' }, `needs ${p.needs.join(', ')}`)),
+        h('button', { class: 'btn btn-primary', onclick: () => ui.review(p) }, 'Review')))) : null,
+    h('div', { class: 'section reveal' },
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Declared access'), h('span', { class: 'count' }, `${plugins.length} plugins`)),
+      plugins.length ? h('table', { class: 'matrix' },
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Plugin'), PERMS.map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', {}, plugins.map((p) => h('tr', {},
+          h('td', {}, p.name),
+          PERMS.map((name) => {
+            const d = p.permissions.find((x) => x.name === name);
+            const v = !d ? 'none' : !d.granted ? 'pending' : d.risk;
+            return h('td', {}, h('span', { class: 'cell', 'data-v': v, title: d ? `${name}: ${d.description}` : `${name}: not requested` }));
+          }))))) : h('p', { class: 'empty' }, 'No plugins installed.'),
+      h('div', { class: 'legend' },
+        h('span', {}, h('span', { class: 'cell', 'data-v': 'normal' }), 'normal'),
+        h('span', {}, h('span', { class: 'cell', 'data-v': 'elevated' }), 'elevated'),
+        h('span', {}, h('span', { class: 'cell', 'data-v': 'sensitive' }), 'sensitive, granted'),
+        h('span', {}, h('span', { class: 'cell', 'data-v': 'pending' }), 'sensitive, not granted'))),
+    h('div', { class: 'section reveal' }, h('div', { class: 'notice' },
+      h('strong', {}, 'What isolation does and doesn\'t do. '),
+      'Each plugin runs in its own JavaScript world: Steam\'s code and other plugins can\'t see it, and undeclared network, cookie and storage access throws. But plugins share the page\'s DOM, so this is a safeguard for honest plugins, not a sandbox for hostile ones. Install code you trust.')),
+  );
+}
+
+export function activity(root, state, ui) {
+  const level = ui.logFilter;
+  const logs = state.host.logs.slice().reverse().filter((l) => level === 'all' || (level === 'warn' ? l.level !== 'info' : l.level === 'error'));
+  const seg = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Level' }, h('span', { class: 'thumb', 'aria-hidden': 'true' }),
+    [['all', 'All'], ['warn', 'Warnings'], ['error', 'Errors']].map(([f, label]) => h('button', { type: 'button', 'aria-pressed': String(f === level), 'data-filter': f, onclick: () => ui.setLogFilter(f) }, label)));
+  clear(root).append(
+    h('p', { class: 'eyebrow reveal' }, 'Log'),
+    h('h1', { class: 'title reveal', id: 'h-activity' }, 'Activity'),
+    h('p', { class: 'lede reveal' }, 'Messages from plugins and from Stellar itself, newest first.'),
+    h('div', { class: 'section reveal' },
+      h('div', { class: 'section-head' }, seg, h('span', { class: 'count' }, `${logs.length} entries`)),
+      logs.length ? h('ul', { class: 'log' }, logs.map((l) => h('li', { 'data-level': l.level },
+        h('time', { datetime: new Date(l.at_ms).toISOString() }, fmtTime(l.at_ms)), h('span', { class: 'src' }, l.source), h('span', { class: 'msg' }, l.message))))
+        : h('p', { class: 'empty' }, 'Quiet so far. Plugins write here with stellar.log.info(…).')),
+  );
+}
+
+export function system(root, state, linkUp) {
+  const st = state.status, ep = st.endpoint;
+  clear(root).append(
+    h('p', { class: 'eyebrow reveal' }, 'Diagnostics'),
+    h('h1', { class: 'title reveal', id: 'h-system' }, 'System'),
+    h('p', { class: 'lede reveal' }, 'How Stellar sees your Steam client. For a full check run ', h('code', {}, 'stellar doctor'), '.'),
+    h('div', { class: 'section reveal' },
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Connection')),
+      h('dl', { class: 'kv' },
+        kv('Stellar', h('span', { class: 'mono' }, `v${state.version}`)),
+        kv('Panel link', linkUp ? 'live' : 'reconnecting'),
+        kv('Phase', h('span', { class: 'mono' }, st.phase.state + (st.phase.code ? ` · ${st.phase.code}` : ''))),
+        kv('Endpoint', ep ? h('span', { class: 'mono' }, `${ep.addr} · via ${ep.source}`) : '—'),
+        kv('Browser', ep ? h('span', { class: 'mono' }, ep.browser) : '—'),
+        kv('User agent', ep ? h('span', { class: 'mono' }, ep.user_agent) : '—'),
+        kv('Connections', h('span', { class: 'mono' }, String(st.connections))),
+        state.home ? kv('Home', h('span', { class: 'mono' }, state.home)) : null,
+        state.profile ? kv('Steam profile', h('span', { class: 'mono' }, state.profile)) : null)),
+    h('div', { class: 'section reveal' },
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Page classification'), h('span', { class: 'count' }, String(st.pages.length))),
+      st.pages.length ? h('ul', { class: 'rows' }, st.pages.map((p) => h('li', { class: 'row' },
+        h('span', { class: 'kind', 'data-muted': (p.kind === 'other' || p.kind === 'web') || null }, p.kind),
+        h('span', { class: 'name', title: p.url }, `${p.title || 'Untitled'} — ${p.url}`),
+        h('span', { class: 'meta' }, p.last_error ? 'error' : p.attached ? 'attached' : 'idle')))) : h('p', { class: 'empty' }, 'No pages.'),
+      h('p', { class: 'lede' }, 'Steam\'s window titles and URLs aren\'t a stable API. If a window shows as ', h('code', {}, 'other'), ' after a Steam update, add a rule to ', h('code', {}, 'steam-profile.toml'), ' in your Stellar home; no update needed.')),
+    state.host.errors.length || state.host.config_error ? h('div', { class: 'section reveal' },
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Problems')),
+      h('ul', { class: 'rows' },
+        state.host.config_error ? h('li', { class: 'row' }, h('span', { class: 'kind' }, 'config'), h('span', { class: 'name' }, state.host.config_error), h('span')) : null,
+        state.host.errors.map((e) => h('li', { class: 'row' }, h('span', { class: 'kind' }, e.kind), h('span', { class: 'name', title: e.message }, `${e.dir} — ${e.message.split('\n').slice(0, 2).join(' ')}`), h('span'))))) : null,
+  );
+}

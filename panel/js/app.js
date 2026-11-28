@@ -1,0 +1,236 @@
+// Stellar control panel: state, routing, atmosphere and interactions.
+
+import * as api from './api.js';
+import * as motion from './motion.js';
+import * as views from './views.js';
+import { h, clear } from './dom.js';
+import { loadModel, GalaxyRenderer } from './galaxy.js';
+import { Snow } from './snow.js';
+
+const $ = (s) => document.querySelector(s);
+const ROUTES = ['overview', 'library', 'trust', 'activity', 'system'];
+const TITLES = { overview: 'Overview', library: 'Library', trust: 'Trust', activity: 'Activity', system: 'System' };
+
+const app = {
+  state: null,
+  linkUp: false,
+  route: 'overview',
+  galaxy: null,
+  snow: null,
+  lenis: null,
+  ui: {
+    open: new Set(),
+    libraryFilter: 'all',
+    logFilter: 'all',
+    setFilter(f) { app.ui.libraryFilter = f; render(false); },
+    setLogFilter(f) { app.ui.logFilter = f; render(false); },
+    expand(id, row, btn) {
+      const open = !app.ui.open.has(id);
+      open ? app.ui.open.add(id) : app.ui.open.delete(id);
+      row.toggleAttribute('data-open', open);
+      btn.setAttribute('aria-expanded', String(open));
+      motion.expand(row.querySelector('.pkg-body'), open);
+    },
+    async toggle(pkg, el) {
+      const on = !pkg.enabled;
+      motion.press(el);
+      el.setAttribute('aria-checked', String(on));
+      motion.knob(el, on);
+      el.disabled = true;
+      try {
+        await api.post(`/packages/${encodeURIComponent(pkg.id)}/${on ? 'enable' : 'disable'}`);
+        toast(`${pkg.name} ${on ? 'enabled' : 'disabled'}`, 'ok');
+      } catch (e) {
+        el.setAttribute('aria-checked', String(!on));
+        motion.knob(el, !on);
+        toast(e.message, 'error');
+      } finally {
+        el.disabled = false;
+      }
+    },
+    review(pkg) { openGrant(pkg); },
+  },
+};
+
+// ── Rendering ──────────────────────────────────────────────────────────
+
+function render(animate) {
+  if (!app.state) return;
+  const root = document.querySelector(`[data-view="${app.route}"]`);
+  const r = app.route;
+  const scrollY = app.lenis ? app.lenis.scroll : $('#scroller').scrollTop;
+  if (r === 'overview') views.overview(root, app.state, app.linkUp, go);
+  else if (r === 'library') views.library(root, app.state, app.ui);
+  else if (r === 'trust') views.trust(root, app.state, app.ui);
+  else if (r === 'activity') views.activity(root, app.state, app.ui);
+  else views.system(root, app.state, app.linkUp);
+  // Restore the segmented thumbs without animating (they re-render).
+  for (const seg of root.querySelectorAll('.segmented')) {
+    const pressed = seg.querySelector('[aria-pressed="true"]');
+    if (pressed) motion.thumb(seg.querySelector('.thumb'), pressed, { instant: true });
+  }
+  for (const sw of root.querySelectorAll('.switch')) motion.knob(sw, sw.getAttribute('aria-checked') === 'true');
+  if (animate) motion.enter(root.querySelectorAll('.reveal'));
+  else if (app.lenis) app.lenis.scrollTo(scrollY, { immediate: true });
+  renderLink();
+}
+
+function renderLink() {
+  const s = views.phaseSummary(app.state, app.linkUp);
+  const pill = $('#link');
+  pill.dataset.state = s.tone;
+  pill.querySelector('.label').textContent = s.label;
+  const ep = app.state.status.endpoint;
+  pill.querySelector('.detail').textContent = app.linkUp && ep ? `${ep.browser.split('/')[0]} · ${ep.addr}` : '';
+  const beacon = $('.beacon');
+  if (beacon.dataset.state !== s.tone) motion.beacon(beacon, s.tone);
+  beacon.title = s.label;
+}
+
+// ── Routing ────────────────────────────────────────────────────────────
+
+function routeFromHash() {
+  const r = (location.hash.match(/^#\/(\w+)/) || [])[1];
+  return ROUTES.includes(r) ? r : 'overview';
+}
+
+function go(route) {
+  if (location.hash !== '#/' + route) location.hash = '#/' + route;
+  else show(route);
+}
+
+function show(route, { initial = false } = {}) {
+  app.route = route;
+  for (const v of document.querySelectorAll('.view')) v.hidden = v.dataset.view !== route;
+  for (const a of document.querySelectorAll('.nav a')) {
+    if (a.dataset.route === route) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+  $('#crumb').textContent = TITLES[route];
+  document.title = route === 'overview' ? 'Stellar' : `${TITLES[route]} · Stellar`;
+  motion.indicate($('.orbit-indicator'), document.querySelector(`.nav a[data-route="${route}"]`), { instant: initial });
+  if (app.lenis) app.lenis.scrollTo(0, { immediate: true }); else $('#scroller').scrollTop = 0;
+  motion.stage(app.galaxy, $('#galaxy'), route);
+  if (!initial) render(true);
+}
+
+// ── Grant modal ────────────────────────────────────────────────────────
+
+function openGrant(pkg) {
+  const scrim = $('#scrim'), modal = $('#modal');
+  const sensitive = pkg.permissions.filter((p) => pkg.needs.includes(p.name));
+  const input = h('input', { id: 'confirm', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'confirm-help' });
+  const grant = h('button', { class: 'btn btn-primary', disabled: true, onclick: async () => {
+    grant.disabled = true;
+    try {
+      for (const p of pkg.needs) await api.post(`/packages/${encodeURIComponent(pkg.id)}/grant/${p}`);
+      toast(`${pkg.name} can now run`, 'ok');
+      close();
+    } catch (e) { toast(e.message, 'error'); grant.disabled = false; }
+  } }, 'Grant and enable');
+  const cancel = h('button', { class: 'btn btn-ghost', onclick: () => close() }, 'Cancel');
+  input.addEventListener('input', () => { grant.disabled = input.value.trim() !== pkg.short_id; });
+  const close = () => { motion.closeModal(scrim, modal); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && !grant.disabled) grant.click(); };
+  clear(modal).append(
+    h('p', { class: 'eyebrow' }, 'Sensitive permission'),
+    h('h2', { id: 'modal-title' }, `Allow ${pkg.name}?`),
+    ...sensitive.map((p) => h('p', {}, h('code', {}, p.name), ` lets it ${p.description}.`)),
+    h('p', {}, 'Only grant this to code you have read or whose author you trust. You can revoke it any time with ', h('code', {}, `stellar revoke ${pkg.short_id} ${pkg.needs[0]}`), '.'),
+    h('div', { class: 'field' }, h('label', { for: 'confirm' }, `Type ${pkg.short_id} to confirm`), input, h('span', { id: 'confirm-help', class: 'sr-only' }, 'The grant button enables once the id matches.')),
+    h('div', { class: 'actions' }, cancel, grant));
+  document.addEventListener('keydown', onKey);
+  scrim.onclick = (e) => { if (e.target === scrim) close(); };
+  motion.openModal(scrim, modal);
+  setTimeout(() => input.focus(), 50);
+}
+
+// ── Toasts ─────────────────────────────────────────────────────────────
+
+function toast(text, tone = 'ok') {
+  const el = h('div', { class: 'toast', 'data-tone': tone, role: tone === 'error' ? 'alert' : 'status' }, text);
+  $('#toasts').append(el);
+  motion.toastIn(el);
+  setTimeout(() => motion.toastOut(el), tone === 'error' ? 6000 : 3200);
+}
+
+// ── Boot ───────────────────────────────────────────────────────────────
+
+async function startAtmosphere() {
+  try {
+    const model = await loadModel('data/galaxy.sgal');
+    app.galaxy = new GalaxyRenderer($('#galaxy'), model, {
+      cell: window.innerWidth < 680 ? 11 : 13,
+      fps: 30,
+      centerX: window.innerWidth <= 900 ? 0.55 : 0.735,
+      centerY: window.innerWidth <= 680 ? 0.78 : window.innerWidth <= 900 ? 0.62 : 0.48,
+      scale: 0.84,
+      still: motion.reduced(),
+      glowCanvas: $('#galaxy-glow'),
+    });
+    app.galaxy.start();
+  } catch (e) {
+    console.warn('galaxy unavailable:', e);
+  }
+  if (!motion.reduced()) {
+    app.snow = new Snow($('#snow'));
+    app.snow.start();
+  }
+  window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => {
+    if (e.matches) { app.snow && app.snow.stop(); app.galaxy && app.galaxy.stop(); }
+    else { app.snow ? app.snow.start() : null; app.galaxy && (app.galaxy.opts.still = false, app.galaxy.start()); }
+  });
+}
+
+function startScroll() {
+  // Lenis smooths wheel scrolling inside the panel's own content column only.
+  if (motion.reduced() || !window.Lenis) return;
+  app.lenis = new window.Lenis({ wrapper: $('#scroller'), content: $('#content'), lerp: 0.12, smoothWheel: true, wheelMultiplier: 0.9 });
+  window.gsap.ticker.add((t) => app.lenis.raf(t * 1000));
+  window.gsap.ticker.lagSmoothing(0);
+}
+
+async function main() {
+  if (!api.hasToken()) {
+    $('#boot-line').textContent = 'Open the link printed by `stellar run --panel`';
+    return;
+  }
+  startScroll();
+  await startAtmosphere();
+  app.route = routeFromHash();
+  show(app.route, { initial: true });
+
+  let ready = false;
+  let firstResolve;
+  const firstState = new Promise((resolve) => { firstResolve = resolve; });
+  api.subscribe((state) => {
+    app.state = state;
+    if (ready) render(false);
+    firstResolve();
+  }, (up) => {
+    if (app.linkUp === up) return;
+    app.linkUp = up;
+    $('#banner').hidden = up || !ready;
+    if (ready) render(false);
+  });
+  // A plain fetch races the stream so a slow EventSource never delays boot.
+  api.getState().then((s) => { if (!app.state) app.state = s; firstResolve(); }).catch(() => {});
+  await firstState;
+  app.linkUp = true;
+  ready = true;
+  render(false);
+  const phase = app.state.status.phase.state;
+  motion.boot({
+    bootEl: $('#boot'), line: $('#boot-line'), galaxy: $('#galaxy'), snow: $('#snow'),
+    rail: document.querySelectorAll('.rail .mark, .nav li a, .rail-foot'),
+    view: document.querySelectorAll(`[data-view="${app.route}"] .reveal`),
+    steps: ['Reading library', phase === 'connected' ? 'Steam linked' : 'Waiting for Steam'],
+    route: app.route,
+  });
+  window.addEventListener('hashchange', () => show(routeFromHash()));
+  window.addEventListener('resize', () => motion.indicate($('.orbit-indicator'), document.querySelector('.nav a[aria-current="page"]'), { instant: true }));
+}
+
+// Exposed read-only for diagnostics and automated UI tests.
+Object.defineProperty(window, '__stellarPanel', { value: app });
+
+main();
