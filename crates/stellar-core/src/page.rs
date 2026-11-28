@@ -185,9 +185,13 @@ impl PageWorker {
                     self.reconcile(&desired).await?;
                 }
                 PageCmd::Info { info, kind } => {
+                    // Title/URL matter too: sets may target `title:` or `url:`.
+                    let changed = kind != self.kind
+                        || info.title != self.info.title
+                        || info.url != self.info.url;
                     self.info = info;
-                    if kind != self.kind {
-                        self.kind = kind;
+                    self.kind = kind;
+                    if changed {
                         self.reconcile(&desired).await?;
                     }
                 }

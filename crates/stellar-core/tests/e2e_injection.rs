@@ -248,3 +248,37 @@ async fn shutdown_removes_everything() {
     assert_eq!(sup.status().phase, Phase::Stopped);
     common::eventually(&lib, BG, json!("rgb(255, 255, 255)")).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn url_targeted_sets_follow_in_page_route_changes() {
+    let chrome = require_chrome!();
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, stellar_testkit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (id, page) = stellar_testkit::open_page(&test, &fixtures.url("/library")).await;
+    let sup = supervisor(&browser, &fixtures);
+    sup.set_layer(
+        "poc",
+        vec![InjectionSet::css(
+            "poc:route",
+            TargetMatcher::UrlContains("tab=store".into()),
+            frost_css(3, 3, 3),
+        )],
+    );
+    sup.wait_for(T, |s| s.page(&id).is_some_and(|p| p.attached))
+        .await
+        .unwrap();
+    assert_eq!(
+        stellar_testkit::eval(&page, BG).await,
+        json!("rgb(255, 255, 255)")
+    );
+    // A history-API route change: the URL changes, the window's kind does not.
+    stellar_testkit::eval(
+        &page,
+        "history.pushState({}, '', '/library?tab=store'); true",
+    )
+    .await;
+    stellar_testkit::eventually(&page, BG, json!("rgb(3, 3, 3)")).await;
+    assert_eq!(sup.status().page(&id).unwrap().kind, PageKind::MainWindow);
+    sup.shutdown().await;
+}
