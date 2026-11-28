@@ -302,19 +302,17 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
         )
         .await;
     }
-    if is_post {
-        if let Some(origin) = req.header("origin") {
-            if origin != format!("http://127.0.0.1:{port}")
-                && origin != format!("http://localhost:{port}")
-            {
-                return json_reply(
-                    &mut stream,
-                    403,
-                    &json!({"error": "cross-origin request refused"}),
-                )
-                .await;
-            }
-        }
+    if is_post
+        && let Some(origin) = req.header("origin")
+        && origin != format!("http://127.0.0.1:{port}")
+        && origin != format!("http://localhost:{port}")
+    {
+        return json_reply(
+            &mut stream,
+            403,
+            &json!({"error": "cross-origin request refused"}),
+        )
+        .await;
     }
 
     let parts: Vec<&str> = req.path.trim_start_matches("/api/").split('/').collect();
