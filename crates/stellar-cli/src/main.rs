@@ -122,6 +122,14 @@ pub enum Command {
     },
     /// Diagnose discovery, the debug port, and your packages.
     Doctor,
+    /// Install a theme or plugin folder (validates it, then copies it into your home).
+    Add {
+        /// A folder containing stellar.toml.
+        path: PathBuf,
+        /// Replace an installed package with the same id.
+        #[arg(long)]
+        force: bool,
+    },
     /// Create a new theme or plugin from a template.
     New {
         #[arg(value_enum)]

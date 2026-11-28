@@ -3,8 +3,6 @@
 use std::io::{BufRead, IsTerminal, Write};
 use std::time::Duration;
 
-use stellar_core::cdp::commands::target;
-use stellar_core::cdp::{Connection, ConnectionOptions};
 use stellar_core::discovery::{self, DiscoveryConfig, SystemProcesses};
 use stellar_core::{
     IdentityPolicy, InjectionSet, LocatorConfig, PageKind, Phase, Source, SteamProfile, Supervisor,
@@ -48,6 +46,7 @@ pub async fn dispatch(cli: Cli) -> Result {
         Command::Launch { dry_run } => launch(*dry_run).await,
         Command::Doctor => doctor(&cli, &paths).await,
         Command::New { kind, id } => new_package(&paths, *kind, id),
+        Command::Add { path, force } => add_package(&paths, path, *force),
     }
 }
 
@@ -346,22 +345,13 @@ async fn list_pages(
     ep: &stellar_core::Endpoint,
     profile: &SteamProfile,
 ) -> Result<Vec<(PageKind, String, String)>> {
-    let conn = Connection::connect(&ep.ws_url, ConnectionOptions::default())
+    let pages = stellar_core::list_pages(ep, profile, Default::default())
         .await
         .map_err(|e| e.to_string())?;
-    let targets = conn
-        .call(&target::GetTargets {})
-        .await
-        .map_err(|e| e.to_string())?;
-    conn.close();
-    let mut out: Vec<_> = targets
-        .target_infos
+    Ok(pages
         .into_iter()
-        .filter(|t| t.is_page())
-        .map(|t| (profile.classify(&t, &ep.user_agent), t.title, t.url))
-        .collect();
-    out.sort();
-    Ok(out)
+        .map(|p| (p.kind, p.title, p.url))
+        .collect())
 }
 
 async fn targets(cli: &Cli, paths: &Paths, json: bool) -> Result {
@@ -1132,5 +1122,66 @@ fn new_package(paths: &Paths, kind: NewKind, id: &str) -> Result {
         ui::paint(SNOW, dir.display())
     );
     ui::hint(format!("enable it: stellar enable {id}"));
+    Ok(())
+}
+
+fn add_package(paths: &Paths, src: &std::path::Path, force: bool) -> Result {
+    let text = std::fs::read_to_string(src.join(stellar_manifest::FILE_NAME))
+        .map_err(|e| format!("{}: no readable stellar.toml ({e})", src.display()))?;
+    let manifest =
+        stellar_manifest::Manifest::parse(&text).map_err(|e| format!("{}: {e}", src.display()))?;
+    for f in manifest.files() {
+        if !src.join(f).is_file() {
+            return Err(format!(
+                "{}: `{f}` is listed in the manifest but missing",
+                src.display()
+            ));
+        }
+    }
+    let dest = match manifest.kind {
+        Kind::Theme => paths.themes(),
+        Kind::Plugin => paths.plugins(),
+    }
+    .join(&manifest.id);
+    if dest.exists() {
+        if !force {
+            return Err(format!(
+                "{} is already installed at {} (use --force to replace)",
+                manifest.qualified_id(),
+                dest.display()
+            ));
+        }
+        std::fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
+    }
+    copy_dir(src, &dest).map_err(|e| format!("copying to {}: {e}", dest.display()))?;
+    println!(
+        "{} installed {} {}",
+        ui::paint(AURORA, "✓"),
+        ui::paint(SNOW, manifest.qualified_id()),
+        ui::paint(MIST, format!("v{}", manifest.version))
+    );
+    if !manifest.sensitive_permissions().is_empty() {
+        ui::warn(format!(
+            "it asks for sensitive permissions; review with `stellar inspect {}`",
+            manifest.id
+        ));
+    }
+    ui::hint(format!("enable it: stellar enable {}", manifest.id));
+    Ok(())
+}
+
+/// Recursive copy that skips symlinks (a package must be self-contained).
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
     Ok(())
 }

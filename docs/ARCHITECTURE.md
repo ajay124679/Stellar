@@ -29,10 +29,12 @@ stellar/
 │  ├─ stellar-core        Policy layer: locate + verify, classify pages, supervise, reconcile injections
 │  ├─ stellar-manifest    Stage 2: TOML manifest schema + validation (pure, no I/O beyond reading)
 │  ├─ stellar-loader      Stage 2: scan plugins/ + themes/, watch for changes, compile to InjectionSets
-│  ├─ stellar-runtime     Stage 3: JS SDK, permission model, host bridge for plugins
-│  └─ stellar-cli         Stage 4: the `stellar` binary (clap): status, list, enable/disable, run, panel
+│  ├─ stellar-runtime     Stage 3: JS SDK, permission model, host bridge, the Host
+│  ├─ stellar-cli         Stage 4: the `stellar` binary (clap), local API, embedded panel
+│  └─ stellar-testkit     dev-only: a real headless Chromium standing in for Steam's CEF
 ├─ panel/                 Control panel frontend (vanilla ES modules + GSAP + Lenis), served by `stellar panel`
 ├─ tools/galaxy/          Python (NumPy + Pygame) galaxy generator and reference renderer
+├─ tools/ui-check/        Playwright end-to-end check of the control panel
 ├─ design/                Design tokens + visual identity
 ├─ examples/              Example themes and plugins
 └─ docs/                  This file + ADRs
@@ -87,7 +89,7 @@ exists.
 
 ## 4. CDP connection architecture
 
-See [ADR-0001](adr/0001-cdp-client.md) for the build-vs-buy decision.
+See [ADR-0001](adr/0001-cdp-client.md) for the build-vs-buy decision and [ADR-0002](adr/0002-discovery-and-enabling-debugging.md) for discovery.
 
 ```
 locate() ──▶ verified Endpoint ──▶ Connection (one WebSocket to the *browser* target)
@@ -195,6 +197,10 @@ Steam's window titles and loopback URLs are **not a stable API**. They changed w
 | Discovery | Unit tests with `StaticProcesses` and temp dirs, plus one real-process-table test | Flag parsing, candidate ordering, Linux/Windows/macOS naming, marker detection without writes |
 | CDP transport | In-process mock WebSocket server | Correlation under concurrency, typed protocol errors, events with session ids, timeouts, fail-fast on peer close, clean shutdown |
 | HTTP probe | Mock TCP servers | Content-Length without close, chunked, non-2xx, garbage, refused, silent |
+| Loader end to end | Real Chromium plus real files and watcher | Edits on disk apply live in the same document, theme switching fires exactly one `false` and one `true` event, broken manifests degrade cleanly, and unload leaves the page pristine |
+| Runtime end to end | Real Chromium plus real plugins | Lifecycle hooks, SPA navigation to a game page, host storage persisted, every guard (mutation-tested), Steam's main-world globals invisible, hot update unloads the old instance, the sensitive-permission block and grant flow |
+| CLI | The real binary against temp homes | Package management, scaffolding, `add`, the grant confirmation, status without Steam |
+| Panel | Playwright (`tools/ui-check/panel-check.mjs`) | Every route, toggles round-trip through the daemon, grant modal guard, 390px layout, reduced motion, zero console errors |
 | Core end to end | **Real headless Chromium** with a Steam user agent and Steam-titled fixture pages | CSS injected and **visibly rendered** (computed style and screenshot pixel), targeting respected, no main-world leakage, reload survival, hot update in place, head-wipe recovery, cascade ordering, clean unload, new windows, retargeting on navigation, late debug port, Steam restart with reconnect, non-Steam refusal, real process-table discovery |
 
 Screenshots from the PoC are written to `artifacts/screenshots/`.
@@ -212,6 +218,12 @@ stellar status
 ```bash
 stellar inject-css --target main-window 'body { outline: 2px solid #9fd8ff; }'
 ```
+
+```bash
+stellar targets
+```
+
+If a window shows up as `other`, add a rule for it to `<home>/steam-profile.toml`.
 
 ## 8. Limitations and risks
 

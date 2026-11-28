@@ -224,6 +224,41 @@ async fn verify(
     })
 }
 
+/// One Steam page as Stellar classifies it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PageInfo {
+    pub kind: crate::PageKind,
+    pub title: String,
+    pub url: String,
+}
+
+/// List the pages of a verified endpoint without attaching to any of them.
+/// A short-lived, read-only connection; used by `stellar targets` and
+/// diagnostics, so callers never hold a CDP session themselves.
+pub async fn list_pages(
+    endpoint: &Endpoint,
+    profile: &crate::SteamProfile,
+    opts: stellar_cdp::ConnectionOptions,
+) -> Result<Vec<PageInfo>, stellar_cdp::CdpError> {
+    let conn = stellar_cdp::Connection::connect(&endpoint.ws_url, opts).await?;
+    let targets = conn
+        .call(&stellar_cdp::commands::target::GetTargets {})
+        .await;
+    conn.close();
+    let mut pages: Vec<PageInfo> = targets?
+        .target_infos
+        .into_iter()
+        .filter(|t| t.is_page())
+        .map(|t| PageInfo {
+            kind: profile.classify(&t, &endpoint.user_agent),
+            title: t.title,
+            url: t.url,
+        })
+        .collect();
+    pages.sort_by(|a, b| (a.kind, &a.title).cmp(&(b.kind, &b.title)));
+    Ok(pages)
+}
+
 fn describe(s: &PortSource) -> String {
     match s {
         PortSource::Explicit => "explicit".into(),
