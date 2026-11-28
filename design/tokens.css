@@ -1,0 +1,132 @@
+/*
+ * Stellar design tokens — the single source of truth for the visual identity.
+ *
+ * Consumed by:
+ *   - the control panel (panel/), linked directly
+ *   - themes, via the optional `stellar-base` stylesheet the loader can inject
+ *   - documentation and the design reference page
+ *
+ * Naming: --stellar-<group>-<role>. Roles, not colours: write
+ * `var(--stellar-text-primary)`, never `var(--stellar-snow)` in components.
+ */
+:root {
+  /* ── Palette (raw) ─────────────────────────────────────────────── */
+  --stellar-void:        #04060d;  /* deepest background, near-black navy   */
+  --stellar-midnight:    #070b17;  /* primary background                    */
+  --stellar-abyss:       #0b1122;  /* secondary background                  */
+  --stellar-slate:       #111a2e;  /* raised surface                        */
+  --stellar-charcoal:    #171d2a;  /* neutral raised surface                */
+
+  --stellar-ice:         #9fd8ff;  /* main accent — icy blue                */
+  --stellar-frost:       #cdeeff;  /* pale cyan, highlights on accent       */
+  --stellar-glacier:     #5ea8dc;  /* deeper accent for fills               */
+  --stellar-silver:      #c7cfdd;  /* metallic neutral                      */
+
+  --stellar-snow:        #eef3fb;  /* primary text                          */
+  --stellar-mist:        #a3adc2;  /* secondary text                        */
+  --stellar-haze:        #7a859e;  /* tertiary text, captions               */
+  --stellar-dusk:        #3b4458;  /* disabled                              */
+
+  --stellar-nebula:      #8a7cf0;  /* subtle violet highlight               */
+  --stellar-nova:        #5b7cfa;  /* subtle blue highlight                 */
+
+  --stellar-aurora:      #7fdcc4;  /* positive / connected                  */
+  --stellar-ember:       #efc58a;  /* caution / waiting                     */
+  --stellar-rose:        #ef8f9f;  /* error / sensitive                     */
+
+  /* ── Semantic colour roles ─────────────────────────────────────── */
+  --stellar-bg:               var(--stellar-midnight);
+  --stellar-bg-deep:          var(--stellar-void);
+  --stellar-bg-raised:        var(--stellar-abyss);
+  --stellar-surface:          rgb(17 26 46 / 0.62);   /* frosted glass base */
+  --stellar-surface-hover:    rgb(24 36 62 / 0.70);
+  --stellar-surface-solid:    var(--stellar-slate);
+
+  --stellar-text-primary:     var(--stellar-snow);
+  --stellar-text-secondary:   var(--stellar-mist);
+  --stellar-text-tertiary:    var(--stellar-haze);
+  --stellar-text-disabled:    var(--stellar-dusk);
+  --stellar-text-accent:      var(--stellar-ice);
+
+  --stellar-accent:           var(--stellar-ice);
+  --stellar-accent-strong:    var(--stellar-glacier);
+  --stellar-accent-soft:      rgb(159 216 255 / 0.12);
+
+  --stellar-line:             rgb(205 238 255 / 0.07);  /* hairline borders  */
+  --stellar-line-strong:      rgb(205 238 255 / 0.14);
+  --stellar-line-lit:         rgb(159 216 255 / 0.42);  /* illuminated edge  */
+
+  --stellar-positive:         var(--stellar-aurora);
+  --stellar-caution:          var(--stellar-ember);
+  --stellar-critical:         var(--stellar-rose);
+
+  /* The only sanctioned gradient. Used for active indicators and the
+     galaxy core glow — never for large fills. */
+  --stellar-gradient-nebula:  linear-gradient(115deg, rgb(138 124 240 / 0.55), rgb(91 124 250 / 0.45) 45%, rgb(159 216 255 / 0.55));
+  --stellar-glow-ice:         0 0 0 1px rgb(159 216 255 / 0.28), 0 0 18px rgb(159 216 255 / 0.14);
+
+  /* ── Typography ────────────────────────────────────────────────── */
+  --stellar-font-sans:  "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --stellar-font-mono:  "Geist Mono", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Type scale (1.2 minor third, tuned) — sizes / line-heights */
+  --stellar-text-2xs: 0.6875rem;  /* 11px — micro labels, mono caps      */
+  --stellar-text-xs:  0.75rem;    /* 12px — captions                     */
+  --stellar-text-sm:  0.8125rem;  /* 13px — dense UI                     */
+  --stellar-text-md:  0.875rem;   /* 14px — body / controls              */
+  --stellar-text-lg:  1rem;       /* 16px — emphasis                     */
+  --stellar-text-xl:  1.25rem;    /* 20px — section titles               */
+  --stellar-text-2xl: 1.75rem;    /* 28px — page titles (the largest)    */
+  --stellar-leading-tight: 1.2;
+  --stellar-leading-body:  1.5;
+  --stellar-tracking-caps: 0.14em; /* for uppercase mono labels          */
+  --stellar-tracking-tight: -0.015em;
+
+  /* ── Space (4px grid) ──────────────────────────────────────────── */
+  --stellar-space-1: 4px;
+  --stellar-space-2: 8px;
+  --stellar-space-3: 12px;
+  --stellar-space-4: 16px;
+  --stellar-space-5: 24px;
+  --stellar-space-6: 32px;
+  --stellar-space-7: 48px;
+  --stellar-space-8: 64px;
+
+  /* ── Shape — restrained radii; nothing pill-shaped but chips ──── */
+  --stellar-radius-xs: 3px;
+  --stellar-radius-sm: 6px;
+  --stellar-radius-md: 10px;
+  --stellar-radius-lg: 14px;
+  --stellar-radius-full: 999px;
+
+  /* ── Depth ─────────────────────────────────────────────────────── */
+  --stellar-blur-glass: 18px;
+  --stellar-shadow-1: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px -12px rgb(0 0 0 / 0.6);
+  --stellar-shadow-2: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 24px 60px -24px rgb(0 0 0 / 0.75);
+
+  /* ── Motion — mirrored by GSAP eases in panel/js/motion.js ────── */
+  --stellar-dur-instant: 90ms;
+  --stellar-dur-fast:    160ms;
+  --stellar-dur-base:    260ms;
+  --stellar-dur-slow:    480ms;
+  --stellar-dur-scene:   900ms;
+  --stellar-ease-out:    cubic-bezier(0.16, 1, 0.3, 1);     /* expo.out     */
+  --stellar-ease-inout:  cubic-bezier(0.65, 0, 0.35, 1);    /* power3.inOut */
+  --stellar-ease-soft:   cubic-bezier(0.33, 1, 0.68, 1);    /* power2.out   */
+
+  /* ── Layers ────────────────────────────────────────────────────── */
+  --stellar-z-atmosphere: 0;   /* galaxy + snow canvases               */
+  --stellar-z-content:    10;
+  --stellar-z-nav:        20;
+  --stellar-z-overlay:    40;
+  --stellar-z-toast:      50;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --stellar-dur-fast: 0ms;
+    --stellar-dur-base: 0ms;
+    --stellar-dur-slow: 0ms;
+    --stellar-dur-scene: 0ms;
+  }
+}
