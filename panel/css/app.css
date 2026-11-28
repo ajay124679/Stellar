@@ -1,0 +1,263 @@
+/* Stellar control panel. Every value comes from design/tokens.css. */
+
+@font-face { font-family: "Geist"; src: url("../fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("../fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; overflow: hidden;
+  background: var(--stellar-bg-deep);
+  color: var(--stellar-text-primary);
+  font: 400 var(--stellar-text-md)/var(--stellar-leading-body) var(--stellar-font-sans);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+button, input { font: inherit; color: inherit; }
+::selection { background: rgb(159 216 255 / 0.28); }
+:focus-visible { outline: 1px solid var(--stellar-accent); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mono { font-family: var(--stellar-font-mono); }
+
+/* ── Atmosphere ───────────────────────────────────────────────────────── */
+.atmosphere { position: fixed; inset: 0; z-index: var(--stellar-z-atmosphere); pointer-events: none; }
+.atmosphere canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#galaxy { opacity: 0; }
+#galaxy-glow { opacity: 0; mix-blend-mode: screen; image-rendering: auto; }
+#snow { opacity: 0; mix-blend-mode: screen; }
+.atmosphere::after {
+  /* Vignette + a readable left field for content; the galaxy lives to the right. */
+  content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 90% at 70% 45%, transparent 40%, rgb(4 6 13 / 0.7) 100%),
+    linear-gradient(90deg, rgb(4 6 13 / 0.82) 0%, rgb(4 6 13 / 0.45) 34%, transparent 62%);
+}
+
+/* ── Shell ────────────────────────────────────────────────────────────── */
+.shell { position: relative; z-index: var(--stellar-z-content); display: grid; grid-template-columns: 76px 1fr; height: 100vh; }
+
+/* Orbit rail: navigation as an instrument, not a sidebar. */
+.rail {
+  position: relative; z-index: var(--stellar-z-nav);
+  display: flex; flex-direction: column; align-items: center; gap: var(--stellar-space-2);
+  padding: var(--stellar-space-5) 0 var(--stellar-space-4);
+  border-right: 1px solid var(--stellar-line);
+  background: linear-gradient(180deg, rgb(11 17 34 / 0.55), rgb(7 11 23 / 0.35));
+  backdrop-filter: blur(var(--stellar-blur-glass)) saturate(120%);
+}
+.mark { width: 34px; height: 34px; margin-bottom: var(--stellar-space-5); color: var(--stellar-frost); }
+.nav { position: relative; display: flex; flex-direction: column; gap: var(--stellar-space-2); margin: 0; padding: 0; list-style: none; }
+.nav a {
+  position: relative; display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: var(--stellar-radius-md); color: var(--stellar-text-tertiary); text-decoration: none;
+  transition: color var(--stellar-dur-fast) var(--stellar-ease-soft), background-color var(--stellar-dur-fast) var(--stellar-ease-soft);
+}
+.nav a:hover { color: var(--stellar-text-secondary); background: rgb(205 238 255 / 0.04); }
+.nav a[aria-current="page"] { color: var(--stellar-frost); }
+.nav svg { width: 20px; height: 20px; }
+.nav .tip {
+  position: absolute; left: calc(100% + 14px); top: 50%; translate: 0 -50%;
+  padding: 4px 8px; border-radius: var(--stellar-radius-sm);
+  font: 500 var(--stellar-text-2xs)/1 var(--stellar-font-mono); letter-spacing: var(--stellar-tracking-caps); text-transform: uppercase;
+  color: var(--stellar-text-secondary); background: var(--stellar-bg-raised); border: 1px solid var(--stellar-line-strong);
+  opacity: 0; pointer-events: none; white-space: nowrap;
+  transition: opacity var(--stellar-dur-fast) var(--stellar-ease-soft);
+}
+.nav a:hover .tip, .nav a:focus-visible .tip { opacity: 1; }
+.orbit-indicator {
+  position: absolute; left: -16px; top: 0; width: 2px; height: 24px; border-radius: 2px;
+  background: var(--stellar-gradient-nebula); box-shadow: 0 0 12px rgb(159 216 255 / 0.35);
+  pointer-events: none;
+}
+.rail-foot { margin-top: auto; display: grid; place-items: center; gap: var(--stellar-space-2); }
+.beacon { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--stellar-text-disabled); }
+.beacon::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid currentColor; opacity: 0; }
+.beacon[data-state="connected"] { background: var(--stellar-positive); color: var(--stellar-positive); }
+.beacon[data-state="waiting"] { background: var(--stellar-caution); color: var(--stellar-caution); }
+.beacon[data-state="offline"] { background: var(--stellar-critical); color: var(--stellar-critical); }
+
+/* ── Main column ──────────────────────────────────────────────────────── */
+.main { position: relative; display: grid; grid-template-rows: 56px 1fr; min-width: 0; height: 100vh; }
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--stellar-space-4);
+  padding: 0 var(--stellar-space-6); border-bottom: 1px solid var(--stellar-line);
+}
+.crumb { font: 500 var(--stellar-text-2xs)/1 var(--stellar-font-mono); letter-spacing: var(--stellar-tracking-caps); text-transform: uppercase; color: var(--stellar-text-tertiary); }
+.crumb b { color: var(--stellar-text-secondary); font-weight: 500; }
+.link-pill {
+  display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px 6px 10px;
+  border: 1px solid var(--stellar-line); border-radius: var(--stellar-radius-full);
+  font: 500 var(--stellar-text-xs)/1 var(--stellar-font-mono); color: var(--stellar-text-secondary);
+  background: rgb(11 17 34 / 0.45); backdrop-filter: blur(10px);
+}
+.link-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.link-pill[data-state="connected"] { color: var(--stellar-positive); }
+.link-pill[data-state="waiting"] { color: var(--stellar-caution); }
+.link-pill[data-state="offline"] { color: var(--stellar-critical); }
+.link-pill .detail { color: var(--stellar-text-tertiary); }
+
+.scroller { position: relative; overflow-y: auto; overflow-x: hidden; min-height: 0; overscroll-behavior: contain; }
+.view { --content: 860px; padding: var(--stellar-space-7) var(--stellar-space-6) var(--stellar-space-8); max-width: calc(var(--content) + 2 * var(--stellar-space-6)); }
+.view[data-view="overview"] { --content: 720px; }
+.view[hidden] { display: none; }
+
+/* ── Type ─────────────────────────────────────────────────────────────── */
+.eyebrow { margin: 0 0 var(--stellar-space-3); font: 500 var(--stellar-text-2xs)/1 var(--stellar-font-mono); letter-spacing: var(--stellar-tracking-caps); text-transform: uppercase; color: var(--stellar-text-tertiary); }
+.title { margin: 0; font-size: var(--stellar-text-2xl); line-height: var(--stellar-leading-tight); font-weight: 500; letter-spacing: var(--stellar-tracking-tight); }
+.lede { margin: var(--stellar-space-3) 0 0; max-width: 46ch; color: var(--stellar-text-secondary); }
+.section { margin-top: var(--stellar-space-7); }
+.section-head { max-width: var(--content); display: flex; align-items: baseline; justify-content: space-between; gap: var(--stellar-space-4); margin-bottom: var(--stellar-space-3); }
+.section-title { margin: 0; font-size: var(--stellar-text-lg); font-weight: 500; }
+.count { font: 500 var(--stellar-text-xs)/1 var(--stellar-font-mono); color: var(--stellar-text-tertiary); }
+code, .code { font-family: var(--stellar-font-mono); font-size: 0.92em; color: var(--stellar-frost); background: rgb(159 216 255 / 0.07); padding: 1px 5px; border-radius: var(--stellar-radius-xs); }
+
+/* ── Overview ─────────────────────────────────────────────────────────── */
+.hero { padding-top: var(--stellar-space-6); max-width: 560px; }
+.hero .title .state { color: var(--stellar-frost); }
+.hero .hint { margin-top: var(--stellar-space-4); display: flex; gap: var(--stellar-space-2); align-items: center; color: var(--stellar-text-secondary); font-size: var(--stellar-text-sm); }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: var(--stellar-space-7); max-width: 640px; border-top: 1px solid var(--stellar-line); }
+.metric { padding: var(--stellar-space-4) var(--stellar-space-4) 0 0; }
+.metric + .metric { padding-left: var(--stellar-space-4); border-left: 1px solid var(--stellar-line); }
+.metric .value { font: 400 var(--stellar-text-2xl)/1 var(--stellar-font-mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.metric .label { margin-top: var(--stellar-space-2); font: 500 var(--stellar-text-2xs)/1.3 var(--stellar-font-mono); letter-spacing: var(--stellar-tracking-caps); text-transform: uppercase; color: var(--stellar-text-tertiary); }
+
+/* Rows, not cards. */
+.rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--stellar-line); max-width: var(--content); }
+.row { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; align-items: center; gap: var(--stellar-space-4); padding: var(--stellar-space-3) 0; border-bottom: 1px solid var(--stellar-line); }
+.row .kind { font: 500 var(--stellar-text-2xs)/1 var(--stellar-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--stellar-accent); }
+.row .kind[data-muted] { color: var(--stellar-text-tertiary); }
+.row .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .meta { font: 400 var(--stellar-text-xs)/1 var(--stellar-font-mono); color: var(--stellar-text-tertiary); }
+.empty { padding: var(--stellar-space-5) 0; color: var(--stellar-text-tertiary); font-size: var(--stellar-text-sm); max-width: var(--content); border-bottom: 1px solid var(--stellar-line); }
+
+/* ── Library ──────────────────────────────────────────────────────────── */
+.segmented { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--stellar-line); border-radius: var(--stellar-radius-md); background: rgb(11 17 34 / 0.5); position: relative; }
+.segmented button { position: relative; z-index: 1; border: 0; background: none; padding: 6px 12px; border-radius: var(--stellar-radius-sm); color: var(--stellar-text-tertiary); cursor: pointer; font-size: var(--stellar-text-sm); transition: color var(--stellar-dur-fast) var(--stellar-ease-soft); }
+.segmented button[aria-pressed="true"] { color: var(--stellar-text-primary); }
+.segmented .thumb { position: absolute; z-index: 0; top: 3px; bottom: 3px; border-radius: var(--stellar-radius-sm); background: rgb(159 216 255 / 0.1); border: 1px solid rgb(159 216 255 / 0.18); }
+
+.pkg { border-bottom: 1px solid var(--stellar-line); max-width: var(--content); }
+.pkg-head { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; align-items: center; gap: var(--stellar-space-4); padding: var(--stellar-space-4) 0; }
+.pkg-head .expand { width: 22px; height: 22px; display: grid; place-items: center; border: 0; background: none; color: var(--stellar-text-tertiary); cursor: pointer; border-radius: var(--stellar-radius-xs); }
+.pkg-head .expand svg { width: 12px; height: 12px; transition: transform var(--stellar-dur-base) var(--stellar-ease-out); }
+.pkg[data-open] .pkg-head .expand svg { transform: rotate(90deg); }
+.pkg-title { display: flex; align-items: baseline; gap: var(--stellar-space-3); min-width: 0; }
+.pkg-title .n { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pkg-title .v { font: 400 var(--stellar-text-xs)/1 var(--stellar-font-mono); color: var(--stellar-text-tertiary); }
+.pkg-desc { grid-column: 2 / 3; margin-top: 2px; color: var(--stellar-text-secondary); font-size: var(--stellar-text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: var(--stellar-radius-full); font: 500 var(--stellar-text-2xs)/1 var(--stellar-font-mono); color: var(--stellar-text-secondary); border: 1px solid var(--stellar-line-strong); }
+.chip[data-risk="elevated"] { color: var(--stellar-caution); border-color: rgb(239 197 138 / 0.3); }
+.chip[data-risk="sensitive"] { color: var(--stellar-critical); border-color: rgb(239 143 159 / 0.35); }
+.chip[data-state="active"] { color: var(--stellar-positive); border-color: rgb(127 220 196 / 0.3); }
+.chip[data-state="blocked"] { color: var(--stellar-caution); border-color: rgb(239 197 138 / 0.3); }
+.pkg-body { overflow: hidden; height: 0; }
+.pkg-body-inner { padding: 0 0 var(--stellar-space-5) 38px; display: grid; gap: var(--stellar-space-4); }
+.kv { max-width: var(--content); display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--stellar-space-2) var(--stellar-space-4); font-size: var(--stellar-text-sm); }
+.kv dt { font: 500 var(--stellar-text-2xs)/1.8 var(--stellar-font-mono); letter-spacing: var(--stellar-tracking-caps); text-transform: uppercase; color: var(--stellar-text-tertiary); }
+.kv dd { margin: 0; color: var(--stellar-text-secondary); min-width: 0; overflow-wrap: anywhere; }
+.findings { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: var(--stellar-text-sm); }
+.findings li { display: grid; grid-template-columns: 8px 140px minmax(0, 1fr); gap: var(--stellar-space-3); align-items: baseline; color: var(--stellar-text-secondary); }
+.findings .sev { width: 6px; height: 6px; border-radius: 50%; background: var(--stellar-text-tertiary); translate: 0 -1px; }
+.findings .sev[data-sev="warning"] { background: var(--stellar-caution); }
+.findings .sev[data-sev="sensitive"] { background: var(--stellar-critical); }
+.findings .api { font-family: var(--stellar-font-mono); font-size: var(--stellar-text-xs); color: var(--stellar-text-primary); }
+
+/* Switch */
+.switch { position: relative; width: 36px; height: 20px; border-radius: var(--stellar-radius-full); border: 1px solid var(--stellar-line-strong); background: rgb(4 6 13 / 0.6); cursor: pointer; padding: 0; flex: none; transition: background-color var(--stellar-dur-base) var(--stellar-ease-soft), border-color var(--stellar-dur-base) var(--stellar-ease-soft); }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--stellar-text-tertiary); }
+.switch[aria-checked="true"] { background: rgb(159 216 255 / 0.16); border-color: rgb(159 216 255 / 0.45); }
+.switch[aria-checked="true"] .knob { background: var(--stellar-frost); box-shadow: 0 0 10px rgb(159 216 255 / 0.5); }
+.switch:disabled { opacity: 0.4; cursor: default; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: var(--stellar-radius-sm); border: 1px solid var(--stellar-line-strong); background: rgb(11 17 34 / 0.6); color: var(--stellar-text-primary); font-size: var(--stellar-text-sm); cursor: pointer; transition: border-color var(--stellar-dur-fast) var(--stellar-ease-soft), background-color var(--stellar-dur-fast) var(--stellar-ease-soft); }
+.btn:hover { border-color: var(--stellar-line-lit); }
+.btn-primary { background: rgb(159 216 255 / 0.14); border-color: rgb(159 216 255 / 0.45); color: var(--stellar-frost); }
+.btn-primary:hover { background: rgb(159 216 255 / 0.2); }
+.btn-danger { color: var(--stellar-critical); border-color: rgb(239 143 159 / 0.35); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-ghost { border-color: transparent; background: none; color: var(--stellar-text-secondary); }
+
+/* ── Trust ────────────────────────────────────────────────────────────── */
+.matrix { width: 100%; max-width: var(--content); border-collapse: collapse; font-size: var(--stellar-text-sm); }
+.matrix th { font: 500 var(--stellar-text-2xs)/1 var(--stellar-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--stellar-text-tertiary); text-align: center; padding: 0 6px var(--stellar-space-3); font-weight: 500; }
+.matrix th:first-child { text-align: left; }
+.matrix td { border-top: 1px solid var(--stellar-line); padding: var(--stellar-space-3) 6px; text-align: center; }
+.matrix td:first-child { text-align: left; }
+.cell { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.cell[data-v="normal"] { background: var(--stellar-text-secondary); }
+.cell[data-v="elevated"] { background: var(--stellar-caution); }
+.cell[data-v="sensitive"] { background: var(--stellar-critical); }
+.cell[data-v="pending"] { background: transparent; border: 1px solid var(--stellar-critical); }
+.cell[data-v="none"] { width: 4px; height: 4px; background: var(--stellar-text-disabled); }
+.legend { display: flex; gap: var(--stellar-space-5); margin-top: var(--stellar-space-4); font-size: var(--stellar-text-xs); color: var(--stellar-text-tertiary); flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.notice { max-width: var(--content); padding: var(--stellar-space-4) var(--stellar-space-5); border: 1px solid var(--stellar-line); border-left: 2px solid var(--stellar-caution); border-radius: 0 var(--stellar-radius-sm) var(--stellar-radius-sm) 0; background: rgb(11 17 34 / 0.5); color: var(--stellar-text-secondary); font-size: var(--stellar-text-sm); }
+.notice strong { color: var(--stellar-text-primary); font-weight: 500; }
+.pending-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--stellar-space-4); align-items: center; padding: var(--stellar-space-4) 0; border-bottom: 1px solid var(--stellar-line); max-width: var(--content); }
+
+/* ── Activity ─────────────────────────────────────────────────────────── */
+.log { margin: 0; padding: 0; list-style: none; font: 400 var(--stellar-text-xs)/1.6 var(--stellar-font-mono); max-width: var(--content); border-top: 1px solid var(--stellar-line); }
+.log li { display: grid; grid-template-columns: 74px 170px minmax(0, 1fr); gap: var(--stellar-space-4); padding: 6px 0; border-bottom: 1px solid rgb(205 238 255 / 0.04); }
+.log time { color: var(--stellar-text-tertiary); }
+.log .src { color: var(--stellar-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log .msg { color: var(--stellar-text-secondary); overflow-wrap: anywhere; }
+.log li[data-level="warn"] .msg { color: var(--stellar-caution); }
+.log li[data-level="error"] .msg { color: var(--stellar-critical); }
+
+/* ── Modal ────────────────────────────────────────────────────────────── */
+.scrim { position: fixed; inset: 0; z-index: var(--stellar-z-overlay); display: grid; place-items: center; padding: var(--stellar-space-4); background: rgb(4 6 13 / 0.6); backdrop-filter: blur(6px); }
+.scrim[hidden] { display: none; }
+.modal { width: min(480px, 100%); padding: var(--stellar-space-6); border-radius: var(--stellar-radius-lg); border: 1px solid var(--stellar-line-strong); background: linear-gradient(180deg, rgb(17 26 46 / 0.94), rgb(11 17 34 / 0.96)); box-shadow: var(--stellar-shadow-2); }
+.modal h2 { margin: 0; font-size: var(--stellar-text-xl); font-weight: 500; }
+.modal p { color: var(--stellar-text-secondary); }
+.modal .field { display: grid; gap: var(--stellar-space-2); margin: var(--stellar-space-5) 0; }
+.modal label { font: 500 var(--stellar-text-2xs)/1 var(--stellar-font-mono); letter-spacing: var(--stellar-tracking-caps); text-transform: uppercase; color: var(--stellar-text-tertiary); }
+.modal input { height: 36px; padding: 0 12px; border-radius: var(--stellar-radius-xs); border: 1px solid var(--stellar-line-strong); background: rgb(4 6 13 / 0.6); font-family: var(--stellar-font-mono); }
+.modal input:focus { outline: none; border-color: var(--stellar-line-lit); box-shadow: var(--stellar-glow-ice); }
+.modal .actions { display: flex; justify-content: flex-end; gap: var(--stellar-space-2); }
+
+/* ── Toasts ───────────────────────────────────────────────────────────── */
+.toasts { position: fixed; right: var(--stellar-space-5); bottom: var(--stellar-space-5); z-index: var(--stellar-z-toast); display: grid; gap: var(--stellar-space-2); pointer-events: none; }
+.toast { min-width: 240px; max-width: 360px; padding: 10px 14px; border-radius: var(--stellar-radius-sm); border: 1px solid var(--stellar-line-strong); background: rgb(11 17 34 / 0.92); backdrop-filter: blur(12px); font-size: var(--stellar-text-sm); color: var(--stellar-text-secondary); box-shadow: var(--stellar-shadow-1); }
+.toast[data-tone="ok"] { border-left: 2px solid var(--stellar-positive); }
+.toast[data-tone="error"] { border-left: 2px solid var(--stellar-critical); }
+
+/* ── Boot ─────────────────────────────────────────────────────────────── */
+.boot { position: fixed; inset: 0; z-index: var(--stellar-z-overlay); display: grid; place-items: center; background: var(--stellar-bg-deep); }
+.boot[hidden] { display: none; }
+.boot .seq { font: 500 var(--stellar-text-2xs)/2 var(--stellar-font-mono); letter-spacing: var(--stellar-tracking-caps); text-transform: uppercase; color: var(--stellar-text-tertiary); text-align: center; }
+.boot .seq b { color: var(--stellar-frost); font-weight: 500; }
+.banner { position: fixed; left: 50%; top: 68px; translate: -50% 0; z-index: var(--stellar-z-toast); padding: 8px 14px; border-radius: var(--stellar-radius-sm); border: 1px solid rgb(239 143 159 / 0.35); background: rgb(11 17 34 / 0.92); color: var(--stellar-critical); font-size: var(--stellar-text-sm); }
+.banner[hidden] { display: none; }
+
+/* ── Responsive ───────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric:nth-child(3) { padding-left: 0; border-left: 0; }
+  .metric:nth-child(n+3) { border-top: 1px solid var(--stellar-line); margin-top: var(--stellar-space-4); }
+  .atmosphere::after { background: radial-gradient(120% 90% at 60% 40%, transparent 30%, rgb(4 6 13 / 0.8) 100%), linear-gradient(180deg, rgb(4 6 13 / 0.2), rgb(4 6 13 / 0.7) 70%); }
+}
+@media (max-width: 680px) {
+  .shell { grid-template-columns: 1fr; grid-template-rows: 1fr 64px; }
+  .rail { grid-row: 2; flex-direction: row; justify-content: center; padding: 0 var(--stellar-space-4); border-right: 0; border-top: 1px solid var(--stellar-line); }
+  .mark, .rail-foot { display: none; }
+  .nav { flex-direction: row; gap: var(--stellar-space-3); }
+  .nav .tip { display: none; }
+  .orbit-indicator { left: 0; top: auto; bottom: -10px; width: 24px; height: 2px; }
+  .main { grid-row: 1; height: calc(100vh - 64px); }
+  .topbar { padding: 0 var(--stellar-space-4); }
+  .link-pill .detail { display: none; }
+  .view { padding: var(--stellar-space-6) var(--stellar-space-4) var(--stellar-space-7); }
+  .row { grid-template-columns: 1fr auto; }
+  .row .kind { grid-column: 1 / -1; }
+  .pkg-head { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .pkg-head .chips { display: none; }
+  .pkg-body-inner { padding-left: 0; }
+  .kv { grid-template-columns: 1fr; }
+  .log li { grid-template-columns: 64px minmax(0, 1fr); }
+  .log .src { grid-column: 2; }
+  .log .msg { grid-column: 1 / -1; }
+  .matrix { font-size: var(--stellar-text-xs); }
+  .toasts { left: var(--stellar-space-4); right: var(--stellar-space-4); bottom: 76px; }
+}

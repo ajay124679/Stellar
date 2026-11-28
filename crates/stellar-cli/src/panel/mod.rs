@@ -53,7 +53,13 @@ fn random_token() -> String {
     format!("{:016x}{:016x}", a.finish(), b.finish())
 }
 
-pub async fn serve(host: Host, panel: bool, port: Option<u16>) -> Result<Server, String> {
+pub async fn serve(
+    host: Host,
+    panel: bool,
+    port: Option<u16>,
+    home: String,
+    profile: String,
+) -> Result<Server, String> {
     let listener = TcpListener::bind(("127.0.0.1", port.unwrap_or(0)))
         .await
         .map_err(|e| format!("cannot listen on 127.0.0.1:{}: {e}", port.unwrap_or(0)))?;
@@ -64,6 +70,8 @@ pub async fn serve(host: Host, panel: bool, port: Option<u16>) -> Result<Server,
         token: token.clone(),
         addr,
         panel,
+        home,
+        profile,
     };
     let task = tokio::spawn(async move {
         loop {
@@ -87,6 +95,8 @@ struct Ctx {
     token: String,
     addr: SocketAddr,
     panel: bool,
+    home: String,
+    profile: String,
 }
 
 struct Request {
@@ -238,6 +248,8 @@ async fn json_reply(stream: &mut TcpStream, status: u16, v: &Value) -> std::io::
 fn snapshot(ctx: &Ctx) -> Value {
     json!({
         "version": env!("CARGO_PKG_VERSION"),
+        "home": ctx.home,
+        "profile": ctx.profile,
         "status": ctx.host.supervisor().status(),
         "host": ctx.host.state(),
     })

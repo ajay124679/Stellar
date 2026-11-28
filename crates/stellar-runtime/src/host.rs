@@ -158,6 +158,8 @@ impl Host {
             last_config: Config::default(),
             generation: 0,
             seen: HashMap::new(),
+            last_phase: String::new(),
+            known_errors: HashSet::new(),
         };
         tokio::spawn(lp.run(watcher, cmd_rx));
         Ok(Host {
@@ -241,6 +243,9 @@ struct Loop {
     generation: u64,
     /// Plugins already told about each page.
     seen: HashMap<TargetId, HashSet<String>>,
+    /// For the activity log: last connection phase and load errors reported.
+    last_phase: String,
+    known_errors: HashSet<String>,
 }
 
 impl Loop {
@@ -398,9 +403,25 @@ impl Loop {
 
         self.generation += 1;
         let errors = lib.errors.clone();
-        for e in &lib.errors {
-            tracing::warn!(dir = %e.dir.display(), "{}", e.message);
+        let current: HashSet<String> = lib
+            .errors
+            .iter()
+            .map(|e| {
+                format!(
+                    "{}: {}",
+                    e.dir.display(),
+                    e.message.lines().next().unwrap_or_default()
+                )
+            })
+            .collect();
+        for line in current
+            .difference(&self.known_errors)
+            .cloned()
+            .collect::<Vec<_>>()
+        {
+            self.log("loader", "warn", line);
         }
+        self.known_errors = current;
         self.state_tx.send_modify(|s| {
             s.packages = packages;
             s.errors = errors;
@@ -416,6 +437,11 @@ impl Loop {
         let mut cfg = Config::load(&path).map_err(|e| e.to_string())?;
         if cfg.set_enabled(&qid, on) {
             cfg.save(&path).map_err(|e| e.to_string())?;
+            self.log(
+                "stellar",
+                "info",
+                format!("{qid} {}", if on { "enabled" } else { "disabled" }),
+            );
         }
         self.apply();
         Ok(qid)
@@ -505,6 +531,35 @@ impl Loop {
 
     /// Tell plugins newly applied on a page what page they are on.
     fn on_status(&mut self, status: &Status) {
+        let (phase, line, level) = match &status.phase {
+            stellar_core::Phase::Connected => {
+                let browser = status
+                    .endpoint
+                    .as_ref()
+                    .map(|e| e.browser.clone())
+                    .unwrap_or_default();
+                (
+                    "connected".to_owned(),
+                    format!("linked to Steam ({browser})"),
+                    "info",
+                )
+            }
+            stellar_core::Phase::Waiting { code, reason, .. } => (
+                format!("waiting:{code}"),
+                format!("waiting for Steam: {reason}"),
+                "warn",
+            ),
+            stellar_core::Phase::Stopped => (
+                "stopped".to_owned(),
+                "stopped; injected content removed".to_owned(),
+                "info",
+            ),
+            _ => (String::new(), String::new(), "info"),
+        };
+        if !phase.is_empty() && phase != self.last_phase {
+            self.last_phase = phase;
+            self.log("stellar", level, line);
+        }
         for page in &status.pages {
             let plugins: HashSet<String> = page
                 .applied
