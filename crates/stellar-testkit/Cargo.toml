@@ -1,0 +1,20 @@
+[package]
+name = "stellar-testkit"
+description = "Test harness: a real headless Chromium standing in for Steam's CEF, plus Steam-like fixture pages."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+stellar-core.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "io-util", "time", "process", "macros"] }
+serde_json.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
+png = "0.18"
+base64 = "0.23"
+tempfile = "3"
+
+[lints]
+workspace = true

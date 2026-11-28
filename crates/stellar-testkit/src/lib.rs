@@ -6,7 +6,11 @@
 //! What it cannot reproduce — Steam's real page structure and class names —
 //! is covered by the fragility strategy in docs/ARCHITECTURE.md, not by tests.
 
-#![allow(dead_code, clippy::unwrap_used)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::missing_panics_doc,
+    missing_debug_implementations
+)]
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -49,9 +53,11 @@ pub fn chrome_path() -> Option<PathBuf> {
         .find(|p| p.exists())
 }
 
+/// Early-return from a test when no Chromium is available.
+#[macro_export]
 macro_rules! require_chrome {
     () => {
-        match common::chrome_path() {
+        match $crate::chrome_path() {
             Some(p) => p,
             None => {
                 eprintln!("skipping: no Chromium found (set STELLAR_TEST_CHROME)");
@@ -60,7 +66,6 @@ macro_rules! require_chrome {
         }
     };
 }
-pub(crate) use require_chrome;
 
 /// A headless Chromium with remote debugging, killed on drop.
 pub struct Browser {

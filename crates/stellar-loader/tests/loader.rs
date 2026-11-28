@@ -1,0 +1,220 @@
+#![allow(clippy::unwrap_used)]
+
+use std::path::Path;
+use std::time::Duration;
+
+use stellar_core::{Injection, PageKind, TargetMatcher};
+use stellar_loader::{Config, Library, Paths, TOKENS_SET_ID, compile_themes};
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn theme(paths: &Paths, id: &str, targets: &str, css: &str) {
+    let dir = paths.themes().join(id);
+    write(
+        &dir.join("stellar.toml"),
+        &format!(
+            "manifest = 1\nid = \"{id}\"\nkind = \"theme\"\nname = \"{id}\"\nversion = \"1.0.0\"\n\n[[inject]]\ntargets = {targets}\ncss = [\"main.css\"]\n"
+        ),
+    );
+    write(&dir.join("main.css"), css);
+}
+
+fn home() -> (tempfile::TempDir, Paths) {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    paths.ensure().unwrap();
+    (dir, paths)
+}
+
+#[test]
+fn scans_valid_and_reports_broken_packages_without_failing() {
+    let (_d, paths) = home();
+    theme(&paths, "frost", r#"["main-window"]"#, "body{}");
+    write(
+        &paths.themes().join("broken/stellar.toml"),
+        "manifest = 1\nid = \"broken\"",
+    );
+    write(&paths.themes().join("not-a-package/readme.md"), "hi");
+    theme(&paths, "missing-file", r#"["*"]"#, "x");
+    std::fs::remove_file(paths.themes().join("missing-file/main.css")).unwrap();
+    // A plugin manifest in themes/ is rejected with a helpful message.
+    write(
+        &paths.themes().join("wrong-kind/stellar.toml"),
+        "manifest = 1\nid = \"wrong-kind\"\nkind = \"plugin\"\nname = \"w\"\nversion = \"1.0.0\"\n[[inject]]\ntargets = [\"*\"]\njs = [\"a.js\"]\n",
+    );
+
+    let lib = Library::scan(&paths, "steam-react-2023");
+    assert_eq!(
+        lib.packages
+            .iter()
+            .map(|p| p.qualified_id())
+            .collect::<Vec<_>>(),
+        vec!["theme:frost"]
+    );
+    let errs: Vec<String> = lib.errors.iter().map(|e| e.message.clone()).collect();
+    assert_eq!(errs.len(), 3, "{errs:#?}");
+    assert!(errs.iter().any(|e| e.contains("main.css")));
+    assert!(errs.iter().any(|e| e.contains("lives in themes/")));
+    assert_eq!(lib.resolve("frost").unwrap().qualified_id(), "theme:frost");
+    assert!(lib.resolve("nope").is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_escape_is_refused() {
+    let (d, paths) = home();
+    write(&d.path().join("secret.css"), "secret");
+    theme(&paths, "sneaky", r#"["*"]"#, "");
+    let css = paths.themes().join("sneaky/main.css");
+    std::fs::remove_file(&css).unwrap();
+    std::os::unix::fs::symlink(d.path().join("secret.css"), &css).unwrap();
+    let lib = Library::scan(&paths, "x");
+    assert!(lib.packages.is_empty());
+    assert!(
+        lib.errors[0].message.contains("outside the package"),
+        "{:?}",
+        lib.errors
+    );
+}
+
+#[test]
+fn compiles_only_enabled_themes_in_order_with_tokens_and_markers() {
+    let (_d, paths) = home();
+    theme(
+        &paths,
+        "frost",
+        r#"["main-window", "friends-list"]"#,
+        "body{color:red}",
+    );
+    theme(&paths, "aurora", r#"["big-picture"]"#, "body{color:blue}");
+    theme(&paths, "unused", r#"["*"]"#, "x");
+    let lib = Library::scan(&paths, "x");
+
+    let mut cfg = Config {
+        design_tokens: true,
+        ..Config::default()
+    };
+    assert!(
+        compile_themes(&lib, &cfg).is_empty(),
+        "nothing enabled, nothing injected — not even tokens"
+    );
+
+    cfg.set_enabled("theme:aurora", true);
+    cfg.set_enabled("theme:frost", true);
+    cfg.set_enabled("theme:ghost", true); // enabled but not installed: ignored
+    let sets = compile_themes(&lib, &cfg);
+    let ids: Vec<&str> = sets.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, vec![TOKENS_SET_ID, "theme:aurora", "theme:frost"]);
+
+    let frost = &sets[2];
+    assert!(frost.matcher.matches(PageKind::FriendsList, "", ""));
+    assert!(!frost.matcher.matches(PageKind::BigPicture, "", ""));
+    assert!(frost.teardown.is_some(), "themes announce their removal");
+    let Injection::Style { key, css, .. } = &frost.items[0] else {
+        panic!()
+    };
+    assert!(key.starts_with("01-"), "load order is encoded: {key}");
+    assert!(css.contains("stellar theme frost v1.0.0") && css.contains("body{color:red}"));
+    assert!(matches!(&frost.items[1], Injection::Script { key, .. } if key == "marker"));
+
+    let tokens = &sets[0];
+    assert!(matches!(&tokens.matcher, TargetMatcher::AnyOf(_)));
+    assert!(
+        tokens.matcher.matches(PageKind::BigPicture, "", "")
+            && !tokens.matcher.matches(PageKind::Menu, "", "")
+    );
+}
+
+#[test]
+fn multi_block_theme_scopes_each_block() {
+    let (_d, paths) = home();
+    let dir = paths.themes().join("split");
+    write(
+        &dir.join("stellar.toml"),
+        "manifest = 1\nid = \"split\"\nkind = \"theme\"\nname = \"s\"\nversion = \"1.0.0\"\n[[inject]]\ntargets = [\"main-window\"]\ncss = [\"lib.css\"]\n[[inject]]\ntargets = [\"friends-list\"]\ncss = [\"friends.css\"]\n",
+    );
+    write(&dir.join("lib.css"), "a{}");
+    write(&dir.join("friends.css"), "b{}");
+    let lib = Library::scan(&paths, "x");
+    let mut cfg = Config {
+        design_tokens: false,
+        ..Config::default()
+    };
+    cfg.set_enabled("theme:split", true);
+    let set = &compile_themes(&lib, &cfg)[0];
+    let lib_css = &set.items[0];
+    assert!(
+        lib_css.applies_to(PageKind::MainWindow, "", "")
+            && !lib_css.applies_to(PageKind::FriendsList, "", "")
+    );
+    let friends_css = &set.items[1];
+    assert!(
+        friends_css.applies_to(PageKind::FriendsList, "", "")
+            && !friends_css.applies_to(PageKind::MainWindow, "", "")
+    );
+}
+
+#[test]
+fn recompiling_unchanged_input_is_identical() {
+    let (_d, paths) = home();
+    theme(&paths, "frost", r#"["*"]"#, "body{}");
+    let mut cfg = Config::default();
+    cfg.set_enabled("theme:frost", true);
+    let a = compile_themes(&Library::scan(&paths, "x"), &cfg);
+    let b = compile_themes(&Library::scan(&paths, "x"), &cfg);
+    assert_eq!(
+        a, b,
+        "no-op reloads must produce identical sets so the supervisor does nothing"
+    );
+}
+
+#[tokio::test]
+async fn watcher_fires_once_per_burst_and_ignores_state() {
+    let (_d, paths) = home();
+    theme(&paths, "frost", r#"["*"]"#, "body{}");
+    let mut w = stellar_loader::watch(&paths, Duration::from_millis(150)).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    // Writes to state/ never trigger a reload (Stellar writes there itself).
+    std::fs::write(paths.state().join("status.json"), "{}").unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(500), w.changed())
+            .await
+            .is_err()
+    );
+
+    // A burst of edits collapses into one notification.
+    for i in 0..5 {
+        std::fs::write(
+            paths.themes().join("frost/main.css"),
+            format!("body{{order:{i}}}"),
+        )
+        .unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    tokio::time::timeout(Duration::from_secs(5), w.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(400), w.changed())
+            .await
+            .is_err(),
+        "burst produced a second event"
+    );
+
+    // New packages and config edits are noticed too.
+    theme(&paths, "aurora", r#"["*"]"#, "x");
+    tokio::time::timeout(Duration::from_secs(5), w.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    Config::default().save(&paths.config_file()).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), w.changed())
+        .await
+        .unwrap()
+        .unwrap();
+}

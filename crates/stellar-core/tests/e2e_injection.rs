@@ -4,17 +4,17 @@
 
 #![allow(clippy::unwrap_used)]
 
-mod common;
+use stellar_testkit as common;
 
 use std::time::Duration;
 
-use common::{Browser, Fixtures, require_chrome};
 use serde_json::json;
 use stellar_core::cdp::commands::{page, target};
 use stellar_core::{
     IdentityPolicy, InjectionSet, LocatorConfig, PageKind, Phase, Supervisor, SupervisorConfig,
     SupervisorHandle, TargetMatcher,
 };
+use stellar_testkit::{Browser, Fixtures, require_chrome};
 
 const T: Duration = Duration::from_secs(20);
 const BG: &str = "getComputedStyle(document.body).backgroundColor";

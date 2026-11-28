@@ -18,11 +18,8 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+stellar-testkit = { path = "../stellar-testkit" }
 tokio = { workspace = true, features = ["rt-multi-thread", "process", "fs"] }
-tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
-png = "0.18"
-base64 = "0.23"
-tempfile = "3"
 
 [lints]
 workspace = true

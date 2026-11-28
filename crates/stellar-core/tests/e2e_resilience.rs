@@ -3,19 +3,19 @@
 
 #![allow(clippy::unwrap_used)]
 
-mod common;
+use stellar_testkit as common;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Browser, Fixtures, require_chrome};
 use serde_json::json;
 use stellar_core::discovery::{DiscoveryConfig, SystemProcesses};
 use stellar_core::{
     IdentityPolicy, InjectionSet, LocateError, LocatorConfig, PageKind, Phase, Source, Supervisor,
     SupervisorConfig, TargetMatcher,
 };
+use stellar_testkit::{Browser, Fixtures, require_chrome};
 
 const T: Duration = Duration::from_secs(30);
 const BG: &str = "getComputedStyle(document.body).backgroundColor";
