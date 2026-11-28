@@ -17,7 +17,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::classify::PageKind;
 use crate::error::CoreError;
-use crate::inject::{self, Injection, InjectionSet, World};
+use crate::inject::{self, Injection, InjectionSet, Realm, World};
 
 /// World used for Stellar's own style management, so nothing of ours is
 /// visible in Steam's JS globals.
@@ -32,7 +32,7 @@ pub(crate) enum PageCmd {
         kind: PageKind,
     },
     Evaluate {
-        world: World,
+        realm: Realm,
         expression: String,
         reply: oneshot::Sender<Result<Value, CoreError>>,
     },
@@ -61,12 +61,20 @@ pub(crate) enum Report {
     },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ItemKind {
+    Style,
+    Script,
+    Binding { name: String },
+}
+
 struct AppliedItem {
     /// DOM key (`set/item`).
     key: String,
     revision: u64,
     world: World,
-    is_style: bool,
+    kind: ItemKind,
+    /// `addScriptToEvaluateOnNewDocument` identifier (empty for bindings).
     script_id: String,
 }
 
@@ -102,6 +110,7 @@ pub(crate) struct PageWorker {
     session: Session,
     applied: HashMap<String, AppliedSet>,
     report: mpsc::UnboundedSender<Report>,
+    runtime_enabled: bool,
 }
 
 impl PageWorker {
@@ -134,6 +143,7 @@ impl PageWorker {
                 session,
                 applied: HashMap::new(),
                 report,
+                runtime_enabled: false,
             };
 
             let exit_error = match w.run(desired, &mut rx).await {
@@ -182,11 +192,14 @@ impl PageWorker {
                     }
                 }
                 PageCmd::Evaluate {
-                    world,
+                    realm,
                     expression,
                     reply,
                 } => {
-                    let r = self.evaluate(&world, &expression).await;
+                    let r = match realm {
+                        Realm::World(w) => self.eval_raw(&w, &expression).await,
+                        Realm::Context(id) => self.eval_in(id, &expression).await,
+                    };
                     let gone = matches!(&r, Err(CoreError::Cdp(e)) if e.is_target_gone() || e.is_disconnect());
                     let _ = reply.send(r);
                     if gone {
@@ -319,39 +332,48 @@ impl PageWorker {
 
     /// Install one item (replacing `old` in place when given).
     async fn apply_item(
-        &self,
+        &mut self,
         key: &str,
         item: &Injection,
         revision: u64,
         old: Option<AppliedItem>,
     ) -> Result<AppliedItem, CdpError> {
-        let (world, source, is_style) = match item {
+        if let Some(o) = &old {
+            self.retire_item(o).await?;
+        }
+        let (world, source, kind) = match item {
             Injection::Style { css, .. } => (
                 World::Isolated(STYLE_WORLD.into()),
                 inject::style_apply_js(key, css),
-                true,
+                ItemKind::Style,
             ),
-            Injection::Script { source, world, .. } => {
-                (world.clone(), inject::script_wrap_js(key, source), false)
+            Injection::Script { source, world, .. } => (
+                world.clone(),
+                inject::script_wrap_js(key, source),
+                ItemKind::Script,
+            ),
+            Injection::Binding { name, world, .. } => {
+                if !self.runtime_enabled {
+                    // Bindings are only installed while the Runtime domain is
+                    // enabled (verified against Chromium 158).
+                    self.session.call(&runtime::Enable {}).await?;
+                    self.runtime_enabled = true;
+                }
+                self.session
+                    .call(&runtime::AddBinding {
+                        name: name.clone(),
+                        execution_context_name: Some(world.clone()),
+                    })
+                    .await?;
+                return Ok(AppliedItem {
+                    key: key.to_owned(),
+                    revision,
+                    world: World::Isolated(world.clone()),
+                    kind: ItemKind::Binding { name: name.clone() },
+                    script_id: String::new(),
+                });
             }
         };
-        if let Some(o) = &old {
-            // Stop future documents getting the old version…
-            self.session
-                .call(&page::RemoveScriptToEvaluateOnNewDocument {
-                    identifier: o.script_id.clone(),
-                })
-                .await?;
-            // …and let a changed script run again in this one. Styles need
-            // nothing: the new apply rewrites the element's text in place.
-            if !o.is_style
-                && let Err(CoreError::Cdp(e)) = self
-                    .eval_raw(&o.world, &inject::script_forget_js(key))
-                    .await
-            {
-                return Err(e);
-            }
-        }
         let world_name = match &world {
             World::Main => None,
             World::Isolated(n) => Some(n.clone()),
@@ -374,23 +396,47 @@ impl PageWorker {
             key: key.to_owned(),
             revision,
             world,
-            is_style,
+            kind,
             script_id: added.identifier,
         })
     }
 
+    /// Stop an item from reaching future documents, and make a script
+    /// re-runnable, *without* removing a style from the current document —
+    /// used before replacing an item in place.
+    async fn retire_item(&self, item: &AppliedItem) -> Result<(), CdpError> {
+        match &item.kind {
+            ItemKind::Binding { name } => {
+                self.session
+                    .call(&runtime::RemoveBinding { name: name.clone() })
+                    .await?;
+            }
+            kind => {
+                self.session
+                    .call(&page::RemoveScriptToEvaluateOnNewDocument {
+                        identifier: item.script_id.clone(),
+                    })
+                    .await?;
+                if *kind == ItemKind::Script
+                    && let Err(CoreError::Cdp(e)) = self
+                        .eval_raw(&item.world, &inject::script_forget_js(&item.key))
+                        .await
+                {
+                    return Err(e);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Fully remove an item from the page.
     async fn undo_item(&self, item: &AppliedItem) -> Result<(), CdpError> {
-        self.session
-            .call(&page::RemoveScriptToEvaluateOnNewDocument {
-                identifier: item.script_id.clone(),
-            })
-            .await?;
-        let undo = if item.is_style {
-            inject::style_remove_js(&item.key)
-        } else {
-            inject::script_forget_js(&item.key)
-        };
-        if let Err(CoreError::Cdp(e)) = self.eval_raw(&item.world, &undo).await {
+        self.retire_item(item).await?;
+        if item.kind == ItemKind::Style
+            && let Err(CoreError::Cdp(e)) = self
+                .eval_raw(&item.world, &inject::style_remove_js(&item.key))
+                .await
+        {
             return Err(e);
         }
         Ok(())
@@ -400,9 +446,8 @@ impl PageWorker {
         let Some(set) = self.applied.remove(id) else {
             return Ok(());
         };
-        for item in &set.items {
-            self.undo_item(item).await?;
-        }
+        // Teardown first, while the set's scripts and host bindings are still
+        // in place, so unload hooks can still talk to the host.
         if let Some((world, source)) = &set.teardown {
             // Own scope, so teardown code may declare `const`s freely and
             // never collides with earlier evaluations in the same world.
@@ -413,11 +458,21 @@ impl PageWorker {
                 Ok(_) => {}
             }
         }
+        for item in &set.items {
+            self.undo_item(item).await?;
+        }
         Ok(())
     }
 
-    async fn evaluate(&self, world: &World, expression: &str) -> Result<Value, CoreError> {
-        self.eval_raw(world, expression).await
+    async fn eval_in(&self, context_id: i64, expression: &str) -> Result<Value, CoreError> {
+        let cmd = runtime::Evaluate::value(expression)
+            .awaiting()
+            .in_context(context_id);
+        self.session
+            .call(&cmd)
+            .await?
+            .into_value()
+            .map_err(CoreError::Script)
     }
 
     /// Evaluate in the current document, in `world`.

@@ -6,6 +6,7 @@ members = [
     "crates/stellar-core",
     "crates/stellar-manifest",
     "crates/stellar-loader",
+    "crates/stellar-runtime",
     "crates/stellar-testkit",
 ]
 
@@ -24,6 +25,7 @@ stellar-cdp = { path = "crates/stellar-cdp", version = "0.1.0" }
 stellar-core = { path = "crates/stellar-core", version = "0.1.0" }
 stellar-manifest = { path = "crates/stellar-manifest", version = "0.1.0" }
 stellar-loader = { path = "crates/stellar-loader", version = "0.1.0" }
+stellar-runtime = { path = "crates/stellar-runtime", version = "0.1.0" }
 
 # async + protocol
 tokio = { version = "1.47", default-features = false }

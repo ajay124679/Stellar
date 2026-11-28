@@ -726,6 +726,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "stellar-runtime"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "stellar-core",
+ "stellar-loader",
+ "stellar-manifest",
+ "stellar-testkit",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "stellar-testkit"
 version = "0.1.0"
 dependencies = [
