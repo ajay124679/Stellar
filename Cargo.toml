@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/stellar-cdp",
+    "crates/stellar-discovery",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ajay124679/Stellar"
+authors = ["Stellar contributors"]
+
+[workspace.dependencies]
+# internal
+stellar-discovery = { path = "crates/stellar-discovery", version = "0.1.0" }
+stellar-cdp = { path = "crates/stellar-cdp", version = "0.1.0" }
+stellar-core = { path = "crates/stellar-core", version = "0.1.0" }
+
+# async + protocol
+tokio = { version = "1.47", default-features = false }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+url = "2"
+
+# OS
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

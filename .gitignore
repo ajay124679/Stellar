@@ -1,0 +1,9 @@
+/target
+**/*.rs.bk
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+/artifacts/
+/graphify-out/
+.DS_Store
