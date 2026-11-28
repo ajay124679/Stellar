@@ -31,6 +31,10 @@ pub enum TargetMatcher {
     Any,
     /// Matches if any inner matcher does.
     AnyOf(Vec<TargetMatcher>),
+    /// Matches if every inner matcher does.
+    AllOf(Vec<TargetMatcher>),
+    /// Matches any page whose kind is *not* listed.
+    NotKinds(Vec<PageKind>),
 }
 
 impl TargetMatcher {
@@ -45,6 +49,8 @@ impl TargetMatcher {
             Self::Title(t) => title == t,
             Self::UrlContains(s) => url.contains(s.as_str()),
             Self::AnyOf(ms) => ms.iter().any(|m| m.matches(kind, title, url)),
+            Self::AllOf(ms) => ms.iter().all(|m| m.matches(kind, title, url)),
+            Self::NotKinds(ks) => !ks.contains(&kind),
         }
     }
 }
@@ -57,6 +63,20 @@ pub enum World {
     Main,
     /// A named isolated world: same DOM, separate JS globals.
     Isolated(String),
+}
+
+/// Where an ad-hoc evaluation runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Realm {
+    World(World),
+    /// A specific execution context, e.g. the one a binding call came from.
+    Context(i64),
+}
+
+impl From<World> for Realm {
+    fn from(w: World) -> Self {
+        Self::World(w)
+    }
 }
 
 /// One injectable unit.
@@ -80,12 +100,23 @@ pub enum Injection {
         #[serde(skip_serializing_if = "Option::is_none")]
         only: Option<TargetMatcher>,
     },
+    /// A host function `window[name](payload: string)` visible only inside
+    /// the isolated world `world`; calls arrive as [`PageEvent::Binding`].
+    /// Requires the Runtime domain, which Stellar enables only on pages that
+    /// carry a binding (Steam's console traffic is heavy).
+    ///
+    /// [`PageEvent::Binding`]: crate::PageEvent::Binding
+    Binding {
+        key: String,
+        name: String,
+        world: String,
+    },
 }
 
 impl Injection {
     pub fn key(&self) -> &str {
         match self {
-            Self::Style { key, .. } | Self::Script { key, .. } => key,
+            Self::Style { key, .. } | Self::Script { key, .. } | Self::Binding { key, .. } => key,
         }
     }
 
@@ -112,6 +143,7 @@ impl Injection {
     pub fn only(mut self, m: TargetMatcher) -> Self {
         match &mut self {
             Self::Style { only, .. } | Self::Script { only, .. } => *only = Some(m),
+            Self::Binding { .. } => {}
         }
         self
     }
@@ -122,6 +154,7 @@ impl Injection {
             Self::Style { only, .. } | Self::Script { only, .. } => {
                 only.as_ref().is_none_or(|m| m.matches(kind, title, url))
             }
+            Self::Binding { .. } => true,
         }
     }
 

@@ -24,7 +24,7 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use crate::backoff::Backoff;
 use crate::classify::{PageKind, SteamProfile};
 use crate::error::CoreError;
-use crate::inject::{InjectionSet, World};
+use crate::inject::{InjectionSet, Realm};
 use crate::locate::{self, Endpoint, LocatorConfig};
 use crate::page::{Desired, PageCmd, PageWorker, Report};
 use crate::status::{PageEvent, PageStatus, Phase, Status};
@@ -64,7 +64,7 @@ enum Cmd {
     },
     Evaluate {
         target: TargetId,
-        world: World,
+        realm: Realm,
         expression: String,
         reply: oneshot::Sender<Result<Value, CoreError>>,
     },
@@ -118,18 +118,19 @@ impl SupervisorHandle {
         self.events.subscribe()
     }
 
-    /// Evaluate an expression in an attached page.
+    /// Evaluate an expression in an attached page, in a world
+    /// (`World::Main`, `World::Isolated(..)`) or a specific context id.
     pub async fn evaluate(
         &self,
         target: &TargetId,
-        world: World,
+        realm: impl Into<Realm>,
         expression: impl Into<String>,
     ) -> Result<Value, CoreError> {
         let (reply, rx) = oneshot::channel();
         self.cmd
             .send(Cmd::Evaluate {
                 target: target.clone(),
-                world,
+                realm: realm.into(),
                 expression: expression.into(),
                 reply,
             })
@@ -400,11 +401,11 @@ impl Supervisor {
                             if let Some(w) = &p.worker { let _ = w.send(PageCmd::Reconcile(Arc::clone(&self.desired))); }
                         }
                     }
-                    Some(Cmd::Evaluate { target, world, expression, reply }) => {
+                    Some(Cmd::Evaluate { target, realm, expression, reply }) => {
                         match pages.get(&target).and_then(|p| p.worker.as_ref()) {
                             Some(w) => {
                                 if let Err(mpsc::error::SendError(PageCmd::Evaluate { reply, .. })) =
-                                    w.send(PageCmd::Evaluate { world, expression, reply })
+                                    w.send(PageCmd::Evaluate { realm, expression, reply })
                                 {
                                     let _ = reply.send(Err(CoreError::NoSuchPage(target.to_string())));
                                 }
