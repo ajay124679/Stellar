@@ -818,9 +818,8 @@ async fn run(
     server.stop();
     daemon::remove(paths);
     println!(
-        "{} {}",
-        ui::paint(AURORA, "✓"),
-        "Steam is back to its original state"
+        "{} Steam is back to its original state",
+        ui::paint(AURORA, "✓")
     );
     Ok(())
 }
