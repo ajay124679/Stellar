@@ -1,0 +1,28 @@
+[package]
+name = "stellar-core"
+description = "Stellar's connection core: locate Steam's CEF, supervise the CDP connection, reconcile injections."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+stellar-discovery.workspace = true
+stellar-cdp.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "process", "fs"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
+png = "0.18"
+base64 = "0.23"
+tempfile = "3"
+
+[lints]
+workspace = true

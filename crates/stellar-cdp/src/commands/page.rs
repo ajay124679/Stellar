@@ -25,13 +25,21 @@ pub struct AddScriptToEvaluateOnNewDocument {
 pub struct AddScriptResponse {
     pub identifier: String,
 }
-command!(AddScriptToEvaluateOnNewDocument, "Page.addScriptToEvaluateOnNewDocument", AddScriptResponse);
+command!(
+    AddScriptToEvaluateOnNewDocument,
+    "Page.addScriptToEvaluateOnNewDocument",
+    AddScriptResponse
+);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RemoveScriptToEvaluateOnNewDocument {
     pub identifier: String,
 }
-command!(RemoveScriptToEvaluateOnNewDocument, "Page.removeScriptToEvaluateOnNewDocument", Empty);
+command!(
+    RemoveScriptToEvaluateOnNewDocument,
+    "Page.removeScriptToEvaluateOnNewDocument",
+    Empty
+);
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct GetFrameTree {}
@@ -79,7 +87,11 @@ pub struct CreateIsolatedWorld {
 pub struct CreateIsolatedWorldResponse {
     pub execution_context_id: i64,
 }
-command!(CreateIsolatedWorld, "Page.createIsolatedWorld", CreateIsolatedWorldResponse);
+command!(
+    CreateIsolatedWorld,
+    "Page.createIsolatedWorld",
+    CreateIsolatedWorldResponse
+);
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,4 +127,8 @@ pub struct CaptureScreenshotResponse {
     /// Base64-encoded image.
     pub data: String,
 }
-command!(CaptureScreenshot, "Page.captureScreenshot", CaptureScreenshotResponse);
+command!(
+    CaptureScreenshot,
+    "Page.captureScreenshot",
+    CaptureScreenshotResponse
+);

@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/stellar-cdp",
     "crates/stellar-discovery",
+    "crates/stellar-core",
 ]
 
 [workspace.package]

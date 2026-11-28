@@ -26,7 +26,11 @@ pub fn flag_value(args: &[String], name: &str) -> Option<String> {
         from = end;
 
         // Must be preceded by one or two dashes, and those dashes must start a token.
-        let dashes = lower[..start].bytes().rev().take_while(|b| *b == b'-').count();
+        let dashes = lower[..start]
+            .bytes()
+            .rev()
+            .take_while(|b| *b == b'-')
+            .count();
         if dashes == 0 || dashes > 2 {
             continue;
         }
@@ -92,25 +96,42 @@ mod tests {
 
     #[test]
     fn parses_equals_form() {
-        let args = v(&["steamwebhelper", "--remote-debugging-port=8080", "--lang=en"]);
-        assert_eq!(flag_value(&args, "remote-debugging-port").as_deref(), Some("8080"));
+        let args = v(&[
+            "steamwebhelper",
+            "--remote-debugging-port=8080",
+            "--lang=en",
+        ]);
+        assert_eq!(
+            flag_value(&args, "remote-debugging-port").as_deref(),
+            Some("8080")
+        );
     }
 
     #[test]
     fn parses_collapsed_argv() {
-        let args = v(&["/home/u/.steam/ubuntu12_64/steamwebhelper -lang=en_US --remote-debugging-port=9222 --type=browser"]);
-        assert_eq!(flag_value(&args, "remote-debugging-port").as_deref(), Some("9222"));
+        let args = v(&[
+            "/home/u/.steam/ubuntu12_64/steamwebhelper -lang=en_US --remote-debugging-port=9222 --type=browser",
+        ]);
+        assert_eq!(
+            flag_value(&args, "remote-debugging-port").as_deref(),
+            Some("9222")
+        );
     }
 
     #[test]
     fn parses_space_form_and_case() {
         let args = v(&["app", "--Remote-Debugging-Port", "1234"]);
-        assert_eq!(flag_value(&args, "remote-debugging-port").as_deref(), Some("1234"));
+        assert_eq!(
+            flag_value(&args, "remote-debugging-port").as_deref(),
+            Some("1234")
+        );
     }
 
     #[test]
     fn keeps_spaces_in_values() {
-        let args = v(&[r#"C:\Program Files (x86)\Steam\bin\cef\steamwebhelper.exe --user-data-dir=C:\Users\A B\AppData\Local\Steam\htmlcache --no-sandbox"#]);
+        let args = v(&[
+            r#"C:\Program Files (x86)\Steam\bin\cef\steamwebhelper.exe --user-data-dir=C:\Users\A B\AppData\Local\Steam\htmlcache --no-sandbox"#,
+        ]);
         assert_eq!(
             flag_value(&args, "user-data-dir").as_deref(),
             Some(r"C:\Users\A B\AppData\Local\Steam\htmlcache")
@@ -120,7 +141,10 @@ mod tests {
     #[test]
     fn strips_quotes() {
         let args = v(&[r#"--user-data-dir="/tmp/x y""#]);
-        assert_eq!(flag_value(&args, "user-data-dir").as_deref(), Some("/tmp/x y"));
+        assert_eq!(
+            flag_value(&args, "user-data-dir").as_deref(),
+            Some("/tmp/x y")
+        );
     }
 
     #[test]
@@ -131,16 +155,34 @@ mod tests {
 
     #[test]
     fn missing_or_empty_value() {
-        assert_eq!(flag_value(&v(&["--remote-debugging-port="]), "remote-debugging-port"), None);
-        assert_eq!(flag_value(&v(&["--remote-debugging-port", "--x"]), "remote-debugging-port"), None);
+        assert_eq!(
+            flag_value(&v(&["--remote-debugging-port="]), "remote-debugging-port"),
+            None
+        );
+        assert_eq!(
+            flag_value(
+                &v(&["--remote-debugging-port", "--x"]),
+                "remote-debugging-port"
+            ),
+            None
+        );
         assert_eq!(flag_value(&v(&[]), "remote-debugging-port"), None);
     }
 
     #[test]
     fn bare_flags() {
-        assert!(has_flag(&v(&["steam", "-cef-enable-debugging"]), "-cef-enable-debugging"));
-        assert!(has_flag(&v(&["steam -silent -CEF-Enable-Debugging"]), "cef-enable-debugging"));
-        assert!(!has_flag(&v(&["steam", "-cef-enable-debugging-x"]), "cef-enable-debugging"));
+        assert!(has_flag(
+            &v(&["steam", "-cef-enable-debugging"]),
+            "-cef-enable-debugging"
+        ));
+        assert!(has_flag(
+            &v(&["steam -silent -CEF-Enable-Debugging"]),
+            "cef-enable-debugging"
+        ));
+        assert!(!has_flag(
+            &v(&["steam", "-cef-enable-debugging-x"]),
+            "cef-enable-debugging"
+        ));
         assert!(!has_flag(&v(&["steam"]), "cef-enable-debugging"));
     }
 }

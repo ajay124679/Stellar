@@ -1,0 +1,290 @@
+//! Test harness: a real Chromium standing in for Steam's CEF.
+//!
+//! Steam's UI *is* Chromium (CEF) exposing the same DevTools protocol, so a
+//! headless Chromium with a Steam-like user agent and pages titled like
+//! Steam's windows exercises the exact code paths Stellar uses in production.
+//! What it cannot reproduce — Steam's real page structure and class names —
+//! is covered by the fragility strategy in docs/ARCHITECTURE.md, not by tests.
+
+#![allow(dead_code, clippy::unwrap_used)]
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::Duration;
+
+use stellar_core::cdp::commands::{page, runtime, target};
+use stellar_core::cdp::{Connection, ConnectionOptions, Session, TargetId};
+use stellar_core::{PageKind, Pattern, Rule, SteamProfile};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+pub const STEAM_UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Valve Steam Client";
+
+pub fn init_tracing() {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_test_writer()
+        .try_init();
+}
+
+/// Locate a Chromium binary, or `None` to skip browser tests.
+pub fn chrome_path() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("STELLAR_TEST_CHROME") {
+        return Some(PathBuf::from(p));
+    }
+    let candidates = [
+        "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/google-chrome",
+    ];
+    if let Some(p) = candidates.iter().map(PathBuf::from).find(|p| p.exists()) {
+        return Some(p);
+    }
+    // Any Playwright-installed chromium.
+    let root = std::fs::read_dir("/opt/pw-browsers").ok()?;
+    root.flatten()
+        .map(|e| e.path().join("chrome-linux64/chrome"))
+        .find(|p| p.exists())
+}
+
+macro_rules! require_chrome {
+    () => {
+        match common::chrome_path() {
+            Some(p) => p,
+            None => {
+                eprintln!("skipping: no Chromium found (set STELLAR_TEST_CHROME)");
+                return;
+            }
+        }
+    };
+}
+pub(crate) use require_chrome;
+
+/// A headless Chromium with remote debugging, killed on drop.
+pub struct Browser {
+    child: tokio::process::Child,
+    pub addr: SocketAddr,
+    _profile: tempfile::TempDir,
+}
+
+impl Browser {
+    /// `port = 0` lets Chromium choose (read back from DevToolsActivePort).
+    pub async fn launch(chrome: &PathBuf, port: u16, user_agent: &str) -> Browser {
+        let profile = tempfile::tempdir().unwrap();
+        let child = tokio::process::Command::new(chrome)
+            .args([
+                "--headless=new",
+                "--no-sandbox",
+                "--disable-gpu",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-extensions",
+                "--disable-background-networking",
+                "--window-size=800,600",
+                &format!("--remote-debugging-port={port}"),
+                &format!("--user-data-dir={}", profile.path().display()),
+                &format!("--user-agent={user_agent}"),
+                "about:blank",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("launch chromium");
+
+        // Chromium only writes DevToolsActivePort when it picked the port
+        // itself (port 0); for a fixed port, poll the HTTP endpoint instead.
+        let file = profile.path().join("DevToolsActivePort");
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        let port = loop {
+            if port != 0 {
+                let addr = SocketAddr::from(([127, 0, 0, 1], port));
+                if stellar_core::cdp::http::version(addr, Duration::from_millis(500))
+                    .await
+                    .is_ok()
+                {
+                    break port;
+                }
+            } else if let Ok(text) = std::fs::read_to_string(&file)
+                && let Some(p) = text
+                    .lines()
+                    .next()
+                    .and_then(|l| l.trim().parse::<u16>().ok())
+            {
+                break p;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "chromium did not start"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        Browser {
+            child,
+            addr: SocketAddr::from(([127, 0, 0, 1], port)),
+            _profile: profile,
+        }
+    }
+
+    pub fn pid(&self) -> Option<u32> {
+        self.child.id()
+    }
+
+    pub async fn kill(mut self) {
+        let _ = self.child.kill().await;
+        let _ = self.child.wait().await;
+    }
+
+    /// A raw test-side CDP connection (independent of Stellar's).
+    pub async fn connect(&self) -> Connection {
+        Connection::connect_browser(self.addr, ConnectionOptions::default())
+            .await
+            .unwrap()
+    }
+}
+
+/// Serves Steam-like fixture pages on loopback.
+pub struct Fixtures {
+    pub origin: String,
+}
+
+impl Fixtures {
+    pub async fn start() -> Fixtures {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 4096];
+                    let n = s.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req.split_whitespace().nth(1).unwrap_or("/").to_owned();
+                    let (title, body) = match path.as_str() {
+                        p if p.starts_with("/friends") => {
+                            ("Friends List", "<div class=\"friendlist\">Friends</div>")
+                        }
+                        p if p.starts_with("/bigpicture") => {
+                            ("Steam Big Picture Mode", "<div class=\"bp\">BP</div>")
+                        }
+                        _ => ("Steam", "<div class=\"libraryroot\"><h1>Library</h1></div>"),
+                    };
+                    let html = format!(
+                        "<!doctype html><html><head><title>{title}</title><style>html,body{{margin:0;height:100%;background:rgb(255,255,255)}}h1{{margin:0}}</style></head><body>{body}</body></html>"
+                    );
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
+                        html.len()
+                    );
+                    let _ = s.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+        Fixtures { origin }
+    }
+
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.origin)
+    }
+
+    /// Steam profile treating this fixture origin as Steam's loopback host.
+    pub fn profile(&self) -> SteamProfile {
+        let mut p = SteamProfile::default();
+        p.loopback_origins.push(self.origin.clone());
+        p.rules.insert(
+            0,
+            Rule {
+                kind: PageKind::Other,
+                title: Some(Pattern::Equals("about:blank".into())),
+                url: None,
+            },
+        );
+        p
+    }
+}
+
+/// Open a page and wait until it has loaded.
+pub async fn open_page(conn: &Connection, url: &str) -> (TargetId, Session) {
+    let created = conn
+        .call(&target::CreateTarget {
+            url: url.to_owned(),
+        })
+        .await
+        .unwrap();
+    let session = conn.attach(&created.target_id).await.unwrap();
+    wait_ready(&session).await;
+    (created.target_id, session)
+}
+
+pub async fn wait_ready(session: &Session) {
+    for _ in 0..200 {
+        if let Ok(r) = session
+            .call(&runtime::Evaluate::value(
+                "document.readyState === 'complete' && !!document.body",
+            ))
+            .await
+            && r.result.value == Some(serde_json::Value::Bool(true))
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("page never became ready");
+}
+
+pub async fn eval(session: &Session, expr: &str) -> serde_json::Value {
+    session
+        .call(&runtime::Evaluate::value(expr))
+        .await
+        .unwrap()
+        .into_value()
+        .unwrap()
+}
+
+/// Poll a JS expression until it returns `expected`.
+pub async fn eventually(session: &Session, expr: &str, expected: serde_json::Value) {
+    let mut last = serde_json::Value::Null;
+    for _ in 0..200 {
+        if let Ok(r) = session.call(&runtime::Evaluate::value(expr)).await {
+            last = r.into_value().unwrap_or_default();
+            if last == expected {
+                return;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("`{expr}` was {last}, expected {expected}");
+}
+
+/// Screenshot the page and return the RGB of pixel (x, y).
+pub async fn pixel(session: &Session, x: u32, y: u32, save_as: Option<&str>) -> [u8; 3] {
+    use base64::Engine;
+    let shot = session
+        .call(&page::CaptureScreenshot {
+            format: Some("png".into()),
+        })
+        .await
+        .unwrap();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(shot.data)
+        .unwrap();
+    if let Some(name) = save_as {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../artifacts/screenshots");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join(name), &bytes);
+    }
+    let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    let mut reader = decoder.read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    let channels = info.color_type.samples();
+    let i = ((y * info.width + x) as usize) * channels;
+    [buf[i], buf[i + 1], buf[i + 2]]
+}
+
+/// A TCP port that was free a moment ago.
+pub fn free_port() -> u16 {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    l.local_addr().unwrap().port()
+}

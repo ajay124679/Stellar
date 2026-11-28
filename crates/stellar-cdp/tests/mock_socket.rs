@@ -1,5 +1,7 @@
 //! Connection-actor behaviour against an in-process mock DevTools socket.
 
+#![allow(clippy::unwrap_used)]
+
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -21,8 +23,12 @@ async fn mock_server() -> String {
                     let req: Value = serde_json::from_str(t.as_str()).unwrap();
                     let id = req["id"].clone();
                     let reply = match req["method"].as_str().unwrap() {
-                        "Echo.params" => json!({"id": id, "result": {"params": req["params"], "session": req.get("sessionId")}}),
-                        "Fail.always" => json!({"id": id, "error": {"code": -32000, "message": "Session with given id not found"}}),
+                        "Echo.params" => {
+                            json!({"id": id, "result": {"params": req["params"], "session": req.get("sessionId")}})
+                        }
+                        "Fail.always" => {
+                            json!({"id": id, "error": {"code": -32000, "message": "Session with given id not found"}})
+                        }
                         "Emit.event" => {
                             let ev = json!({"method": "Page.loadEventFired", "sessionId": "S1", "params": {"timestamp": 1.0}});
                             ws.send(Message::text(ev.to_string())).await.unwrap();
@@ -33,7 +39,9 @@ async fn mock_server() -> String {
                             let _ = ws.close(None).await;
                             return;
                         }
-                        other => json!({"id": id, "error": {"code": -32601, "message": format!("'{other}' wasn't found")}}),
+                        other => {
+                            json!({"id": id, "error": {"code": -32601, "message": format!("'{other}' wasn't found")}})
+                        }
                     };
                     ws.send(Message::text(reply.to_string())).await.unwrap();
                 }
@@ -44,13 +52,21 @@ async fn mock_server() -> String {
 }
 
 fn opts() -> ConnectionOptions {
-    ConnectionOptions { call_timeout: Duration::from_millis(500), ..Default::default() }
+    ConnectionOptions {
+        call_timeout: Duration::from_millis(500),
+        ..Default::default()
+    }
 }
 
 #[tokio::test]
 async fn round_trip_and_session_routing() {
-    let conn = Connection::connect(&mock_server().await, opts()).await.unwrap();
-    let r = conn.call_raw("Echo.params", json!({"a": 1}), None).await.unwrap();
+    let conn = Connection::connect(&mock_server().await, opts())
+        .await
+        .unwrap();
+    let r = conn
+        .call_raw("Echo.params", json!({"a": 1}), None)
+        .await
+        .unwrap();
     assert_eq!(r["params"]["a"], 1);
     assert!(r["session"].is_null());
 
@@ -61,10 +77,18 @@ async fn round_trip_and_session_routing() {
 
 #[tokio::test]
 async fn concurrent_calls_are_correlated() {
-    let conn = Connection::connect(&mock_server().await, opts()).await.unwrap();
+    let conn = Connection::connect(&mock_server().await, opts())
+        .await
+        .unwrap();
     let futs = (0..50).map(|i| {
         let c = conn.clone();
-        async move { c.call_raw("Echo.params", json!({"i": i}), None).await.unwrap()["params"]["i"].as_i64().unwrap() }
+        async move {
+            c.call_raw("Echo.params", json!({"i": i}), None)
+                .await
+                .unwrap()["params"]["i"]
+                .as_i64()
+                .unwrap()
+        }
     });
     let got = futures_util::future::join_all(futs).await;
     assert_eq!(got, (0..50).collect::<Vec<_>>());
@@ -72,16 +96,25 @@ async fn concurrent_calls_are_correlated() {
 
 #[tokio::test]
 async fn protocol_errors_are_typed() {
-    let conn = Connection::connect(&mock_server().await, opts()).await.unwrap();
-    let err = conn.call_raw("Fail.always", json!({}), None).await.unwrap_err();
-    assert!(matches!(&err, CdpError::Protocol { code: -32000, method, .. } if method == "Fail.always"));
+    let conn = Connection::connect(&mock_server().await, opts())
+        .await
+        .unwrap();
+    let err = conn
+        .call_raw("Fail.always", json!({}), None)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, CdpError::Protocol { code: -32000, method, .. } if method == "Fail.always")
+    );
     assert!(err.is_target_gone());
     assert!(!err.is_disconnect());
 }
 
 #[tokio::test]
 async fn events_are_broadcast_with_session() {
-    let conn = Connection::connect(&mock_server().await, opts()).await.unwrap();
+    let conn = Connection::connect(&mock_server().await, opts())
+        .await
+        .unwrap();
     let mut a = conn.subscribe();
     let mut b = conn.subscribe();
     conn.call_raw("Emit.event", json!({}), None).await.unwrap();
@@ -98,15 +131,28 @@ async fn events_are_broadcast_with_session() {
 
 #[tokio::test]
 async fn timeout_then_connection_still_usable() {
-    let conn = Connection::connect(&mock_server().await, opts()).await.unwrap();
-    let err = conn.call_raw("Never.reply", json!({}), None).await.unwrap_err();
+    let conn = Connection::connect(&mock_server().await, opts())
+        .await
+        .unwrap();
+    let err = conn
+        .call_raw("Never.reply", json!({}), None)
+        .await
+        .unwrap_err();
     assert!(matches!(err, CdpError::Timeout { .. }));
     assert!(conn.call_raw("Echo.params", json!({}), None).await.is_ok());
 }
 
 #[tokio::test]
 async fn peer_close_fails_inflight_fast_and_ends_streams() {
-    let conn = Connection::connect(&mock_server().await, ConnectionOptions { call_timeout: Duration::from_secs(30), ..Default::default() }).await.unwrap();
+    let conn = Connection::connect(
+        &mock_server().await,
+        ConnectionOptions {
+            call_timeout: Duration::from_secs(30),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
     let mut events = conn.subscribe();
     let inflight = {
         let c = conn.clone();
@@ -118,13 +164,24 @@ async fn peer_close_fails_inflight_fast_and_ends_streams() {
     let started = std::time::Instant::now();
     let res = inflight.await.unwrap();
     assert!(matches!(res, Err(CdpError::ConnectionClosed)), "{res:?}");
-    assert!(started.elapsed() < Duration::from_secs(2), "in-flight call must not wait for its timeout");
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "in-flight call must not wait for its timeout"
+    );
 
-    tokio::time::timeout(Duration::from_secs(2), conn.closed()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), conn.closed())
+        .await
+        .unwrap();
     assert!(conn.is_closed());
     assert!(events.recv().await.is_none(), "event stream ends on close");
-    assert!(conn.subscribe().recv().await.is_none(), "late subscribers end immediately");
-    assert!(matches!(conn.call_raw("Echo.params", json!({}), None).await, Err(CdpError::ConnectionClosed)));
+    assert!(
+        conn.subscribe().recv().await.is_none(),
+        "late subscribers end immediately"
+    );
+    assert!(matches!(
+        conn.call_raw("Echo.params", json!({}), None).await,
+        Err(CdpError::ConnectionClosed)
+    ));
 }
 
 #[tokio::test]

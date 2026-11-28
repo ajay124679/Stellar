@@ -100,7 +100,8 @@ impl SteamSnapshot {
 pub fn scan(source: &dyn ProcessSource, cfg: &DiscoveryConfig) -> SteamSnapshot {
     let procs = source.processes();
     let client = procs.iter().find(|p| cfg.is_client(p)).cloned();
-    let mut helpers: Vec<ProcessInfo> = procs.iter().filter(|p| cfg.is_helper(p)).cloned().collect();
+    let mut helpers: Vec<ProcessInfo> =
+        procs.iter().filter(|p| cfg.is_helper(p)).cloned().collect();
     // The browser process (no `--type=`) carries the interesting flags; put it first.
     helpers.sort_by_key(|p| (flag_value(&p.cmd, "type").is_some(), p.pid));
 
@@ -117,7 +118,8 @@ pub fn scan(source: &dyn ProcessSource, cfg: &DiscoveryConfig) -> SteamSnapshot 
 
     let mut helper_flag = false;
     for h in &helpers {
-        if let Some(port) = flag_value(&h.cmd, "remote-debugging-port").and_then(|v| v.parse().ok()) {
+        if let Some(port) = flag_value(&h.cmd, "remote-debugging-port").and_then(|v| v.parse().ok())
+        {
             helper_flag = true;
             push(port, PortSource::CommandLine { pid: h.pid });
         }
@@ -131,9 +133,13 @@ pub fn scan(source: &dyn ProcessSource, cfg: &DiscoveryConfig) -> SteamSnapshot 
         }
     }
 
-    let client_flag = client.as_ref().is_some_and(|c| has_flag(&c.cmd, STEAM_DEBUG_LAUNCH_ARG));
+    let client_flag = client
+        .as_ref()
+        .is_some_and(|c| has_flag(&c.cmd, STEAM_DEBUG_LAUNCH_ARG));
     let steam_root = client.as_ref().and_then(guess_steam_root);
-    let marker_file_present = steam_root.as_ref().map(|r| r.join(STEAM_DEBUG_MARKER_FILE).exists());
+    let marker_file_present = steam_root
+        .as_ref()
+        .map(|r| r.join(STEAM_DEBUG_MARKER_FILE).exists());
 
     let running = client.is_some() || !helpers.is_empty();
     if running {
@@ -152,8 +158,10 @@ pub fn scan(source: &dyn ProcessSource, cfg: &DiscoveryConfig) -> SteamSnapshot 
     }
 }
 
-/// Chromium writes `<port>\n<browser-target-path>` to this file when remote
-/// debugging is enabled. Only the first line matters to us.
+/// Chromium writes `<port>\n<browser-target-path>` to this file when it
+/// *chose* the port itself (`--remote-debugging-port=0`); with a fixed port
+/// the file is not written (verified against Chromium 158), which is why the
+/// command-line flag is checked first. Only the first line matters to us.
 fn read_devtools_active_port(path: &Path) -> Option<u16> {
     let text = std::fs::read_to_string(path).ok()?;
     text.lines().next()?.trim().parse().ok()
@@ -168,7 +176,11 @@ fn guess_steam_root(client: &ProcessInfo) -> Option<PathBuf> {
         .file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|n| n.starts_with("ubuntu12_"));
-    Some(if is_runtime_dir { dir.parent()?.to_path_buf() } else { dir.to_path_buf() })
+    Some(if is_runtime_dir {
+        dir.parent()?.to_path_buf()
+    } else {
+        dir.to_path_buf()
+    })
 }
 
 #[cfg(test)]
@@ -179,7 +191,11 @@ mod tests {
     fn proc_(pid: u32, exe: &str, cmd: &str) -> ProcessInfo {
         ProcessInfo {
             pid,
-            name: Path::new(exe).file_name().unwrap().to_string_lossy().into_owned(),
+            name: Path::new(exe)
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
             cmd: vec![cmd.to_owned()],
             exe: Some(PathBuf::from(exe)),
         }
@@ -187,7 +203,10 @@ mod tests {
 
     #[test]
     fn not_running_yields_no_candidates() {
-        let snap = scan(&StaticProcesses(vec![proc_(1, "/usr/bin/bash", "bash")]), &DiscoveryConfig::default());
+        let snap = scan(
+            &StaticProcesses(vec![proc_(1, "/usr/bin/bash", "bash")]),
+            &DiscoveryConfig::default(),
+        );
         assert!(!snap.is_running());
         assert!(snap.candidates.is_empty());
         assert!(!snap.debugging_requested);
@@ -200,9 +219,21 @@ mod tests {
         let bin = root.join("ubuntu12_32");
         std::fs::create_dir_all(&bin).unwrap();
         let procs = StaticProcesses(vec![
-            proc_(10, bin.join("steam").to_str().unwrap(), "steam -cef-enable-debugging"),
-            proc_(12, "/s/ubuntu12_64/steamwebhelper", "steamwebhelper --type=renderer --lang=en"),
-            proc_(11, "/s/ubuntu12_64/steamwebhelper", "steamwebhelper --remote-debugging-port=8080 --lang=en"),
+            proc_(
+                10,
+                bin.join("steam").to_str().unwrap(),
+                "steam -cef-enable-debugging",
+            ),
+            proc_(
+                12,
+                "/s/ubuntu12_64/steamwebhelper",
+                "steamwebhelper --type=renderer --lang=en",
+            ),
+            proc_(
+                11,
+                "/s/ubuntu12_64/steamwebhelper",
+                "steamwebhelper --remote-debugging-port=8080 --lang=en",
+            ),
         ]);
         let snap = scan(&procs, &DiscoveryConfig::default());
         assert!(snap.is_running());
@@ -210,20 +241,47 @@ mod tests {
         assert_eq!(snap.helpers[0].pid, 11, "browser process sorted first");
         assert_eq!(snap.steam_root.as_deref(), Some(root.as_path()));
         assert_eq!(snap.marker_file_present, Some(false));
-        assert_eq!(snap.candidates, vec![PortCandidate { port: 8080, source: PortSource::CommandLine { pid: 11 } }]);
+        assert_eq!(
+            snap.candidates,
+            vec![PortCandidate {
+                port: 8080,
+                source: PortSource::CommandLine { pid: 11 }
+            }]
+        );
     }
 
     #[test]
     fn devtools_active_port_and_ordering() {
         let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(tmp.path().join("DevToolsActivePort"), "41234\n/devtools/browser/abc\n").unwrap();
-        let cmd = format!("steamwebhelper --user-data-dir={} --remote-debugging-port=0", tmp.path().display());
-        let procs = StaticProcesses(vec![proc_(5, "C:/Steam/bin/cef/cef.win7x64/steamwebhelper.exe", &cmd)]);
-        let cfg = DiscoveryConfig { explicit_ports: vec![9000], ..Default::default() };
+        std::fs::write(
+            tmp.path().join("DevToolsActivePort"),
+            "41234\n/devtools/browser/abc\n",
+        )
+        .unwrap();
+        let cmd = format!(
+            "steamwebhelper --user-data-dir={} --remote-debugging-port=0",
+            tmp.path().display()
+        );
+        let procs = StaticProcesses(vec![proc_(
+            5,
+            "C:/Steam/bin/cef/cef.win7x64/steamwebhelper.exe",
+            &cmd,
+        )]);
+        let cfg = DiscoveryConfig {
+            explicit_ports: vec![9000],
+            ..Default::default()
+        };
         let snap = scan(&procs, &cfg);
         let ports: Vec<u16> = snap.candidates.iter().map(|c| c.port).collect();
-        assert_eq!(ports, vec![9000, 41234, 8080], "explicit, then active-port file, then fallback; port 0 ignored");
-        assert!(matches!(snap.candidates[1].source, PortSource::DevToolsActivePort { .. }));
+        assert_eq!(
+            ports,
+            vec![9000, 41234, 8080],
+            "explicit, then active-port file, then fallback; port 0 ignored"
+        );
+        assert!(matches!(
+            snap.candidates[1].source,
+            PortSource::DevToolsActivePort { .. }
+        ));
     }
 
     #[test]
@@ -234,16 +292,31 @@ mod tests {
         let procs = StaticProcesses(vec![proc_(1, exe.to_str().unwrap(), "steam.exe")]);
         let snap = scan(&procs, &DiscoveryConfig::default());
         assert_eq!(snap.marker_file_present, Some(true));
-        assert!(!snap.debugging_requested, "marker presence is reported separately from launch flags");
+        assert!(
+            !snap.debugging_requested,
+            "marker presence is reported separately from launch flags"
+        );
     }
 
     #[test]
     fn macos_helper_prefix_match_and_custom_names() {
-        let procs = StaticProcesses(vec![proc_(3, "/Applications/Steam.app/Contents/Frameworks/Steam Helper.app/Contents/MacOS/Steam Helper", "Steam Helper --remote-debugging-port=8080")]);
+        let procs = StaticProcesses(vec![proc_(
+            3,
+            "/Applications/Steam.app/Contents/Frameworks/Steam Helper.app/Contents/MacOS/Steam Helper",
+            "Steam Helper --remote-debugging-port=8080",
+        )]);
         assert_eq!(scan(&procs, &DiscoveryConfig::default()).helpers.len(), 1);
 
-        let cfg = DiscoveryConfig { helper_names: vec!["chrome".into()], client_names: vec![], ..Default::default() };
-        let procs = StaticProcesses(vec![proc_(4, "/opt/chrome/chrome", "chrome --remote-debugging-port=9333")]);
+        let cfg = DiscoveryConfig {
+            helper_names: vec!["chrome".into()],
+            client_names: vec![],
+            ..Default::default()
+        };
+        let procs = StaticProcesses(vec![proc_(
+            4,
+            "/opt/chrome/chrome",
+            "chrome --remote-debugging-port=9333",
+        )]);
         assert_eq!(scan(&procs, &cfg).candidates[0].port, 9333);
     }
 }

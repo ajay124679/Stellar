@@ -128,7 +128,10 @@ impl fmt::Debug for Connection {
 
 impl Connection {
     /// Probe `/json/version` at `addr` and connect to the browser endpoint.
-    pub async fn connect_browser(addr: SocketAddr, opts: ConnectionOptions) -> Result<Self, CdpError> {
+    pub async fn connect_browser(
+        addr: SocketAddr,
+        opts: ConnectionOptions,
+    ) -> Result<Self, CdpError> {
         let version = http::version(addr, opts.connect_timeout).await?;
         let url = version
             .web_socket_debugger_url
@@ -141,7 +144,10 @@ impl Connection {
         let handshake = tokio_tungstenite::connect_async(url);
         let (ws, _resp) = tokio::time::timeout(opts.connect_timeout, handshake)
             .await
-            .map_err(|_| CdpError::Timeout { method: "WebSocket handshake".into(), after: opts.connect_timeout })?
+            .map_err(|_| CdpError::Timeout {
+                method: "WebSocket handshake".into(),
+                after: opts.connect_timeout,
+            })?
             .map_err(|e| CdpError::WebSocket(Box::new(e)))?;
         let (mut sink, mut stream) = ws.split();
 
@@ -224,7 +230,12 @@ impl Connection {
 
     /// Subscribe to every event on this socket (browser and all sessions).
     pub fn subscribe(&self) -> EventStream {
-        let guard = self.inner.shared.events.lock().unwrap_or_else(|e| e.into_inner());
+        let guard = self
+            .inner
+            .shared
+            .events
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         match guard.as_ref() {
             Some(tx) => EventStream { rx: tx.subscribe() },
             None => {
@@ -241,14 +252,29 @@ impl Connection {
     }
 
     /// Send a typed command, optionally within a flattened session.
-    pub async fn call_in<C: Command>(&self, session: Option<&SessionId>, cmd: &C) -> Result<C::Response, CdpError> {
-        let params = serde_json::to_value(cmd).map_err(|source| CdpError::Decode { method: C::METHOD.into(), source })?;
+    pub async fn call_in<C: Command>(
+        &self,
+        session: Option<&SessionId>,
+        cmd: &C,
+    ) -> Result<C::Response, CdpError> {
+        let params = serde_json::to_value(cmd).map_err(|source| CdpError::Decode {
+            method: C::METHOD.into(),
+            source,
+        })?;
         let value = self.call_raw(C::METHOD, params, session).await?;
-        serde_json::from_value(value).map_err(|source| CdpError::Decode { method: C::METHOD.into(), source })
+        serde_json::from_value(value).map_err(|source| CdpError::Decode {
+            method: C::METHOD.into(),
+            source,
+        })
     }
 
     /// Send any method with untyped params. The escape hatch.
-    pub async fn call_raw(&self, method: &str, params: Value, session: Option<&SessionId>) -> Result<Value, CdpError> {
+    pub async fn call_raw(
+        &self,
+        method: &str,
+        params: Value,
+        session: Option<&SessionId>,
+    ) -> Result<Value, CdpError> {
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         {
@@ -274,20 +300,30 @@ impl Connection {
             Ok(Err(_)) => Err(CdpError::ConnectionClosed),
             Err(_) => {
                 self.inner.shared.lock_pending().map.remove(&id);
-                Err(CdpError::Timeout { method: method.to_owned(), after })
+                Err(CdpError::Timeout {
+                    method: method.to_owned(),
+                    after,
+                })
             }
         }
     }
 
     /// Attach to a target with a flattened session.
     pub async fn attach(&self, target_id: &TargetId) -> Result<Session, CdpError> {
-        let resp = self.call(&crate::commands::target::AttachToTarget::flat(target_id.clone())).await?;
+        let resp = self
+            .call(&crate::commands::target::AttachToTarget::flat(
+                target_id.clone(),
+            ))
+            .await?;
         Ok(self.session(resp.session_id))
     }
 
     /// Wrap an existing session id.
     pub fn session(&self, id: SessionId) -> Session {
-        Session { conn: self.clone(), id }
+        Session {
+            conn: self.clone(),
+            id,
+        }
     }
 }
 
@@ -308,8 +344,16 @@ fn dispatch(shared: &Shared, text: &str) {
             Some(err) => Err(CdpError::Protocol {
                 method,
                 code: err.get("code").and_then(Value::as_i64).unwrap_or_default(),
-                message: err.get("message").and_then(Value::as_str).unwrap_or_default().to_owned(),
-                data: err.get("data").map(|d| d.as_str().map(str::to_owned).unwrap_or_else(|| d.to_string())),
+                message: err
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+                data: err.get("data").map(|d| {
+                    d.as_str()
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| d.to_string())
+                }),
             }),
             None => Ok(v.get_mut("result").map(Value::take).unwrap_or(Value::Null)),
         };
@@ -320,10 +364,22 @@ fn dispatch(shared: &Shared, text: &str) {
     let Some(method) = v.get("method").and_then(Value::as_str).map(str::to_owned) else {
         return;
     };
-    let session_id = v.get("sessionId").and_then(Value::as_str).map(SessionId::from);
+    let session_id = v
+        .get("sessionId")
+        .and_then(Value::as_str)
+        .map(SessionId::from);
     let params = v.get_mut("params").map(Value::take).unwrap_or(Value::Null);
-    let event = Arc::new(RawEvent { method, session_id, params });
-    if let Some(tx) = shared.events.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+    let event = Arc::new(RawEvent {
+        method,
+        session_id,
+        params,
+    });
+    if let Some(tx) = shared
+        .events
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+    {
         let _ = tx.send(event); // no subscribers is fine
     }
 }
@@ -380,7 +436,9 @@ impl Session {
 
     /// Detach this session. Errors are ignored if the target is already gone.
     pub async fn detach(&self) -> Result<(), CdpError> {
-        let cmd = crate::commands::target::DetachFromTarget { session_id: self.id.clone() };
+        let cmd = crate::commands::target::DetachFromTarget {
+            session_id: self.id.clone(),
+        };
         match self.conn.call(&cmd).await {
             Ok(_) => Ok(()),
             Err(e) if e.is_target_gone() => Ok(()),
