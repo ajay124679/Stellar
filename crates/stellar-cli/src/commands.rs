@@ -1,0 +1,1133 @@
+//! Command implementations.
+
+use std::io::{BufRead, IsTerminal, Write};
+use std::time::Duration;
+
+use stellar_core::cdp::commands::target;
+use stellar_core::cdp::{Connection, ConnectionOptions};
+use stellar_core::discovery::{self, DiscoveryConfig, SystemProcesses};
+use stellar_core::{
+    IdentityPolicy, InjectionSet, LocatorConfig, PageKind, Phase, Source, SteamProfile, Supervisor,
+    SupervisorConfig, TargetMatcher,
+};
+use stellar_loader::{Config, Library, Paths};
+use stellar_manifest::{Kind, Permission, Risk};
+use stellar_runtime::{BindingTokens, PluginStatus, RouteTable, compile_plugins};
+
+use crate::ui::{self, AURORA, EMBER, HAZE, ICE, MIST, ROSE, SNOW};
+use crate::{Cli, Command, daemon};
+
+type Result<T = ()> = std::result::Result<T, String>;
+
+pub async fn dispatch(cli: Cli) -> Result {
+    let paths = cli
+        .home
+        .clone()
+        .map(Paths::new)
+        .unwrap_or_else(Paths::from_env);
+    match &cli.command {
+        Command::Status { json } => status(&cli, &paths, *json).await,
+        Command::List { json } => list(&paths, *json),
+        Command::Enable { id } => set_enabled(&paths, id, true).await,
+        Command::Disable { id } => set_enabled(&paths, id, false).await,
+        Command::Inspect { id, json } => inspect(&paths, id, *json),
+        Command::Grant {
+            id,
+            permission,
+            yes,
+        } => grant(&paths, id, *permission, *yes).await,
+        Command::Revoke { id, permission } => revoke(&paths, id, *permission).await,
+        Command::Run {
+            panel,
+            panel_port,
+            open,
+            no_watch,
+        } => run(&cli, &paths, *panel, *panel_port, *open, !*no_watch).await,
+        Command::InjectCss { css, target } => inject_css(&cli, &paths, css, target).await,
+        Command::Targets { json } => targets(&cli, &paths, *json).await,
+        Command::Launch { dry_run } => launch(*dry_run).await,
+        Command::Doctor => doctor(&cli, &paths).await,
+        Command::New { kind, id } => new_package(&paths, *kind, id),
+    }
+}
+
+// ── shared helpers ─────────────────────────────────────────────────────
+
+pub fn locator(cli: &Cli) -> LocatorConfig {
+    let identity = if cli.any_browser {
+        IdentityPolicy::Any
+    } else {
+        IdentityPolicy::Steam
+    };
+    match cli.endpoint {
+        Some(addr) => LocatorConfig::direct(addr, identity),
+        None => LocatorConfig {
+            source: Source::Discover(DiscoveryConfig {
+                explicit_ports: cli.port.into_iter().collect(),
+                ..Default::default()
+            }),
+            identity,
+            ..LocatorConfig::default()
+        },
+    }
+}
+
+fn profile_name() -> String {
+    SteamProfile::default().name
+}
+
+/// The Steam page-classification profile: `--profile FILE`, else
+/// `<home>/steam-profile.toml` if present, else the built-in default.
+/// Lets users fix classification after a Steam UI update without a new
+/// Stellar release.
+pub fn profile(cli: &Cli, paths: &Paths) -> Result<SteamProfile> {
+    let path = match &cli.profile {
+        Some(p) => p.clone(),
+        None => {
+            let p = paths.home.join("steam-profile.toml");
+            if !p.exists() {
+                return Ok(SteamProfile::default());
+            }
+            p
+        }
+    };
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    toml::from_str(&text)
+        .map_err(|e| format!("{} is not a valid Steam profile: {e}", path.display()))
+}
+
+fn load_config(paths: &Paths) -> Result<Config> {
+    Config::load(&paths.config_file()).map_err(|e| e.to_string())
+}
+
+fn state_tone(state: &str) -> (ui::Tone, &'static str) {
+    match state {
+        "active" => (AURORA, "●"),
+        "blocked" => (EMBER, "◐"),
+        _ => (HAZE, "○"),
+    }
+}
+
+fn risk_tone(r: Risk) -> ui::Tone {
+    match r {
+        Risk::Normal => MIST,
+        Risk::Elevated => EMBER,
+        Risk::Sensitive => ROSE,
+    }
+}
+
+/// Offline view of packages: same data the daemon would show.
+fn offline_state(
+    paths: &Paths,
+) -> Result<(
+    Library,
+    Config,
+    std::collections::HashMap<String, PluginStatus>,
+)> {
+    let lib = Library::scan(paths, &profile_name());
+    let cfg = load_config(paths)?;
+    let plan = compile_plugins(
+        &lib,
+        &cfg,
+        &RouteTable::default(),
+        &mut BindingTokens::default(),
+    );
+    Ok((lib, cfg, plan.status))
+}
+
+fn package_state(
+    kind: Kind,
+    enabled: bool,
+    status: Option<&PluginStatus>,
+) -> (&'static str, Vec<Permission>) {
+    match (kind, status) {
+        (Kind::Plugin, Some(PluginStatus::Blocked { needs })) => ("blocked", needs.clone()),
+        (Kind::Plugin, Some(PluginStatus::Active)) => ("active", vec![]),
+        (_, _) if enabled => ("active", vec![]),
+        _ => ("disabled", vec![]),
+    }
+}
+
+// ── status / targets ───────────────────────────────────────────────────
+
+async fn status(cli: &Cli, paths: &Paths, json: bool) -> Result {
+    let running = daemon::find(paths).await;
+    let live = match &running {
+        Some(d) => daemon::get(d, "/api/state").await,
+        None => None,
+    };
+
+    if json {
+        let mut out = serde_json::json!({ "daemon": running });
+        if let Some(l) = live {
+            out["state"] = l;
+        } else {
+            let loc = locator(cli);
+            out["locate"] = match stellar_core::locate(&loc).await {
+                Ok(ep) => serde_json::json!({ "ok": ep }),
+                Err(e) => serde_json::json!({ "error": e }),
+            };
+        }
+        println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+        return Ok(());
+    }
+
+    println!("{}", ui::mark());
+    ui::heading(&format!("Stellar {}", env!("CARGO_PKG_VERSION")));
+    println!("{}", ui::label("connection"));
+
+    if let (Some(d), Some(state)) = (&running, &live) {
+        let phase = &state["status"]["phase"];
+        let st = phase["state"].as_str().unwrap_or("unknown");
+        let tone = if st == "connected" { AURORA } else { EMBER };
+        ui::row(
+            "daemon",
+            format!("{} running · pid {}", ui::dot(AURORA), d.pid),
+        );
+        if d.panel {
+            ui::row("panel", ui::paint(ICE, d.panel_url()));
+        }
+        let detail = phase["reason"]
+            .as_str()
+            .map(|r| format!(" — {r}"))
+            .unwrap_or_default();
+        ui::row("steam", format!("{} {st}{detail}", ui::dot(tone)));
+        if let Some(ep) = state["status"]["endpoint"].as_object() {
+            ui::row(
+                "endpoint",
+                format!(
+                    "{} · {}",
+                    ep["addr"].as_str().unwrap_or("?"),
+                    ui::paint(MIST, ep["browser"].as_str().unwrap_or(""))
+                ),
+            );
+        }
+        let pages = state["status"]["pages"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        print_pages(pages.iter().map(|p| {
+            (
+                p["kind"].as_str().unwrap_or("other").to_owned(),
+                p["title"].as_str().unwrap_or("").to_owned(),
+                p["applied"].as_array().map(|a| a.len()).unwrap_or(0),
+            )
+        }));
+    } else {
+        ui::row(
+            "daemon",
+            format!(
+                "{} not running {}",
+                ui::paint(HAZE, "○"),
+                ui::paint(HAZE, "— start with `stellar run`")
+            ),
+        );
+        let loc = locator(cli);
+        if let Some(snap) = stellar_core::locate::snapshot(&loc).await {
+            let steam = match &snap.client {
+                Some(c) => format!("{} running · pid {}", ui::dot(AURORA), c.pid),
+                None if snap.is_running() => format!("{} helpers running", ui::dot(EMBER)),
+                None => format!("{} not running", ui::paint(HAZE, "○")),
+            };
+            ui::row("steam", steam);
+        }
+        match stellar_core::locate(&loc).await {
+            Ok(ep) => {
+                ui::row(
+                    "endpoint",
+                    format!(
+                        "{} · {} · via {}",
+                        ep.addr,
+                        ui::paint(MIST, &ep.browser),
+                        ui::paint(HAZE, &ep.source)
+                    ),
+                );
+                if let Ok(pages) = list_pages(&ep, &profile(cli, paths)?).await {
+                    print_pages(pages.into_iter().map(|(k, t, _)| (k.to_string(), t, 0)));
+                }
+            }
+            Err(e) => {
+                ui::row("endpoint", format!("{} {}", ui::dot(EMBER), e));
+                hint_for(&e);
+            }
+        }
+    }
+
+    let (lib, cfg, plugin_status) = offline_state(paths)?;
+    println!("\n{}", ui::label("library"));
+    let count = |k: Kind| lib.packages.iter().filter(|p| p.manifest.kind == k).count();
+    let enabled = |k: Kind| {
+        lib.packages
+            .iter()
+            .filter(|p| p.manifest.kind == k && cfg.is_enabled(&p.qualified_id()))
+            .count()
+    };
+    let blocked = plugin_status
+        .values()
+        .filter(|s| matches!(s, PluginStatus::Blocked { .. }))
+        .count();
+    ui::row(
+        "themes",
+        format!(
+            "{} installed · {} enabled",
+            count(Kind::Theme),
+            enabled(Kind::Theme)
+        ),
+    );
+    let mut plugins = format!(
+        "{} installed · {} enabled",
+        count(Kind::Plugin),
+        enabled(Kind::Plugin)
+    );
+    if blocked > 0 {
+        plugins.push_str(&ui::paint(EMBER, format!(" · {blocked} blocked")));
+    }
+    ui::row("plugins", plugins);
+    if !lib.errors.is_empty() {
+        ui::row(
+            "problems",
+            ui::paint(
+                ROSE,
+                format!(
+                    "{} package(s) failed to load — see `stellar list`",
+                    lib.errors.len()
+                ),
+            ),
+        );
+    }
+    ui::row("home", ui::paint(MIST, paths.home.display()));
+    Ok(())
+}
+
+fn hint_for(e: &stellar_core::LocateError) {
+    use stellar_core::LocateError::*;
+    match e {
+        SteamNotRunning => ui::hint("start Steam with debugging: `stellar launch`"),
+        DebuggingNotEnabled => {
+            ui::hint("quit Steam, then `stellar launch` (adds -cef-enable-debugging)")
+        }
+        NotSteam { .. } => ui::hint("another program uses that port; pass --port or --endpoint"),
+        RemoteRedirect { .. } => {
+            ui::hint("refused for safety; Stellar only connects to this machine")
+        }
+        Unreachable { .. } => {
+            ui::hint("is Steam still starting? `stellar doctor` shows every check")
+        }
+    }
+}
+
+fn print_pages(pages: impl Iterator<Item = (String, String, usize)>) {
+    let pages: Vec<_> = pages.collect();
+    println!("\n{}", ui::label(&format!("steam pages ({})", pages.len())));
+    if pages.is_empty() {
+        ui::hint("no pages yet");
+    }
+    for (kind, title, applied) in pages {
+        let tone = if kind == "other" || kind == "web" {
+            HAZE
+        } else {
+            ICE
+        };
+        let applied = if applied > 0 {
+            ui::paint(AURORA, format!("  {applied} applied"))
+        } else {
+            String::new()
+        };
+        println!(
+            "  {} {:<16} {}{applied}",
+            ui::paint(tone, "▸"),
+            ui::paint(tone, &kind),
+            ui::paint(SNOW, title)
+        );
+    }
+}
+
+async fn list_pages(
+    ep: &stellar_core::Endpoint,
+    profile: &SteamProfile,
+) -> Result<Vec<(PageKind, String, String)>> {
+    let conn = Connection::connect(&ep.ws_url, ConnectionOptions::default())
+        .await
+        .map_err(|e| e.to_string())?;
+    let targets = conn
+        .call(&target::GetTargets {})
+        .await
+        .map_err(|e| e.to_string())?;
+    conn.close();
+    let mut out: Vec<_> = targets
+        .target_infos
+        .into_iter()
+        .filter(|t| t.is_page())
+        .map(|t| (profile.classify(&t, &ep.user_agent), t.title, t.url))
+        .collect();
+    out.sort();
+    Ok(out)
+}
+
+async fn targets(cli: &Cli, paths: &Paths, json: bool) -> Result {
+    let ep = stellar_core::locate(&locator(cli)).await.map_err(|e| {
+        hint_for(&e);
+        e.to_string()
+    })?;
+    let pages = list_pages(&ep, &profile(cli, paths)?).await?;
+    if json {
+        let v: Vec<_> = pages
+            .iter()
+            .map(|(k, t, u)| serde_json::json!({"kind": k, "title": t, "url": u}))
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+        return Ok(());
+    }
+    ui::heading(&format!("{} pages at {}", pages.len(), ep.addr));
+    for (kind, title, url) in pages {
+        let blocked = if kind.is_forbidden() {
+            ui::paint(ROSE, "  never injected")
+        } else {
+            String::new()
+        };
+        println!(
+            "  {} {:<16} {}{blocked}",
+            ui::paint(ICE, "▸"),
+            ui::paint(ICE, kind),
+            ui::paint(SNOW, title)
+        );
+        println!("    {}", ui::paint(HAZE, url));
+    }
+    Ok(())
+}
+
+// ── packages ───────────────────────────────────────────────────────────
+
+fn list(paths: &Paths, json: bool) -> Result {
+    let (lib, cfg, status) = offline_state(paths)?;
+    if json {
+        let v: Vec<_> = lib
+            .packages
+            .iter()
+            .map(|p| {
+                let qid = p.qualified_id();
+                let (state, needs) = package_state(p.manifest.kind, cfg.is_enabled(&qid), status.get(&qid));
+                serde_json::json!({ "id": qid, "name": p.manifest.name, "version": p.manifest.version.to_string(), "state": state, "needs": needs, "permissions": p.manifest.permissions })
+            })
+            .collect();
+        let errors: Vec<_> = lib
+            .errors
+            .iter()
+            .map(|e| serde_json::json!({"dir": e.dir, "message": e.message}))
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({"packages": v, "errors": errors}))
+                .unwrap_or_default()
+        );
+        return Ok(());
+    }
+
+    for kind in [Kind::Theme, Kind::Plugin] {
+        let pkgs: Vec<_> = lib
+            .packages
+            .iter()
+            .filter(|p| p.manifest.kind == kind)
+            .collect();
+        println!("\n{}", ui::label(&format!("{}s ({})", kind, pkgs.len())));
+        if pkgs.is_empty() {
+            ui::hint(format!(
+                "none yet — `stellar new {kind} <id>` creates one in {}",
+                paths.home.display()
+            ));
+        }
+        for p in pkgs {
+            let qid = p.qualified_id();
+            let (state, needs) = package_state(kind, cfg.is_enabled(&qid), status.get(&qid));
+            let (tone, glyph) = state_tone(state);
+            let perms: Vec<String> = p
+                .manifest
+                .permissions
+                .iter()
+                .map(|x| ui::paint(risk_tone(x.risk()), x))
+                .collect();
+            println!(
+                "  {} {:<20} {:<8} {:<9} {}",
+                ui::paint(tone, glyph),
+                ui::paint(SNOW, &p.manifest.id),
+                ui::paint(MIST, p.manifest.version.to_string()),
+                ui::paint(tone, state),
+                perms.join(" ")
+            );
+            if !needs.is_empty() {
+                let list: Vec<&str> = needs.iter().map(|n| n.as_str()).collect();
+                ui::hint(format!(
+                    "needs {} → stellar grant {} {}",
+                    list.join(", "),
+                    p.manifest.id,
+                    list[0]
+                ));
+            }
+            for w in &p.warnings {
+                println!("    {}", ui::paint(EMBER, format!("! {}", w.0)));
+            }
+        }
+    }
+    if !lib.errors.is_empty() {
+        println!("\n{}", ui::label("failed to load"));
+        for e in &lib.errors {
+            println!(
+                "  {} {}",
+                ui::paint(ROSE, "✕"),
+                ui::paint(SNOW, e.dir.display())
+            );
+            for line in e.message.lines() {
+                println!("    {}", ui::paint(MIST, line));
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn set_enabled(paths: &Paths, id: &str, on: bool) -> Result {
+    let lib = Library::scan(paths, &profile_name());
+    let pkg = lib.resolve(id)?;
+    let qid = pkg.qualified_id();
+    let path = paths.config_file();
+    let mut cfg = load_config(paths)?;
+    let changed = cfg.set_enabled(&qid, on);
+    cfg.save(&path).map_err(|e| e.to_string())?;
+    let verb = if on { "enabled" } else { "disabled" };
+    println!(
+        "{} {} {}",
+        ui::paint(if on { AURORA } else { HAZE }, if on { "●" } else { "○" }),
+        ui::paint(SNOW, &qid),
+        if changed {
+            verb.to_string()
+        } else {
+            format!("already {verb}")
+        }
+    );
+    if on {
+        let sensitive = pkg.manifest.sensitive_permissions();
+        let missing: Vec<_> = sensitive
+            .iter()
+            .filter(|p| !cfg.granted(&qid).contains(p))
+            .collect();
+        if !missing.is_empty() {
+            ui::warn(format!(
+                "{qid} stays blocked until you grant: {}",
+                missing
+                    .iter()
+                    .map(|p| p.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            ui::hint(format!(
+                "review with `stellar inspect {}` first",
+                pkg.manifest.id
+            ));
+        }
+    }
+    if daemon::find(paths).await.is_some() {
+        ui::hint("the running daemon applies this within a moment");
+    } else {
+        ui::hint("takes effect when `stellar run` is running");
+    }
+    Ok(())
+}
+
+fn inspect(paths: &Paths, id: &str, json: bool) -> Result {
+    let (lib, cfg, status) = offline_state(paths)?;
+    let pkg = lib.resolve(id)?;
+    let m = &pkg.manifest;
+    let qid = pkg.qualified_id();
+    let declared = &m.permissions;
+    let findings: Vec<_> = pkg
+        .files
+        .iter()
+        .filter(|(f, _)| f.ends_with(".js"))
+        .flat_map(|(f, s)| stellar_runtime::scan::scan(f, s, declared))
+        .collect();
+    let (state, needs) = package_state(m.kind, cfg.is_enabled(&qid), status.get(&qid));
+    if json {
+        let v = serde_json::json!({ "id": qid, "manifest": m, "state": state, "needs": needs, "granted": cfg.granted(&qid), "findings": findings, "warnings": pkg.warnings, "dir": pkg.dir });
+        println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+        return Ok(());
+    }
+    let (tone, glyph) = state_tone(state);
+    ui::heading(&format!(
+        "{} {}",
+        m.name,
+        ui::paint(MIST, format!("v{}", m.version))
+    ));
+    ui::row("id", ui::paint(ICE, &qid));
+    ui::row("state", ui::paint(tone, format!("{glyph} {state}")));
+    if !m.description.is_empty() {
+        ui::row("about", &m.description);
+    }
+    if !m.authors.is_empty() {
+        ui::row("authors", m.authors.join(", "));
+    }
+    ui::row("location", ui::paint(MIST, pkg.dir.display()));
+    println!("\n{}", ui::label("targets"));
+    for (i, b) in m.inject.iter().enumerate() {
+        let files: Vec<&str> = b
+            .css
+            .iter()
+            .chain(b.js.iter())
+            .map(String::as_str)
+            .collect();
+        let t: Vec<String> = b.targets.iter().map(ToString::to_string).collect();
+        println!(
+            "  {} {}  {}",
+            ui::paint(HAZE, format!("#{}", i + 1)),
+            ui::paint(ICE, t.join(", ")),
+            ui::paint(MIST, files.join(" "))
+        );
+    }
+    println!("\n{}", ui::label("permissions"));
+    if declared.is_empty() {
+        ui::hint("none declared");
+    }
+    for p in declared {
+        let granted = p.risk() != Risk::Sensitive || cfg.granted(&qid).contains(p);
+        let mark = if granted {
+            ui::paint(AURORA, "✓")
+        } else {
+            ui::paint(EMBER, "…")
+        };
+        println!(
+            "  {mark} {:<11} {:<10} {}",
+            ui::paint(risk_tone(p.risk()), p),
+            ui::paint(HAZE, format!("{:?}", p.risk()).to_lowercase()),
+            ui::paint(MIST, p.describe())
+        );
+    }
+    if m.kind == Kind::Plugin {
+        println!("\n{}", ui::label("code review"));
+        if findings.is_empty() {
+            ui::hint("no notable API use found");
+        }
+        for f in &findings {
+            let tone = match f.severity {
+                stellar_runtime::Severity::Info => MIST,
+                stellar_runtime::Severity::Warning => EMBER,
+                stellar_runtime::Severity::Sensitive => ROSE,
+            };
+            println!(
+                "  {} {:<16} {}  {}",
+                ui::paint(tone, "▸"),
+                ui::paint(tone, f.api),
+                ui::paint(HAZE, format!("{}:{}", f.file, f.line)),
+                ui::paint(MIST, &f.note)
+            );
+        }
+    }
+    for w in &pkg.warnings {
+        ui::warn(&w.0);
+    }
+    if !needs.is_empty() {
+        ui::hint(format!(
+            "blocked until granted: stellar grant {} {}",
+            m.id, needs[0]
+        ));
+    }
+    Ok(())
+}
+
+async fn grant(paths: &Paths, id: &str, permission: Permission, yes: bool) -> Result {
+    let lib = Library::scan(paths, &profile_name());
+    let pkg = lib.resolve(id)?;
+    let qid = pkg.qualified_id();
+    if !pkg.manifest.permissions.contains(&permission) {
+        return Err(format!(
+            "{qid} does not declare \"{permission}\"; nothing to grant"
+        ));
+    }
+    ui::heading(&format!("Grant \"{permission}\" to {qid}?"));
+    println!(
+        "  This lets {} {}.",
+        ui::paint(SNOW, &pkg.manifest.name),
+        ui::paint(ROSE, permission.describe())
+    );
+    if permission.risk() == Risk::Sensitive {
+        println!(
+            "  {}",
+            ui::paint(
+                MIST,
+                "Only grant this to code you have read or whose author you trust."
+            )
+        );
+    }
+    if !yes {
+        if !std::io::stdin().is_terminal() {
+            return Err("refusing to grant without confirmation; re-run with --yes".into());
+        }
+        print!("  Type {} to confirm: ", ui::paint(ICE, &pkg.manifest.id));
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        std::io::stdin()
+            .lock()
+            .read_line(&mut line)
+            .map_err(|e| e.to_string())?;
+        if line.trim() != pkg.manifest.id {
+            return Err("not confirmed; nothing changed".into());
+        }
+    }
+    let mut cfg = load_config(paths)?;
+    cfg.grant(&qid, permission);
+    cfg.save(&paths.config_file()).map_err(|e| e.to_string())?;
+    println!(
+        "{} granted {} to {}",
+        ui::paint(AURORA, "✓"),
+        ui::paint(ROSE, permission),
+        ui::paint(SNOW, &qid)
+    );
+    Ok(())
+}
+
+async fn revoke(paths: &Paths, id: &str, permission: Permission) -> Result {
+    let lib = Library::scan(paths, &profile_name());
+    let qid = lib.resolve(id)?.qualified_id();
+    let mut cfg = load_config(paths)?;
+    cfg.revoke(&qid, permission);
+    cfg.save(&paths.config_file()).map_err(|e| e.to_string())?;
+    println!(
+        "{} revoked {} from {}",
+        ui::paint(AURORA, "✓"),
+        permission,
+        ui::paint(SNOW, &qid)
+    );
+    Ok(())
+}
+
+// ── run / inject ───────────────────────────────────────────────────────
+
+async fn run(
+    cli: &Cli,
+    paths: &Paths,
+    panel: bool,
+    panel_port: Option<u16>,
+    open: bool,
+    watch: bool,
+) -> Result {
+    if let Some(d) = daemon::find(paths).await {
+        return Err(format!(
+            "Stellar is already running (pid {}){}",
+            d.pid,
+            if d.panel {
+                format!(" — panel: {}", d.panel_url())
+            } else {
+                String::new()
+            }
+        ));
+    }
+    let mut cfg = stellar_runtime::HostConfig::new(paths.clone());
+    cfg.supervisor = SupervisorConfig {
+        locator: locator(cli),
+        profile: profile(cli, paths)?,
+        ..SupervisorConfig::default()
+    };
+    cfg.watch = watch;
+    let host = stellar_runtime::Host::start(cfg)?;
+
+    let server = crate::panel::serve(host.clone(), panel, panel_port).await?;
+    let info = daemon::DaemonInfo {
+        pid: std::process::id(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        api: server.addr,
+        token: server.token.clone(),
+        panel,
+        started_ms: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0),
+    };
+    daemon::write(paths, &info).map_err(|e| format!("cannot write daemon state: {e}"))?;
+
+    println!("{}", ui::mark());
+    ui::heading(&format!("Stellar {} is running", env!("CARGO_PKG_VERSION")));
+    ui::row("home", ui::paint(MIST, paths.home.display()));
+    if panel {
+        ui::row("panel", ui::paint(ICE, info.panel_url()));
+        if open {
+            open_browser(&info.panel_url());
+        }
+    }
+    ui::row(
+        "hot reload",
+        if watch {
+            ui::paint(AURORA, "on")
+        } else {
+            ui::paint(HAZE, "off")
+        },
+    );
+    ui::hint("Ctrl-C removes everything Stellar injected and exits");
+    println!();
+
+    let mut status = host.supervisor().watch_status();
+    let mut state = host.watch_state();
+    let mut last_phase = String::new();
+    let mut last_pages = (usize::MAX, 0);
+    let mut last_gen = 0;
+    let mut seen_logs = 0usize;
+    loop {
+        tokio::select! {
+            _ = shutdown_signal() => break,
+            Ok(()) = status.changed() => {
+                let s = status.borrow_and_update().clone();
+                let (phase, tone) = match &s.phase {
+                    Phase::Connected => (format!("connected to {}", s.endpoint.as_ref().map(|e| e.browser.clone()).unwrap_or_default()), AURORA),
+                    Phase::Waiting { reason, .. } => (format!("waiting — {reason}"), EMBER),
+                    other => (format!("{other:?}").to_lowercase(), MIST),
+                };
+                if phase != last_phase {
+                    println!("{} {}", ui::paint(tone, "◆"), ui::paint(tone, &phase));
+                    last_phase = phase;
+                }
+                let applied = s.pages.iter().filter(|p| !p.applied.is_empty()).count();
+                if s.is_connected() && (s.pages.len(), applied) != last_pages {
+                    println!("  {} {} Steam page(s), {} with Stellar content", ui::paint(ICE, "▸"), s.pages.len(), applied);
+                    last_pages = (s.pages.len(), applied);
+                }
+            }
+            Ok(()) = state.changed() => {
+                let st = state.borrow_and_update().clone();
+                if st.generation != last_gen {
+                    last_gen = st.generation;
+                    let active: Vec<&str> = st.packages.iter().filter(|p| p.state == "active").map(|p| p.id.as_str()).collect();
+                    println!("  {} active: {}", ui::paint(ICE, "▸"), if active.is_empty() { ui::paint(HAZE, "nothing enabled") } else { active.join(", ") });
+                    for p in st.packages.iter().filter(|p| p.state == "blocked") {
+                        ui::warn(format!("{} is blocked until granted: {}", p.id, p.needs.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")));
+                    }
+                    for e in &st.errors {
+                        ui::warn(format!("{}: {}", e.dir.display(), e.message.lines().next().unwrap_or_default()));
+                    }
+                    if let Some(c) = &st.config_error {
+                        ui::warn(format!("{c} — keeping the last good config"));
+                    }
+                }
+                let total = st.logs.len();
+                for l in st.logs.iter().skip(seen_logs.min(total)) {
+                    let tone = match l.level.as_str() { "error" => ROSE, "warn" => EMBER, _ => MIST };
+                    println!("  {} {}", ui::paint(HAZE, &l.source), ui::paint(tone, &l.message));
+                }
+                seen_logs = total;
+            }
+        }
+    }
+
+    println!("\n{}", ui::paint(MIST, "removing injected content…"));
+    host.shutdown().await;
+    server.stop();
+    daemon::remove(paths);
+    println!(
+        "{} {}",
+        ui::paint(AURORA, "✓"),
+        "Steam is back to its original state"
+    );
+    Ok(())
+}
+
+async fn inject_css(cli: &Cli, paths: &Paths, css: &str, target: &str) -> Result {
+    let css = match css.strip_prefix('@') {
+        Some(path) => std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?,
+        None => css.to_owned(),
+    };
+    let matcher = if target == "*" {
+        TargetMatcher::Any
+    } else {
+        TargetMatcher::Kinds(vec![target.parse::<PageKind>()?])
+    };
+    let sup = Supervisor::spawn(SupervisorConfig {
+        locator: locator(cli),
+        profile: profile(cli, paths)?,
+        ..SupervisorConfig::default()
+    });
+    sup.set_layer(
+        "cli",
+        vec![InjectionSet::css("cli:inject-css", matcher, css)],
+    );
+    println!("{} waiting for Steam…", ui::paint(ICE, "◆"));
+    let applied = tokio::select! {
+        s = sup.wait_for(Duration::from_secs(60), |s| s.is_applied_anywhere("cli:inject-css")) => s,
+        _ = shutdown_signal() => None,
+    };
+    match applied {
+        Some(s) => {
+            let pages: Vec<String> = s
+                .pages
+                .iter()
+                .filter(|p| !p.applied.is_empty())
+                .map(|p| format!("{} ({})", p.title, p.kind))
+                .collect();
+            println!("{} applied to {}", ui::paint(AURORA, "✓"), pages.join(", "));
+            ui::hint("look at Steam now; Ctrl-C removes the rule again");
+            shutdown_signal().await;
+        }
+        None => {
+            let s = sup.status();
+            sup.shutdown().await;
+            return Err(match s.phase {
+                Phase::Waiting { reason, .. } => reason,
+                Phase::Connected => {
+                    format!("connected, but no open page is a `{target}`; see `stellar targets`")
+                }
+                other => format!("gave up while {other:?}"),
+            });
+        }
+    }
+    sup.shutdown().await;
+    println!("{} removed", ui::paint(AURORA, "✓"));
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = match signal(SignalKind::terminate()) {
+            Ok(s) => s,
+            Err(_) => return std::future::pending().await,
+        };
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+fn open_browser(url: &str) {
+    let (prog, args): (&str, Vec<&str>) = if cfg!(target_os = "windows") {
+        ("cmd", vec!["/C", "start", "", url])
+    } else if cfg!(target_os = "macos") {
+        ("open", vec![url])
+    } else {
+        ("xdg-open", vec![url])
+    };
+    if std::process::Command::new(prog).args(args).spawn().is_err() {
+        ui::hint(format!("open {url} in your browser"));
+    }
+}
+
+// ── launch / doctor / new ──────────────────────────────────────────────
+
+async fn launch(dry_run: bool) -> Result {
+    let snap = tokio::task::spawn_blocking(|| {
+        discovery::scan(&SystemProcesses, &DiscoveryConfig::default())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let plan = discovery::launch_plan(snap.steam_root.as_deref());
+    if snap.is_running() && !snap.debugging_requested {
+        ui::warn(
+            "Steam is already running without debugging; quit Steam fully first, or the flag is ignored",
+        );
+    }
+    if dry_run {
+        println!("{}", plan.display());
+        return Ok(());
+    }
+    std::process::Command::new(&plan.program)
+        .args(&plan.args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("could not start `{}`: {e}", plan.display()))?;
+    println!(
+        "{} started {}",
+        ui::paint(AURORA, "✓"),
+        ui::paint(MIST, plan.display())
+    );
+    ui::hint("then `stellar run`");
+    Ok(())
+}
+
+async fn doctor(cli: &Cli, paths: &Paths) -> Result {
+    let ok = |t: &str, d: String| {
+        println!(
+            "  {} {:<22} {}",
+            ui::paint(AURORA, "✓"),
+            t,
+            ui::paint(MIST, d)
+        )
+    };
+    let bad = |t: &str, d: String| {
+        println!(
+            "  {} {:<22} {}",
+            ui::paint(ROSE, "✕"),
+            t,
+            ui::paint(MIST, d)
+        )
+    };
+    let meh = |t: &str, d: String| {
+        println!(
+            "  {} {:<22} {}",
+            ui::paint(EMBER, "!"),
+            t,
+            ui::paint(MIST, d)
+        )
+    };
+
+    ui::heading("Stellar doctor");
+    println!("{}", ui::label("steam"));
+    let loc = locator(cli);
+    match stellar_core::locate::snapshot(&loc).await {
+        Some(snap) => {
+            match &snap.client {
+                Some(c) => ok("client process", format!("pid {}", c.pid)),
+                None if snap.is_running() => meh(
+                    "client process",
+                    "not found, but CEF helpers are running".into(),
+                ),
+                None => bad("client process", "Steam is not running".into()),
+            }
+            if !snap.helpers.is_empty() {
+                ok(
+                    "CEF helpers",
+                    format!("{} steamwebhelper process(es)", snap.helpers.len()),
+                );
+            }
+            if snap.debugging_requested {
+                ok(
+                    "debugging requested",
+                    "launch flag or --remote-debugging-port present".into(),
+                );
+            } else if snap.is_running() {
+                meh(
+                    "debugging requested",
+                    "no -cef-enable-debugging seen (it may still be enabled another way)".into(),
+                );
+            }
+            match snap.marker_file_present {
+                Some(true) => meh(
+                    "marker file",
+                    format!(
+                        "{} exists in {} (Stellar never creates it)",
+                        discovery::STEAM_DEBUG_MARKER_FILE,
+                        snap.steam_root
+                            .as_ref()
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_default()
+                    ),
+                ),
+                Some(false) => ok(
+                    "marker file",
+                    "absent — Steam's install is untouched".into(),
+                ),
+                None => {}
+            }
+            let c: Vec<String> = snap.candidates.iter().map(|c| c.port.to_string()).collect();
+            if c.is_empty() {
+                meh("port candidates", "none".into())
+            } else {
+                ok("port candidates", c.join(", "))
+            }
+        }
+        None => ok(
+            "discovery",
+            format!("skipped (explicit endpoint {:?})", cli.endpoint),
+        ),
+    }
+
+    println!("\n{}", ui::label("devtools endpoint"));
+    match stellar_core::locate(&loc).await {
+        Ok(ep) => {
+            ok("endpoint", format!("{} via {}", ep.addr, ep.source));
+            ok("identity", format!("Steam confirmed ({})", ep.browser));
+            ok("loopback only", ep.ws_url.clone());
+            match list_pages(&ep, &profile(cli, paths)?).await {
+                Ok(p) => ok(
+                    "pages",
+                    format!(
+                        "{} open ({} recognised)",
+                        p.len(),
+                        p.iter()
+                            .filter(|(k, _, _)| *k != PageKind::Other && *k != PageKind::Web)
+                            .count()
+                    ),
+                ),
+                Err(e) => bad("pages", e),
+            }
+        }
+        Err(e) => {
+            bad(e.code(), e.to_string());
+            hint_for(&e);
+        }
+    }
+
+    println!("\n{}", ui::label("stellar"));
+    ok("home", paths.home.display().to_string());
+    match Config::load(&paths.config_file()) {
+        Ok(c) => ok("config", format!("{} enabled", c.enabled.len())),
+        Err(e) => bad("config", e.to_string()),
+    }
+    let lib = Library::scan(paths, &profile_name());
+    ok("packages", format!("{} loaded", lib.packages.len()));
+    for e in &lib.errors {
+        bad(
+            "package",
+            format!(
+                "{}: {}",
+                e.dir.display(),
+                e.message.lines().next().unwrap_or_default()
+            ),
+        );
+    }
+    match daemon::find(paths).await {
+        Some(d) => ok("daemon", format!("pid {} on {}", d.pid, d.api)),
+        None => meh("daemon", "not running (`stellar run`)".into()),
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum NewKind {
+    Theme,
+    Plugin,
+}
+
+fn new_package(paths: &Paths, kind: NewKind, id: &str) -> Result {
+    let (dir, manifest, files): (_, String, Vec<(&str, String)>) = match kind {
+        NewKind::Theme => (
+            paths.themes().join(id),
+            format!(
+                "manifest = 1\nid = \"{id}\"\nkind = \"theme\"\nname = \"{id}\"\nversion = \"0.1.0\"\nauthors = []\ndescription = \"\"\n\n[compat]\nstellar = \"^0.1\"\nsteam-profiles = [\"{}\"]\n\n[[inject]]\ntargets = [\"main-window\"]\ncss = [\"theme.css\"]\n",
+                profile_name()
+            ),
+            vec![(
+                "theme.css",
+                format!(
+                    "/* {id} — Stellar theme.\n * Saved changes apply live while `stellar run` is running.\n * Design tokens are available as var(--stellar-*), e.g. var(--stellar-ice).\n * Scope rules to this theme with html[data-stellar-themes~=\"{id}\"].\n */\nhtml[data-stellar-themes~=\"{id}\"] body {{\n  outline: 1px solid var(--stellar-line-lit);\n  outline-offset: -1px;\n}}\n"
+                ),
+            )],
+        ),
+        NewKind::Plugin => (
+            paths.plugins().join(id),
+            format!(
+                "manifest = 1\nid = \"{id}\"\nkind = \"plugin\"\nname = \"{id}\"\nversion = \"0.1.0\"\nauthors = []\ndescription = \"\"\npermissions = [\"dom-write\", \"storage\"]\n\n[compat]\nstellar = \"^0.1\"\n\n[[inject]]\ntargets = [\"main-window\"]\njs = [\"main.js\"]\n"
+            ),
+            vec![(
+                "main.js",
+                "// Runs in its own isolated world: Steam's DOM, not Steam's JavaScript.\n// `stellar` is the SDK — see docs/PLUGINS.md.\n\nconst note = document.createElement('div');\nnote.textContent = 'Hello from a Stellar plugin';\nnote.style.cssText = 'position:fixed;right:12px;bottom:12px;padding:6px 10px;font:12px system-ui;color:#cdeeff;background:rgb(11 17 34 / .8);border:1px solid rgb(159 216 255 / .3);border-radius:6px;z-index:9999';\ndocument.body.appendChild(note);\nstellar.onUnload(() => note.remove());\n\nstellar.onNavigate(async ({ url }) => {\n  const visits = ((await stellar.storage.get('visits')) || 0) + 1;\n  await stellar.storage.set('visits', visits);\n  stellar.log.info(`visit #${visits}: ${url}`);\n});\n".into(),
+            )],
+        ),
+    };
+    stellar_manifest::Manifest::parse(&manifest).map_err(|e| e.to_string())?;
+    if dir.exists() {
+        return Err(format!("{} already exists", dir.display()));
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("stellar.toml"), manifest).map_err(|e| e.to_string())?;
+    for (name, body) in files {
+        std::fs::write(dir.join(name), body).map_err(|e| e.to_string())?;
+    }
+    println!(
+        "{} created {}",
+        ui::paint(AURORA, "✓"),
+        ui::paint(SNOW, dir.display())
+    );
+    ui::hint(format!("enable it: stellar enable {id}"));
+    Ok(())
+}

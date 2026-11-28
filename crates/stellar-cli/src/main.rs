@@ -1,0 +1,168 @@
+//! `stellar`: run Stellar and manage themes and plugins for the Steam client.
+
+mod commands;
+mod daemon;
+mod panel;
+mod ui;
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "stellar",
+    version,
+    about = "Runtime theming and plugins for the Steam client — injected live over CEF's DevTools protocol, never touching Steam's files.",
+    propagate_version = true
+)]
+pub struct Cli {
+    /// Stellar's home directory (themes/, plugins/, config.toml).
+    #[arg(long, global = true, env = "STELLAR_HOME", value_name = "DIR")]
+    pub home: Option<PathBuf>,
+
+    /// Connect to this DevTools endpoint instead of discovering Steam.
+    #[arg(long, global = true, value_name = "HOST:PORT")]
+    pub endpoint: Option<SocketAddr>,
+
+    /// Extra debug port to probe during discovery.
+    #[arg(long, global = true, value_name = "PORT")]
+    pub port: Option<u16>,
+
+    /// Steam page-classification rules (TOML). Default: <home>/steam-profile.toml
+    /// if present, else built-in rules.
+    #[arg(long, global = true, value_name = "FILE")]
+    pub profile: Option<PathBuf>,
+
+    /// Accept any Chromium endpoint, not only Steam (development only).
+    #[arg(long, global = true, hide = true)]
+    pub any_browser: bool,
+
+    #[arg(long, global = true, value_enum, default_value = "auto")]
+    pub color: ui::ColorChoice,
+
+    /// More logging (-v info, -vv debug).
+    #[arg(short, long, global = true, action = clap::ArgAction::Count)]
+    pub verbose: u8,
+
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Connection to Steam, open Steam windows, and installed packages.
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// List installed themes and plugins.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Enable a theme or plugin (`theme:id`, `plugin:id`, or an unambiguous id).
+    Enable { id: String },
+    /// Disable a theme or plugin.
+    Disable { id: String },
+    /// Show a package's manifest, permissions and code findings.
+    Inspect {
+        id: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Grant a plugin a sensitive permission it declares (e.g. `cookies`).
+    Grant {
+        id: String,
+        permission: stellar_manifest::Permission,
+        /// Skip the confirmation prompt.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Revoke a previously granted permission.
+    Revoke {
+        id: String,
+        permission: stellar_manifest::Permission,
+    },
+    /// Run Stellar: inject enabled themes and plugins, hot-reload on changes.
+    Run {
+        /// Also serve the control panel on 127.0.0.1.
+        #[arg(long)]
+        panel: bool,
+        /// Port for the control panel (default: random free port).
+        #[arg(long, value_name = "PORT", requires = "panel")]
+        panel_port: Option<u16>,
+        /// Open the panel in the default browser.
+        #[arg(long, requires = "panel")]
+        open: bool,
+        /// Do not watch files for changes.
+        #[arg(long)]
+        no_watch: bool,
+    },
+    /// Proof of concept: inject one CSS rule until Ctrl-C, then remove it.
+    InjectCss {
+        /// CSS text, or @path/to/file.css
+        css: String,
+        /// Page kind to target (main-window, friends-list, big-picture, …, or `*`).
+        #[arg(long, default_value = "main-window")]
+        target: String,
+    },
+    /// List Steam's open UI pages and how Stellar classifies them.
+    Targets {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Start Steam with CEF remote debugging enabled.
+    Launch {
+        /// Print the command instead of running it.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Diagnose discovery, the debug port, and your packages.
+    Doctor,
+    /// Create a new theme or plugin from a template.
+    New {
+        #[arg(value_enum)]
+        kind: commands::NewKind,
+        /// Package id: lowercase letters, digits and '-'.
+        id: String,
+    },
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    ui::init(cli.color);
+    let filter = match cli.verbose {
+        0 => "warn",
+        1 => "info,stellar=info",
+        _ => "debug",
+    };
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_env("STELLAR_LOG")
+                .unwrap_or_else(|_| filter.into()),
+        )
+        .with_writer(std::io::stderr)
+        .with_target(false)
+        .try_init();
+
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            ui::error(format!("could not start async runtime: {e}"));
+            return ExitCode::FAILURE;
+        }
+    };
+    match runtime.block_on(commands::dispatch(cli)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            ui::error(e);
+            ExitCode::FAILURE
+        }
+    }
+}
