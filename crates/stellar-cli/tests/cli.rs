@@ -148,3 +148,22 @@ fn status_without_steam_explains_what_to_do() {
         "{out}"
     );
 }
+
+#[test]
+fn add_installs_validated_packages() {
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let glacier = examples().join("themes/glacier");
+    let (ok, out, err) = stellar(h, &["add", glacier.to_str().unwrap()]);
+    assert!(ok, "{err}");
+    assert!(out.contains("theme:glacier"));
+    assert!(h.join("themes/glacier/glacier.css").is_file());
+    let (ok, _, err) = stellar(h, &["add", glacier.to_str().unwrap()]);
+    assert!(!ok && err.contains("--force"), "{err}");
+    assert!(stellar(h, &["add", glacier.to_str().unwrap(), "--force"]).0);
+
+    let bad = tempfile::tempdir().unwrap();
+    std::fs::write(bad.path().join("stellar.toml"), "manifest = 1\nid = \"x1\"\nkind = \"theme\"\nname = \"x\"\nversion = \"1.0.0\"\n[[inject]]\ntargets = [\"*\"]\ncss = [\"gone.css\"]\n").unwrap();
+    let (ok, _, err) = stellar(h, &["add", bad.path().to_str().unwrap()]);
+    assert!(!ok && err.contains("gone.css"), "{err}");
+}

@@ -1,0 +1,96 @@
+# Writing a Stellar theme
+
+A theme is a folder containing a `stellar.toml` and some CSS. Stellar injects the CSS into
+the Steam windows you target, and re-applies it live whenever you save.
+
+```bash
+stellar new theme aurora
+```
+
+```bash
+stellar enable aurora
+```
+
+```bash
+stellar run
+```
+
+`stellar new` creates `<home>/themes/aurora/`, where `<home>` is shown by `stellar status`.
+Leave `stellar run` going, edit `theme.css`, save, and watch Steam update.
+
+## Manifest
+
+```toml
+manifest = 1
+id = "aurora"                  # a-z, 0-9, '-'; 2–48 chars
+kind = "theme"
+name = "Aurora"
+version = "0.1.0"              # semver
+authors = ["You"]
+description = "One line about what it changes."
+
+[compat]
+stellar = "^0.1"                          # warns, never refuses, if Stellar differs
+steam-profiles = ["steam-react-2023"]     # Steam UI generation you tested against
+
+[[inject]]
+targets = ["main-window", "friends-list"]
+css = ["library.css"]
+
+[[inject]]                                # blocks can target different windows
+targets = ["big-picture"]
+css = ["big-picture.css"]
+```
+
+**Targets:** `main-window`, `friends-list`, `big-picture`, `menu`, `notifications`,
+`shared-context`, `other`, `title:<exact window title>`, `url:<substring>`, `*` (every
+Steam window). `web` (store and community pages) must be named explicitly. Stellar warns,
+because those pages carry your login session. `overlay` is refused: Stellar never touches
+the in-game overlay.
+
+Themes cannot ship JavaScript. For behaviour, write a plugin.
+
+## Conventions
+
+* **Scope everything to your theme.** While a theme is active, `<html>` carries
+  `data-stellar-themes="<id> …"`:
+
+  ```css
+  html[data-stellar-themes~="aurora"] body { … }
+  ```
+
+  Disabling then takes effect instantly and completely, and two themes can't fight over
+  unscoped rules.
+* **Use the design tokens.** All `--stellar-*` variables from
+  [`design/tokens.css`](../design/tokens.css) are on `:root` while a theme is active
+  (`var(--stellar-ice)`, `var(--stellar-radius-md)`, …). They're custom properties only,
+  so injecting them changes nothing visible.
+* **Don't depend on Steam's generated class names.** Names like `_3xKZ1Lm` change with
+  every Steam update. Prefer, in order: element and structural selectors, ARIA roles and
+  attributes (`[role="tablist"]`), stable-looking partial matches (`[class*="Library"]`),
+  and only then exact classes. When you must use fragile selectors, say so in
+  `description`. Then `stellar list` and the panel can warn users when the Steam profile
+  changes.
+* **Cascade order.** Stellar keeps its `<style>` elements last in `<head>`, even when
+  Steam loads stylesheets later. That means equal-specificity rules from your theme win.
+  Reach for `!important` only to beat Steam's inline styles. Cascade layers (`@layer`)
+  make your rules *lose* to Steam's unlayered CSS, so avoid them.
+* **Respect reduced motion.** Wrap any transition or animation in
+  `@media (prefers-reduced-motion: no-preference)`.
+
+## Transitions between themes
+
+Stellar dispatches a `stellar:themechange` event on `document` with
+`{ theme, active }` whenever a theme is applied or removed. The loader ships no animation
+code. A plugin, or the page itself, can listen and animate:
+
+```js
+document.addEventListener('stellar:themechange', (e) => {
+  // e.detail.theme, e.detail.active
+});
+```
+
+## See also
+
+* [`examples/themes/glacier`](../examples/themes/glacier): a selector-independent example.
+* `stellar inspect <id>` shows how Stellar reads your manifest.

@@ -1,0 +1,111 @@
+# Writing a Stellar plugin
+
+A plugin is JavaScript that Stellar runs inside Steam's windows, in **its own isolated
+world**. It sees and changes the same DOM as Steam, but Steam's JavaScript (and every other
+plugin) is invisible to it, and it is invisible to them. See
+[ADR-0003](adr/0003-plugin-runtime.md) for why.
+
+```bash
+stellar new plugin hello
+```
+
+```bash
+stellar enable hello
+```
+
+```bash
+stellar run
+```
+
+## Manifest
+
+```toml
+manifest = 1
+id = "hello"
+kind = "plugin"
+name = "Hello"
+version = "0.1.0"
+permissions = ["dom-write", "storage"]
+
+[[inject]]
+targets = ["main-window"]
+js = ["main.js"]
+```
+
+Each `js` file runs as `(function (stellar) { … })(sdk)` inside a `try`, so one failing
+plugin can't break another.
+
+## SDK
+
+```js
+stellar.id; stellar.version; stellar.permissions;
+stellar.page            // { kind, title, url } of the window you're in
+
+stellar.onLibraryLoad(({ url }) => {})          // library route shown
+stellar.onGamePageLoad(({ appId, url }) => {})  // a game's library page
+stellar.onNavigate(({ url, previous }) => {})   // any route change
+stellar.onUnload(({ reason }) => {})            // disabled, updated, or Stellar stopping
+stellar.addCleanup(() => {})                    // run on unload (timers, observers…)
+
+await stellar.storage.get(key)                  // host-backed, per plugin (needs "storage")
+await stellar.storage.set(key, jsonValue)
+await stellar.storage.remove(key)
+await stellar.storage.keys()
+
+stellar.log.info(…); stellar.log.warn(…); stellar.log.error(…)   // → `stellar run` and the panel
+```
+
+Every `on*` returns an unsubscribe function. Handlers registered after the page has loaded
+still receive the current page once, so plugins behave the same whether they load before
+or after Steam.
+
+**Clean up in `onUnload`.** Remove every element you added and stop every timer. On a hot
+update Stellar unloads the old instance before running the new one, so a plugin that
+cleans up properly never shows up twice.
+
+**Lifecycle sources.** Stellar takes navigations from the DevTools protocol
+(`frameNavigated`, `navigatedWithinDocument`) and from the page's Navigation API, then
+de-duplicates them. The library and game-page routes come from a route table whose
+default matches Steam's 2023+ client. That table is data, because Steam's internal
+routes are not a stable API. **(unverified on Steam)**
+
+## Permissions
+
+| Permission | Risk | Without it |
+|---|---|---|
+| `dom-read` | normal | Disclosure only (reading can't be blocked in-page) |
+| `dom-write` | normal | `appendChild`, `innerHTML =`, `setAttribute`, … throw |
+| `storage` | normal | `stellar.storage` rejects, in the page *and* in the host |
+| `network` | elevated | `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon` throw |
+| `cookies` | **sensitive** | `document.cookie` throws |
+| `main-world` | **sensitive** | The plugin runs isolated (the default) |
+
+* **Sensitive permissions block the plugin until the user grants them** with
+  `stellar grant <id> <permission>` (which requires a typed confirmation) or in the panel.
+  They're never silently allowed.
+* **Steam's own `localStorage`, `sessionStorage` and `indexedDB` are never available** to
+  plugins, whatever the permissions. Use `stellar.storage`.
+* **`main-world` plugins** run inside Steam's JavaScript with no guards and no host
+  channel (`stellar.storage` is unavailable). Use this only when you need Steam's internal
+  APIs, and expect users to read your code first.
+* `stellar inspect <id>` lists the APIs your code uses next to the permissions you declared.
+  Fix any mismatches before you publish.
+
+**What isolation does not do.** Plugins share the page's DOM, so a plugin that can write
+to the DOM could leak data through, for example, an `<img src>`. The guards protect honest
+plugins from mistakes and make their needs explicit. They don't contain a hostile plugin.
+The real safeguard is a user who knows what they install, and the tooling above exists to
+make that easy.
+
+## Never
+
+* No Valve server automation (store, market, trading, achievements, matchmaking).
+  Stellar exists for UI customisation.
+* No reading of credentials or session tokens, even with `cookies` granted, beyond what
+  your feature visibly needs.
+* No changes in the game overlay. Stellar never attaches to it.
+
+## See also
+
+* [`examples/plugins/session-clock`](../examples/plugins/session-clock): lifecycle,
+  storage, a shadow-DOM UI and cleanup.
