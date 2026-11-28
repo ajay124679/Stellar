@@ -1,0 +1,57 @@
+/*
+ * Glacier — a Stellar example theme.
+ *
+ * Robustness rule: target elements, ARIA roles and pseudo-classes, never
+ * Steam's generated class names (e.g. `_3xKZ1`), which change every update.
+ * Every rule is scoped to this theme so disabling it is instant and total.
+ */
+html[data-stellar-themes~="glacier"] {
+  --glacier-ice: var(--stellar-ice, #9fd8ff);
+  --glacier-line: var(--stellar-line-strong, rgb(205 238 255 / 0.14));
+  --glacier-track: rgb(4 6 13 / 0.35);
+  scrollbar-color: rgb(159 216 255 / 0.35) var(--glacier-track);
+}
+
+/* Text rendering: slightly crisper, cooler. */
+html[data-stellar-themes~="glacier"] body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Selection in ice. */
+html[data-stellar-themes~="glacier"] ::selection {
+  background: rgb(159 216 255 / 0.28);
+  color: inherit;
+}
+
+/* Thin frosted scrollbars (Chromium). */
+html[data-stellar-themes~="glacier"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-stellar-themes~="glacier"] ::-webkit-scrollbar-track { background: var(--glacier-track); }
+html[data-stellar-themes~="glacier"] ::-webkit-scrollbar-thumb {
+  background: rgb(159 216 255 / 0.22);
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
+}
+html[data-stellar-themes~="glacier"] ::-webkit-scrollbar-thumb:hover { background-color: rgb(159 216 255 / 0.4); }
+html[data-stellar-themes~="glacier"] ::-webkit-scrollbar-corner { background: transparent; }
+
+/* Keyboard focus you can actually see, without touching mouse focus. */
+html[data-stellar-themes~="glacier"] :focus-visible {
+  outline: 1px solid var(--glacier-ice) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(159 216 255 / 0.12);
+}
+
+/* Native form controls pick up the accent. */
+html[data-stellar-themes~="glacier"] {
+  accent-color: var(--glacier-ice);
+  caret-color: var(--glacier-ice);
+}
+
+/* Respect users who asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-stellar-themes~="glacier"] *, html[data-stellar-themes~="glacier"] *::before, html[data-stellar-themes~="glacier"] *::after {
+    scroll-behavior: auto !important;
+  }
+}

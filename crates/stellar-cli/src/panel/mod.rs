@@ -1,0 +1,381 @@
+//! The local API and (optionally) the control panel.
+//!
+//! A deliberately small HTTP/1.1 server: loopback only, `Connection: close`,
+//! bounded request sizes. Security model:
+//!
+//! * binds `127.0.0.1` only;
+//! * every API call needs the per-run token (query for GET/SSE, header for
+//!   POST); comparisons are constant-time;
+//! * the `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`, which
+//!   defeats DNS-rebinding attacks from web pages;
+//! * state-changing requests must be POST with the token in a custom header
+//!   and a same-origin `Origin` (if sent), so a web page cannot forge them;
+//! * the panel is served with a strict CSP (no inline script, no remote
+//!   origins).
+
+mod assets;
+
+use std::hash::{BuildHasher, Hasher};
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use stellar_runtime::Host;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::task::JoinHandle;
+
+const MAX_HEAD: usize = 16 * 1024;
+
+#[derive(Debug)]
+pub struct Server {
+    pub addr: SocketAddr,
+    pub token: String,
+    task: JoinHandle<()>,
+}
+
+impl Server {
+    pub fn stop(&self) {
+        self.task.abort();
+    }
+}
+
+fn random_token() -> String {
+    let mut a = std::collections::hash_map::RandomState::new().build_hasher();
+    a.write_u128(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0),
+    );
+    let mut b = std::collections::hash_map::RandomState::new().build_hasher();
+    b.write_u64(a.finish() ^ u64::from(std::process::id()));
+    format!("{:016x}{:016x}", a.finish(), b.finish())
+}
+
+pub async fn serve(host: Host, panel: bool, port: Option<u16>) -> Result<Server, String> {
+    let listener = TcpListener::bind(("127.0.0.1", port.unwrap_or(0)))
+        .await
+        .map_err(|e| format!("cannot listen on 127.0.0.1:{}: {e}", port.unwrap_or(0)))?;
+    let addr = listener.local_addr().map_err(|e| e.to_string())?;
+    let token = random_token();
+    let ctx = Ctx {
+        host,
+        token: token.clone(),
+        addr,
+        panel,
+    };
+    let task = tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else {
+                continue;
+            };
+            let ctx = ctx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = handle(stream, ctx).await {
+                    tracing::debug!(%e, "panel connection ended");
+                }
+            });
+        }
+    });
+    Ok(Server { addr, token, task })
+}
+
+#[derive(Clone)]
+struct Ctx {
+    host: Host,
+    token: String,
+    addr: SocketAddr,
+    panel: bool,
+}
+
+struct Request {
+    method: String,
+    path: String,
+    query: Vec<(String, String)>,
+    headers: Vec<(String, String)>,
+}
+
+impl Request {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+    fn query(&self, name: &str) -> Option<&str> {
+        self.query
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+fn eq_ct(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
+}
+
+fn pct_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                match u8::from_str_radix(
+                    std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("zz"),
+                    16,
+                ) {
+                    Ok(b) => {
+                        out.push(b);
+                        i += 3;
+                        continue;
+                    }
+                    Err(_) => out.push(b'%'),
+                }
+            }
+            b'+' => out.push(b' '),
+            b => out.push(b),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+async fn read_request(stream: &mut TcpStream) -> Option<Request> {
+    let mut buf = Vec::with_capacity(2048);
+    let mut chunk = [0u8; 2048];
+    loop {
+        let n = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut chunk))
+            .await
+            .ok()?
+            .ok()?;
+        if n == 0 {
+            return None;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+            break;
+        }
+        if buf.len() > MAX_HEAD {
+            return None;
+        }
+    }
+    let head = std::str::from_utf8(&buf).ok()?;
+    let head = &head[..head.find("\r\n\r\n")?];
+    let mut lines = head.split("\r\n");
+    let mut first = lines.next()?.split(' ');
+    let method = first.next()?.to_owned();
+    let target = first.next()?;
+    let (path, qs) = target.split_once('?').unwrap_or((target, ""));
+    let query = qs
+        .split('&')
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let (k, v) = p.split_once('=').unwrap_or((p, ""));
+            (pct_decode(k), pct_decode(v))
+        })
+        .collect();
+    let headers = lines
+        .filter_map(|l| l.split_once(':'))
+        .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
+        .collect();
+    // Request bodies are never needed; anything sent is ignored.
+    Some(Request {
+        method,
+        path: pct_decode(path),
+        query,
+        headers,
+    })
+}
+
+async fn respond(
+    stream: &mut TcpStream,
+    status: u16,
+    ctype: &str,
+    body: &[u8],
+    extra: &[(&str, &str)],
+) -> std::io::Result<()> {
+    let reason = match status {
+        200 => "OK",
+        204 => "No Content",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        409 => "Conflict",
+        _ => "Error",
+    };
+    let mut head = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n",
+        body.len()
+    );
+    for (k, v) in extra {
+        head.push_str(&format!("{k}: {v}\r\n"));
+    }
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes()).await?;
+    stream.write_all(body).await?;
+    stream.flush().await
+}
+
+async fn json_reply(stream: &mut TcpStream, status: u16, v: &Value) -> std::io::Result<()> {
+    respond(
+        stream,
+        status,
+        "application/json",
+        v.to_string().as_bytes(),
+        &[("Cache-Control", "no-store")],
+    )
+    .await
+}
+
+fn snapshot(ctx: &Ctx) -> Value {
+    json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "status": ctx.host.supervisor().status(),
+        "host": ctx.host.state(),
+    })
+}
+
+async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
+    let Some(req) = read_request(&mut stream).await else {
+        return respond(&mut stream, 400, "text/plain", b"bad request", &[]).await;
+    };
+
+    // DNS-rebinding defence: only our own loopback authority is acceptable.
+    let port = ctx.addr.port();
+    let host_ok = req
+        .header("host")
+        .is_some_and(|h| h == format!("127.0.0.1:{port}") || h == format!("localhost:{port}"));
+    if !host_ok {
+        return respond(&mut stream, 403, "text/plain", b"forbidden host", &[]).await;
+    }
+
+    if !req.path.starts_with("/api/") {
+        if !ctx.panel || req.method != "GET" {
+            return respond(&mut stream, 404, "text/plain", b"not found", &[]).await;
+        }
+        let path = if req.path == "/" {
+            "/index.html"
+        } else {
+            req.path.as_str()
+        };
+        return match assets::get(path) {
+            Some((ctype, body)) => {
+                let csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+                let cache = if path == "/index.html" {
+                    "no-cache"
+                } else {
+                    "max-age=3600"
+                };
+                respond(
+                    &mut stream,
+                    200,
+                    ctype,
+                    body,
+                    &[("Content-Security-Policy", csp), ("Cache-Control", cache)],
+                )
+                .await
+            }
+            None => respond(&mut stream, 404, "text/plain", b"not found", &[]).await,
+        };
+    }
+
+    // ── API ──
+    let is_post = req.method == "POST";
+    let token = if is_post {
+        req.header("x-stellar-token")
+    } else {
+        req.header("x-stellar-token").or_else(|| req.query("token"))
+    };
+    if !token.is_some_and(|t| eq_ct(t, &ctx.token)) {
+        return json_reply(
+            &mut stream,
+            401,
+            &json!({"error": "missing or wrong token"}),
+        )
+        .await;
+    }
+    if is_post {
+        if let Some(origin) = req.header("origin") {
+            if origin != format!("http://127.0.0.1:{port}")
+                && origin != format!("http://localhost:{port}")
+            {
+                return json_reply(
+                    &mut stream,
+                    403,
+                    &json!({"error": "cross-origin request refused"}),
+                )
+                .await;
+            }
+        }
+    }
+
+    let parts: Vec<&str> = req.path.trim_start_matches("/api/").split('/').collect();
+    match (req.method.as_str(), parts.as_slice()) {
+        ("GET", ["ping"]) => json_reply(&mut stream, 200, &json!({"ok": true})).await,
+        ("GET", ["state"]) => json_reply(&mut stream, 200, &snapshot(&ctx)).await,
+        ("GET", ["events"]) => stream_events(stream, ctx).await,
+        ("POST", ["reload"]) => {
+            ctx.host.reload();
+            json_reply(&mut stream, 200, &json!({"ok": true})).await
+        }
+        ("POST", ["packages", id, action @ ("enable" | "disable")]) => {
+            let r = ctx.host.set_enabled(id, *action == "enable").await;
+            result_reply(&mut stream, r).await
+        }
+        ("POST", ["packages", id, action @ ("grant" | "revoke"), perm]) => {
+            let Ok(p) = perm.parse::<stellar_manifest::Permission>() else {
+                return json_reply(
+                    &mut stream,
+                    400,
+                    &json!({"error": format!("unknown permission {perm}")}),
+                )
+                .await;
+            };
+            let r = ctx.host.grant(id, p, *action == "grant").await;
+            result_reply(&mut stream, r).await
+        }
+        (_, _) => json_reply(&mut stream, 404, &json!({"error": "no such endpoint"})).await,
+    }
+}
+
+async fn result_reply(stream: &mut TcpStream, r: Result<String, String>) -> std::io::Result<()> {
+    match r {
+        Ok(id) => json_reply(stream, 200, &json!({"ok": true, "id": id})).await,
+        Err(e) => json_reply(stream, 409, &json!({"error": e})).await,
+    }
+}
+
+/// Server-sent events: the full state on connect and after every change
+/// (coalesced), plus a heartbeat so dead connections are noticed.
+async fn stream_events(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
+    stream
+        .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n")
+        .await?;
+    let mut status = ctx.host.supervisor().watch_status();
+    let mut state = ctx.host.watch_state();
+    let mut heartbeat = tokio::time::interval(Duration::from_secs(15));
+    loop {
+        let frame = format!("event: state\ndata: {}\n\n", snapshot(&ctx));
+        stream.write_all(frame.as_bytes()).await?;
+        tokio::select! {
+            r = status.changed() => { if r.is_err() { return Ok(()); } }
+            r = state.changed() => { if r.is_err() { return Ok(()); } }
+            _ = heartbeat.tick() => {
+                stream.write_all(b": keep-alive\n\n").await?;
+                continue;
+            }
+        }
+        // Coalesce bursts (a reload changes many things at once).
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        status.borrow_and_update();
+        state.borrow_and_update();
+    }
+}

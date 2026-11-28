@@ -7,6 +7,7 @@ members = [
     "crates/stellar-manifest",
     "crates/stellar-loader",
     "crates/stellar-runtime",
+    "crates/stellar-cli",
     "crates/stellar-testkit",
 ]
 
