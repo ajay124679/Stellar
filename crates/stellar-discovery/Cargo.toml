@@ -1,0 +1,18 @@
+[package]
+name = "stellar-discovery"
+description = "Locate a running Steam client and its CEF remote-debugging port candidates (no networking)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+sysinfo.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
