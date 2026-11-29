@@ -14,6 +14,7 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 - **Every theme now redesigns all of Steam.** Glacier, Nebula, Noir, Snowfall, Deep Space, Aurora, OLED, Synthwave, Sakura, Afterglow and Classic XP are all full themes on SpaceTheme's layout, each with its own colours and effects. Switch one on in **Library**, then let the app restart Steam so the new layout loads cleanly.
 - **Classic XP** gets SpaceTheme's layout under its glass chrome, light or dark.
+- **Themes reach every Steam window**: the main window, friends and chats, settings and other popups, menus, notifications and Big Picture. The in-game overlay stays off-limits.
 - **Instant** and **System Type** are now add-ons that work on top of any theme.
 - Everything from before: update notices, FACEIT Stats, Install Size, 14 themes and 7 plugins, its own window, one-click Steam start and restart, live editing and sandboxed plugins.
 
