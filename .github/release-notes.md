@@ -16,7 +16,7 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
   - **SpaceTheme**: SpaceTheme for Steam by SpaceEnergy, ported to Stellar.
   - **Afterglow**: SpaceTheme's layout in a calm, warm dark with a violet Play button. Inspired by Aika.
   - **Classic XP**: glossy late-2000s Windows style, with a glass title bar, pill tabs, round glass back and forward buttons and a green Play button, light or dark.
-- **FACEIT Stats now appears on Community profiles inside Steam.** If a card still doesn't show, the Activity tab says why.
+- **FACEIT Stats should now appear on Community profiles inside Steam.** If a card still doesn't show, the Activity tab says why, and a screenshot of it in an issue helps.
 - Everything from before: update notices, 14 themes and 7 plugins, its own window, one-click Steam start and restart, live editing and sandboxed plugins.
 
 See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.
