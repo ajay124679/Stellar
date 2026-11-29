@@ -232,6 +232,48 @@ pub struct PageInfo {
     pub url: String,
 }
 
+/// Every target the endpoint reports, as Stellar sees it, including the ones
+/// it never works with (service workers, the overlay, …). For diagnostics.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TargetRow {
+    /// The debug protocol's type: `page`, `webview`, `iframe`, `worker`, …
+    pub cdp_type: String,
+    pub kind: crate::PageKind,
+    pub title: String,
+    pub url: String,
+    /// Whether Stellar works with it at all.
+    pub reachable: bool,
+}
+
+/// List every target of a verified endpoint, without attaching to any.
+pub async fn list_targets(
+    endpoint: &Endpoint,
+    profile: &crate::SteamProfile,
+    opts: stellar_cdp::ConnectionOptions,
+) -> Result<Vec<TargetRow>, stellar_cdp::CdpError> {
+    let conn = stellar_cdp::Connection::connect(&endpoint.ws_url, opts).await?;
+    let targets = conn
+        .call(&stellar_cdp::commands::target::GetTargets {})
+        .await;
+    conn.close();
+    let mut rows: Vec<TargetRow> = targets?
+        .target_infos
+        .into_iter()
+        .map(|t| {
+            let kind = profile.classify(&t, &endpoint.user_agent);
+            TargetRow {
+                reachable: crate::classify::injectable(&t, kind),
+                cdp_type: t.kind,
+                kind,
+                title: t.title,
+                url: t.url,
+            }
+        })
+        .collect();
+    rows.sort_by(|a, b| (!a.reachable, a.kind, &a.title).cmp(&(!b.reachable, b.kind, &b.title)));
+    Ok(rows)
+}
+
 /// List the pages of a verified endpoint without attaching to any of them.
 /// A short-lived, read-only connection; used by `stellar targets` and
 /// diagnostics, so callers never hold a CDP session themselves.

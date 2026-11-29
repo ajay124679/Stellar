@@ -126,6 +126,10 @@ pub enum Command {
     Targets {
         #[arg(long)]
         json: bool,
+        /// Also list what Stellar skips (workers, the overlay, …), with each
+        /// target's debug-protocol type. For bug reports.
+        #[arg(long)]
+        all: bool,
     },
     /// Start Steam with CEF remote debugging enabled.
     Launch {
@@ -142,7 +146,8 @@ pub enum Command {
     Add {
         /// A folder containing stellar.toml.
         path: PathBuf,
-        /// Replace an installed package with the same id.
+        /// Replace an installed package with the same id. An identical copy
+        /// is left alone; a different one is kept in `backups/` first.
         #[arg(long)]
         force: bool,
     },

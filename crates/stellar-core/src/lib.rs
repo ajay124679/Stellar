@@ -28,7 +28,8 @@ pub use classify::{PageKind, Pattern, Rule, SteamProfile};
 pub use error::CoreError;
 pub use inject::{Injection, InjectionSet, Realm, TargetMatcher, World};
 pub use locate::{
-    Endpoint, IdentityPolicy, LocateError, LocatorConfig, PageInfo, Source, list_pages, locate,
+    Endpoint, IdentityPolicy, LocateError, LocatorConfig, PageInfo, Source, TargetRow, list_pages,
+    list_targets, locate,
 };
 pub use status::{PageEvent, PageStatus, Phase, Status};
 pub use supervisor::{Supervisor, SupervisorConfig, SupervisorHandle};

@@ -56,7 +56,7 @@ pub async fn dispatch(cli: Cli) -> Result {
             .await
         }
         Command::InjectCss { css, target } => inject_css(&cli, &paths, css, target).await,
-        Command::Targets { json } => targets(&cli, &paths, *json).await,
+        Command::Targets { json, all } => targets(&cli, &paths, *json, *all).await,
         Command::Launch { dry_run, restart } => launch(*dry_run, *restart).await,
         Command::Doctor => doctor(&cli, &paths).await,
         Command::New { kind, id } => new_package(&paths, *kind, id),
@@ -368,11 +368,52 @@ async fn list_pages(
         .collect())
 }
 
-async fn targets(cli: &Cli, paths: &Paths, json: bool) -> Result {
+async fn targets(cli: &Cli, paths: &Paths, json: bool, all: bool) -> Result {
     let ep = stellar_core::locate(&locator(cli)).await.map_err(|e| {
         hint_for(&e);
         e.to_string()
     })?;
+    if all {
+        let rows = stellar_core::list_targets(&ep, &profile(cli, paths)?, Default::default())
+            .await
+            .map_err(|e| e.to_string())?;
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&rows).unwrap_or_default()
+            );
+            return Ok(());
+        }
+        let reachable = rows.iter().filter(|r| r.reachable).count();
+        ui::heading(&format!(
+            "{} targets at {} ({reachable} Stellar works with)",
+            rows.len(),
+            ep.addr
+        ));
+        for r in rows {
+            let note = if r.reachable {
+                String::new()
+            } else {
+                ui::paint(HAZE, "  skipped")
+            };
+            println!(
+                "  {} {:<8} {:<16} {}{note}",
+                ui::paint(if r.reachable { ICE } else { HAZE }, "▸"),
+                ui::paint(MIST, &r.cdp_type),
+                ui::paint(ICE, r.kind),
+                ui::paint(
+                    SNOW,
+                    if r.title.is_empty() {
+                        "(untitled)"
+                    } else {
+                        &r.title
+                    }
+                )
+            );
+            println!("    {}", ui::paint(HAZE, &r.url));
+        }
+        return Ok(());
+    }
     let pages = list_pages(&ep, &profile(cli, paths)?).await?;
     if json {
         let v: Vec<_> = pages
@@ -1239,12 +1280,33 @@ fn new_package(paths: &Paths, kind: NewKind, id: &str) -> Result {
 }
 
 fn add_package(paths: &Paths, src: &std::path::Path, force: bool) -> Result {
-    let text = std::fs::read_to_string(src.join(stellar_manifest::FILE_NAME))
-        .map_err(|e| format!("{}: no readable stellar.toml ({e})", src.display()))?;
+    // A Millennium theme (skin.json) is installed as it is and read as a
+    // full theme; Stellar works out its manifest when it loads it.
+    let (text, generated) = if !src.join(stellar_manifest::FILE_NAME).is_file()
+        && src.join(stellar_loader::millennium::SKIN).is_file()
+    {
+        let c = stellar_loader::millennium::manifest_for(src)
+            .map_err(|e| format!("{}: {e}", src.display()))?;
+        for note in &c.notes {
+            ui::hint(note);
+        }
+        (
+            c.manifest,
+            c.generated.into_iter().map(|(n, _)| n).collect::<Vec<_>>(),
+        )
+    } else {
+        let text = std::fs::read_to_string(src.join(stellar_manifest::FILE_NAME)).map_err(|e| {
+            format!(
+                "{}: no readable stellar.toml or skin.json ({e})",
+                src.display()
+            )
+        })?;
+        (text, Vec::new())
+    };
     let manifest =
         stellar_manifest::Manifest::parse(&text).map_err(|e| format!("{}: {e}", src.display()))?;
     for f in manifest.files() {
-        if !src.join(f).is_file() {
+        if !generated.iter().any(|g| g == f) && !src.join(f).is_file() {
             return Err(format!(
                 "{}: `{f}` is listed in the manifest but missing",
                 src.display()
@@ -1264,7 +1326,43 @@ fn add_package(paths: &Paths, src: &std::path::Path, force: bool) -> Result {
                 dest.display()
             ));
         }
-        std::fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
+        if same_tree(src, &dest) {
+            println!(
+                "{} {} is up to date",
+                ui::paint(AURORA, "✓"),
+                ui::paint(SNOW, manifest.qualified_id())
+            );
+            return Ok(());
+        }
+        // Keep the copy being replaced: someone may have edited it.
+        let old = stellar_manifest::Manifest::parse(
+            &std::fs::read_to_string(dest.join(stellar_manifest::FILE_NAME)).unwrap_or_default(),
+        )
+        .map(|m| m.version.to_string())
+        .unwrap_or_else(|_| "unknown".into());
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let backup = paths
+            .home
+            .join("backups")
+            .join(
+                dest.parent()
+                    .and_then(|p| p.file_name())
+                    .unwrap_or_default(),
+            )
+            .join(format!("{}-v{old}-{stamp}", manifest.id));
+        std::fs::create_dir_all(backup.parent().unwrap_or(&paths.home))
+            .map_err(|e| e.to_string())?;
+        std::fs::rename(&dest, &backup)
+            .or_else(|_| copy_dir(&dest, &backup).and_then(|()| std::fs::remove_dir_all(&dest)))
+            .map_err(|e| format!("backing up {}: {e}", dest.display()))?;
+        println!(
+            "{} the previous copy (v{old}) is kept in {}",
+            ui::paint(MIST, "›"),
+            ui::paint(MIST, backup.display())
+        );
     }
     copy_dir(src, &dest).map_err(|e| format!("copying to {}: {e}", dest.display()))?;
     println!(
@@ -1281,6 +1379,33 @@ fn add_package(paths: &Paths, src: &std::path::Path, force: bool) -> Result {
     }
     ui::hint(format!("enable it: stellar enable {}", manifest.id));
     Ok(())
+}
+
+/// Whether two package folders hold the same files with the same bytes
+/// (ignoring `.git`, which `stellar add` never copies).
+fn same_tree(a: &std::path::Path, b: &std::path::Path) -> bool {
+    fn list(root: &std::path::Path) -> Option<Vec<(std::path::PathBuf, Vec<u8>)>> {
+        let mut out = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).ok()? {
+                let entry = entry.ok()?;
+                if entry.file_name() == ".git" {
+                    continue;
+                }
+                let kind = entry.file_type().ok()?;
+                if kind.is_dir() {
+                    stack.push(entry.path());
+                } else if kind.is_file() {
+                    let rel = entry.path().strip_prefix(root).ok()?.to_path_buf();
+                    out.push((rel, std::fs::read(entry.path()).ok()?));
+                }
+            }
+        }
+        out.sort();
+        Some(out)
+    }
+    matches!((list(a), list(b)), (Some(x), Some(y)) if x == y)
 }
 
 /// Recursive copy that skips symlinks (a package must be self-contained).

@@ -23,8 +23,11 @@ export function phaseSummary(state, linkUp, steam) {
   switch (p.state) {
     case 'connected': {
       const shaped = state.status.pages.filter((pg) => pg.applied.length).length;
+      // Web pages (store, community) only count when something targets them;
+      // otherwise "2 of 16" would mostly be pages no theme is meant for.
+      const windows = state.status.pages.filter((pg) => pg.kind !== 'web' || pg.attached).length;
       return { tone: 'connected', label: 'Connected', title: ['Linked to ', h('span', { class: 'state' }, 'Steam')],
-        lede: shaped ? `Stellar is shaping ${shaped} of ${state.status.pages.length} Steam windows. Saved edits to your themes and plugins apply immediately.` : 'Connected and watching Steam. Enable a theme or plugin in the library and it appears without restarting Steam.', hint: null };
+        lede: shaped ? `Stellar is shaping ${shaped} of ${windows} Steam windows. Saved edits to your themes and plugins apply immediately.` : 'Connected and watching Steam. Enable a theme or plugin in the library and it appears without restarting Steam.', hint: null };
     }
     case 'waiting': {
       const hints = {

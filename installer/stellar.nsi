@@ -141,14 +141,16 @@ Section "Stellar (required)" SecCore
 SectionEnd
 
 Section "Example themes and plugins" SecExamples
-  ; `stellar add` validates each package and copies it into %APPDATA%\Stellar.
-  ; Without --force it leaves packages you already have (and may have edited) alone.
+  ; `stellar add --force` validates each package and copies it into
+  ; %APPDATA%\Stellar, so an update brings the new versions of the bundled
+  ; themes and plugins. Identical copies are left alone; a copy that differs
+  ; (an older version, or one you edited) is kept in %APPDATA%\Stellar\backups.
   DetailPrint "Adding example themes and plugins..."
   FindFirst $0 $1 "$INSTDIR\examples\themes\*"
   ${DoWhile} $1 != ""
     ${If} $1 != "."
     ${AndIf} $1 != ".."
-      nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never add "$INSTDIR\examples\themes\$1"'
+      nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never add --force "$INSTDIR\examples\themes\$1"'
       Pop $2
     ${EndIf}
     FindNext $0 $1
@@ -158,7 +160,7 @@ Section "Example themes and plugins" SecExamples
   ${DoWhile} $1 != ""
     ${If} $1 != "."
     ${AndIf} $1 != ".."
-      nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never add "$INSTDIR\examples\plugins\$1"'
+      nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never add --force "$INSTDIR\examples\plugins\$1"'
       Pop $2
     ${EndIf}
     FindNext $0 $1
