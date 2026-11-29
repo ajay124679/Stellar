@@ -283,10 +283,11 @@ pub async fn eval(session: &Session, expr: &str) -> serde_json::Value {
         .unwrap()
 }
 
-/// Poll a JS expression until it returns `expected`.
+/// Poll a JS expression until it returns `expected`, for up to ~10 s (CI
+/// runners under a full parallel test run can take seconds to attach).
 pub async fn eventually(session: &Session, expr: &str, expected: serde_json::Value) {
     let mut last = serde_json::Value::Null;
-    for _ in 0..200 {
+    for _ in 0..400 {
         if let Ok(r) = session.call(&runtime::Evaluate::value(expr)).await {
             last = r.into_value().unwrap_or_default();
             if last == expected {

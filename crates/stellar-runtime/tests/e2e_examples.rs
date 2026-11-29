@@ -446,10 +446,27 @@ async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
                 expect("buttonRadius", json!("999px"));
             }
             "classic-xp" => {
-                expect("after", json!(["soft-light", "0.35"]));
+                // Light: Steam inverted, pictures and the title bar turned back.
                 expect("font", json!("Tahoma"));
-                expect("playStyle", json!("italic"));
-                expect("buttonColor", json!("rgb(0, 0, 0)"));
+                expect("uiFilter", json!("invert(1) hue-rotate(180deg)"));
+                expect("titleFilter", json!("invert(1) hue-rotate(180deg)"));
+                expect("buttonRadius", json!("0px"));
+                expect("buttonColor", json!("rgb(255, 255, 255)")); // pre-inverted: shows black
+                // Dark, as Theme Tuner sets it: no inversion, charcoal faces.
+                kit::eval(
+                    &page,
+                    "document.documentElement.style.setProperty('--classic-xp-dark', '1'); true",
+                )
+                .await;
+                let dark = probe(&page, SIGNATURE).await;
+                assert_eq!(dark["uiFilter"], json!("none"), "{dark:#}");
+                assert_eq!(dark["titleFilter"], json!("none"));
+                assert_eq!(dark["buttonColor"], json!("rgb(232, 232, 232)"));
+                kit::eval(
+                    &page,
+                    "document.documentElement.style.removeProperty('--classic-xp-dark'); true",
+                )
+                .await;
             }
             "aurora" => {
                 expect("after", json!(["screen", "0.6"]));
@@ -507,6 +524,8 @@ const SIGNATURE: &str = r#"(() => {
     primaryImage: s('primary').backgroundImage.includes('gradient'),
     playStyle: s('play').fontStyle,
     titleImage: s('title').backgroundImage,
+    uiFilter: s('ui').filter,
+    titleFilter: s('title').filter,
   };
 })()"#;
 

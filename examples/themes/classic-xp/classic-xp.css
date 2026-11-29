@@ -1,48 +1,97 @@
 /*
- * Classic XP: early-2000s desktop nostalgia on Steam.
+ * Classic XP: Steam the way it looked on Windows XP with the Classic
+ * theme. A navy title bar, grey window faces with bevelled 3D edges,
+ * white lists and panels, a navy selection, blue block progress bars,
+ * chequered scrollbars and Tahoma. Light by default, like the 2004 client;
+ * dark with Theme Tuner's "Classic XP style" switch.
  *
- * Tahoma type, glossy blue title bars, a green "go" button, chunky blue
- * scrollbars, the classic dark-blue selection and dotted focus rings. It is
- * an homage built from plain CSS gradients: no Microsoft artwork, icons,
- * fonts or sounds are included (Tahoma is used only if it's installed).
+ * No Microsoft artwork, icons or fonts are included; Tahoma is used if it's
+ * installed. Everything is CSS.
  *
- * Readability first: Steam's dark content areas stay dark. The XP look goes
- * on the chrome (title bar, navigation, buttons, scrollbars), where it reads
- * well, instead of turning the library into a white window.
+ * ── How the light mode works ─────────────────────────────────────────────
+ * Steam's UI is dark, and most of its panels only have generated class
+ * names, so they can't be recoloured one by one. Instead every top-level
+ * element in <body> gets `invert(1) hue-rotate(180deg)`: dark greys become
+ * light greys, light text becomes dark, and blues stay blue. Pictures
+ * (img, video, canvas, inline background images) are inverted back, so
+ * game art looks right. Stellar's plugin panels are left alone.
  *
- * Two layers, so it degrades gracefully when Steam changes:
+ * Inside the inverted area every colour is flipped, so the light palette
+ * below is written *pre-inverted*: `#322e26` renders as Windows grey
+ * `#d4d0c8`, `#000` as white. Each value notes what you'll see. Navy can't
+ * survive the flip exactly, so the title bar and progress bars are inverted
+ * back ("islands") and painted in true colours.
  *
- *  1. The window layer (font, tint, selection, focus, scrollbars) needs no
- *     Steam class names and always works.
- *  2. The component layer uses Steam's readable class names (TitleBar,
- *     SuperNav, DialogButton, PlayButton, …), never generated ones. If Steam
- *     renames one, that part quietly goes back to Steam's own look.
+ * Fragility, and what happens when Steam changes:
+ *  * The inversion needs no class names at all.
+ *  * Bevels, buttons, panels and the title bar use Steam's readable class
+ *    names (DialogButton, TitleBar, SuperNav, …). If one is renamed, that
+ *    piece stays plain-but-readable.
+ *  * Images Steam paints as CSS background images from a stylesheet (not an
+ *    inline style) come out inverted. Steam uses <img> for game art, so
+ *    this should be rare.
+ *  * A filter makes `position: fixed` children position against the
+ *    filtered element. Steam's root fills the window, so menus and tooltips
+ *    should land in the same place; if one doesn't, use the dark style,
+ *    which has no filter.
  *
- * Shares html::after with the other colour-layer themes: with two on, one
- * layer wins.
- *
- * Tunable: --classic-xp-tint (0–1, default 0.35), set by Theme Tuner.
+ * Tunable: --classic-xp-dark (0 light, 1 dark; default 0), set by Theme Tuner.
  */
-html[data-stellar-themes~="classic-xp"] {
-  --xp-blue-1: #0a246a;
-  --xp-blue-2: #0054e3;
-  --xp-blue-3: #3d95ff;
-  --xp-blue-gloss: #6fb1ff;
-  --xp-green-1: #2f8a2f;
-  --xp-green-2: #4cbb46;
-  --xp-green-3: #8fdc84;
-  --xp-face: #ece9d8;
-  --xp-face-hi: #ffffff;
-  --xp-face-lo: #d6d0b8;
-  --xp-select: #316ac5;
-  --xp-font: Tahoma, "Segoe UI", Verdana, "DejaVu Sans", sans-serif;
-  --xp-title-font: "Trebuchet MS", Tahoma, "Segoe UI", sans-serif;
-  accent-color: var(--xp-blue-2);
-  caret-color: #fff;
-  scrollbar-color: var(--xp-blue-3) #c6d3f7;
+
+/* ── Palette ─────────────────────────────────────────────────────────── */
+
+html[data-stellar-themes~="classic-xp"] body {
+  /* Light, pre-inverted (shown as):  */
+  --xp-face: #322e26;      /* #d4d0c8 button face      */
+  --xp-window: #000;       /* #ffffff list and panel   */
+  --xp-text: #fff;         /* #000000 text             */
+  --xp-hilite: #000;       /* #ffffff bevel highlight  */
+  --xp-light: #202020;     /* #dfdfdf bevel light      */
+  --xp-shadow: #7f7f7f;    /* #808080 bevel shadow     */
+  --xp-dkshadow: #bfbfbf;  /* #404040 bevel dark edge  */
+  --xp-select: #67a0fb;    /* #316ac5 selection        */
+  --xp-select-text: #000;  /* #ffffff selected text    */
+  /* True colours, for the islands: */
+  --xp-true-window: #fff;
+  --xp-true-shadow: #808080;
+  --xp-true-hilite: #fff;
+  --xp-filter: invert(1) hue-rotate(180deg);
+  --xp-font: Tahoma, "MS Sans Serif", Verdana, "Segoe UI", "DejaVu Sans", sans-serif;
 }
 
-/* ── 1. Window layer ─────────────────────────────────────────────────── */
+/* Dark: the same Windows Classic structure in charcoal, no inversion. */
+@container style(--classic-xp-dark: 1) {
+  html[data-stellar-themes~="classic-xp"] body {
+    --xp-face: #3c3c3c;
+    --xp-window: #1e1e1e;
+    --xp-text: #e8e8e8;
+    --xp-hilite: #6e6e6e;
+    --xp-light: #4d4d4d;
+    --xp-shadow: #262626;
+    --xp-dkshadow: #0a0a0a;
+    --xp-select: #0a246a;
+    --xp-select-text: #fff;
+    --xp-true-window: #1e1e1e;
+    --xp-true-shadow: #262626;
+    --xp-true-hilite: #6e6e6e;
+    --xp-filter: none;
+  }
+}
+
+/* ── The inversion (light only: --xp-filter is none in dark) ─────────── */
+
+html[data-stellar-themes~="classic-xp"] body > :not([data-stellar-plugin]),
+html[data-stellar-themes~="classic-xp"] :is(img, video, canvas, picture, iframe, [style*="background-image"]),
+html[data-stellar-themes~="classic-xp"] :is(.TitleBar, [role="progressbar"]) {
+  filter: var(--xp-filter);
+}
+/* Already back to true colours: don't flip again. */
+html[data-stellar-themes~="classic-xp"] :is([style*="background-image"], .TitleBar, [role="progressbar"])
+  :is(img, video, canvas, picture, iframe, [style*="background-image"]) {
+  filter: none;
+}
+
+/* ── Window ──────────────────────────────────────────────────────────── */
 
 /* `!important` beats Steam's per-component fonts; code stays monospace. */
 html[data-stellar-themes~="classic-xp"] body,
@@ -50,139 +99,147 @@ html[data-stellar-themes~="classic-xp"] body *:not(code, pre, kbd, samp, tt, [cl
   font-family: var(--xp-font) !important;
 }
 
-/* A faint Luna blue over the whole window. */
-html[data-stellar-themes~="classic-xp"]::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 2147483642; /* theme overlays: 2147483640–42; plugin UI sits above */
-  pointer-events: none;
-  mix-blend-mode: soft-light;
-  opacity: var(--classic-xp-tint, 0.35);
-  background:
-    radial-gradient(80% 60% at 50% 0%, rgb(111 177 255 / 0.9), transparent 70%),
-    linear-gradient(180deg, #1c5fd8, #0a246a);
+html[data-stellar-themes~="classic-xp"] body,
+html[data-stellar-themes~="classic-xp"] :is(.DesktopUI, .DialogBody, .PagedSettingsDialog) {
+  background-color: var(--xp-face);
 }
 
 html[data-stellar-themes~="classic-xp"] ::selection {
   background: var(--xp-select);
-  color: #fff;
+  color: var(--xp-select-text);
 }
 
 /* The dotted focus rectangle. */
 html[data-stellar-themes~="classic-xp"] :focus-visible {
-  outline: 1px dotted #fff !important;
-  outline-offset: 1px;
+  outline: 1px dotted var(--xp-text) !important;
+  outline-offset: -3px;
 }
 
-/* Blue scrollbars with a raised, rounded thumb. */
-html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar { width: 17px; height: 17px; }
+/* Chequered track, raised grey thumb. */
+html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar { width: 16px; height: 16px; }
 html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-track {
-  background: linear-gradient(90deg, #eef2fd, #c6d3f7);
-}
-html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-track:horizontal {
-  background: linear-gradient(180deg, #eef2fd, #c6d3f7);
+  background: repeating-conic-gradient(var(--xp-face) 0 25%, var(--xp-hilite) 0 50%) 0 0 / 2px 2px;
 }
 html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-thumb {
-  border: 1px solid #fff;
-  border-radius: 3px;
-  background: linear-gradient(90deg, #c8d9ff, #a9c4fb 45%, #94b4f5);
-  box-shadow: inset 0 0 0 1px #7da2ed;
-}
-html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-thumb:horizontal {
-  background: linear-gradient(180deg, #c8d9ff, #a9c4fb 45%, #94b4f5);
-}
-html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(90deg, #dde8ff, #b9d0ff 45%, #a5c1fa);
+  background: var(--xp-face);
+  border: 1px solid;
+  border-color: var(--xp-light) var(--xp-dkshadow) var(--xp-dkshadow) var(--xp-light);
+  box-shadow: inset 1px 1px var(--xp-hilite), inset -1px -1px var(--xp-shadow);
 }
 html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-corner { background: var(--xp-face); }
 
-/* ── 2. Component layer (Steam's readable class names) ───────────────── */
+/* ── Title bar: navy to sky blue, white bold caption (an island) ──────── */
 
-/* The glossy blue title bar. */
 html[data-stellar-themes~="classic-xp"] .TitleBar {
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.28), transparent 45%),
-    linear-gradient(180deg, var(--xp-blue-gloss) 0%, var(--xp-blue-2) 18%, #0047cf 60%, #0041c0 100%);
-  border-bottom: 1px solid var(--xp-blue-1);
-  color: #fff;
-  text-shadow: 1px 1px 0 rgb(10 36 106 / 0.8);
+  background: linear-gradient(90deg, #0a246a, #a6caf0) !important;
+}
+html[data-stellar-themes~="classic-xp"] .TitleBar,
+html[data-stellar-themes~="classic-xp"] .TitleBar * {
+  color: #fff !important;
+  font-weight: 700;
 }
 
-/* Top navigation as a deep navy toolbar strip. Steam's own text colours are
-   kept, so the current tab still stands out; the navy is dark enough for
-   both its light and its blue text. The bottom bar becomes a status bar. */
+/* ── Toolbar and status bar ──────────────────────────────────────────── */
+
 html[data-stellar-themes~="classic-xp"] .SuperNav {
-  background: linear-gradient(180deg, #1c3f94, #0f2766);
-  border-bottom: 1px solid var(--xp-blue-1);
-  box-shadow: inset 0 1px 0 rgb(111 177 255 / 0.35);
+  background: var(--xp-face);
+  box-shadow: inset 0 -1px var(--xp-shadow), inset 0 -2px var(--xp-hilite);
 }
-html[data-stellar-themes~="classic-xp"] .SuperNav,
-html[data-stellar-themes~="classic-xp"] .SuperNav *:not(code, pre, kbd, samp, tt) {
-  font-family: var(--xp-title-font) !important;
+/* Small, plain tab labels like the old client, keeping Steam's own colours
+   so the current tab still stands out. */
+html[data-stellar-themes~="classic-xp"] .SuperNav * {
+  font-size: 13px !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
 }
 html[data-stellar-themes~="classic-xp"] .BottomBar {
-  background: linear-gradient(180deg, #3168d5, #1d4fbe);
-  border-top: 1px solid var(--xp-blue-gloss);
-  color: #fff;
+  background: var(--xp-face);
+  box-shadow: inset 0 1px var(--xp-hilite), inset 0 2px var(--xp-light);
 }
 
-/* Dialog headings in the title font. */
-html[data-stellar-themes~="classic-xp"] .DialogHeader {
-  font-family: var(--xp-title-font) !important;
+/* ── Buttons: grey, square, bevelled ─────────────────────────────────── */
+
+html[data-stellar-themes~="classic-xp"] :is(.DialogButton, .PlayButton) {
+  background: var(--xp-face) !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  color: var(--xp-text) !important;
+  text-shadow: none !important;
+  box-shadow:
+    inset -1px -1px var(--xp-dkshadow),
+    inset 1px 1px var(--xp-hilite),
+    inset -2px -2px var(--xp-shadow),
+    inset 2px 2px var(--xp-light) !important;
+}
+html[data-stellar-themes~="classic-xp"] :is(.DialogButton, .PlayButton) * {
+  color: var(--xp-text) !important;
+}
+html[data-stellar-themes~="classic-xp"] :is(.DialogButton, .PlayButton):active {
+  box-shadow:
+    inset -1px -1px var(--xp-hilite),
+    inset 1px 1px var(--xp-dkshadow),
+    inset -2px -2px var(--xp-light),
+    inset 2px 2px var(--xp-shadow) !important;
+}
+html[data-stellar-themes~="classic-xp"] :is(.DialogButton.Primary, .PlayButton) {
   font-weight: 700;
 }
 
-/* Beige, raised push buttons with dark text. */
-html[data-stellar-themes~="classic-xp"] .DialogButton {
-  background: linear-gradient(180deg, var(--xp-face-hi), var(--xp-face) 85%, var(--xp-face-lo));
-  border: 1px solid #003c74;
-  border-radius: 3px;
-  color: #000 !important;
-  text-shadow: none;
-  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.08);
-}
-html[data-stellar-themes~="classic-xp"] .DialogButton:hover {
-  box-shadow: inset 0 0 0 2px #f8b636, inset 0 -1px 0 rgb(0 0 0 / 0.08);
-}
-html[data-stellar-themes~="classic-xp"] .DialogButton:active {
-  background: linear-gradient(180deg, var(--xp-face-lo), var(--xp-face));
+/* ── Fields, panels, menus ───────────────────────────────────────────── */
+
+html[data-stellar-themes~="classic-xp"] :is(.DialogTextInputBase, input[type="text"], input[type="search"], input:not([type]), textarea) {
+  background: var(--xp-window) !important;
+  color: var(--xp-text) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow:
+    inset 1px 1px var(--xp-shadow),
+    inset -1px -1px var(--xp-hilite),
+    inset 2px 2px var(--xp-dkshadow),
+    inset -2px -2px var(--xp-light) !important;
 }
 
-/* The green "go" button for Play and primary actions. */
-html[data-stellar-themes~="classic-xp"] .DialogButton.Primary,
-html[data-stellar-themes~="classic-xp"] .PlayButton {
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.3), transparent 50%),
-    linear-gradient(180deg, var(--xp-green-3), var(--xp-green-2) 40%, var(--xp-green-1));
-  border: 1px solid #1d5d1d;
-  border-radius: 4px;
-  color: #fff !important;
-  font-style: italic;
-  font-weight: 700;
-  text-shadow: 1px 1px 1px rgb(0 0 0 / 0.45);
-}
-
-/* Text boxes: white field, blue border. */
-html[data-stellar-themes~="classic-xp"] .DialogTextInputBase {
-  background: #fff;
-  border: 1px solid #7f9db9;
+/* White content panels with a thin sunken edge, as in the old game pages. */
+html[data-stellar-themes~="classic-xp"] .AppDetailsSectionContainer {
+  background: var(--xp-window);
   border-radius: 0;
-  color: #000;
+  box-shadow: inset 1px 1px var(--xp-shadow), inset -1px -1px var(--xp-hilite);
+}
+html[data-stellar-themes~="classic-xp"] .DialogHeader {
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-/* Menus and section frames get the thin blue window edge. */
-html[data-stellar-themes~="classic-xp"] .ContextMenuPosition > *,
-html[data-stellar-themes~="classic-xp"] .ModalDialogPopup .DialogContent {
-  border: 1px solid var(--xp-blue-2);
-  border-radius: 3px;
-  box-shadow: 2px 2px 4px rgb(0 0 0 / 0.45);
+html[data-stellar-themes~="classic-xp"] :is(.ContextMenuPosition > *, .ModalDialogPopup .DialogContent) {
+  background: var(--xp-face);
+  border-radius: 0;
+  box-shadow:
+    inset -1px -1px var(--xp-dkshadow),
+    inset 1px 1px var(--xp-light),
+    inset -2px -2px var(--xp-shadow),
+    inset 2px 2px var(--xp-hilite),
+    2px 2px 0 rgb(0 0 0 / 0.35);
 }
+
 html[data-stellar-themes~="classic-xp"] .LibraryItemBox {
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px rgb(61 149 255 / 0.4);
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--xp-shadow);
 }
-html[data-stellar-themes~="classic-xp"] .LibraryItemBox:hover,
-html[data-stellar-themes~="classic-xp"] .LibraryItemBox:focus-within {
+html[data-stellar-themes~="classic-xp"] .LibraryItemBox:is(:hover, :focus-within) {
   box-shadow: 0 0 0 2px var(--xp-select);
+}
+
+/* ── Progress bars: sunken white track, blue blocks (an island) ──────── */
+
+html[data-stellar-themes~="classic-xp"] [role="progressbar"] {
+  background: var(--xp-true-window) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 1px 1px var(--xp-true-shadow), inset -1px -1px var(--xp-true-hilite);
+  padding: 2px;
+}
+html[data-stellar-themes~="classic-xp"] [role="progressbar"] > * {
+  background: repeating-linear-gradient(90deg, #0a246a 0 8px, transparent 8px 10px) !important;
+  border-radius: 0 !important;
 }

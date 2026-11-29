@@ -37,7 +37,7 @@ so with two on, one wins.
 |---|---|---|
 | **Deep Space** | Near-black space, a faint starfield, rounded modular panels and a violet-blue accent | A `screen`-blended starfield that shows only on dark areas, plus component styling. Star brightness adjustable with Theme Tuner. Inspired by [SpaceTheme](https://github.com/SpaceTheme/Steam) (MIT), original CSS |
 | **Afterglow** | A calm warm dark: soft amber and rose light, rounded corners, one violet accent | A `screen`-blended warm glow, plus component styling. Adjustable. Inspired by [Aika](https://github.com/hatewxb/Aika); Aika has no licence, so no code was used |
-| **Classic XP** | Tahoma, glossy blue title bar, navy toolbar, beige push buttons, a green Play button, blue scrollbars, dotted focus | CSS gradients only, no Microsoft artwork. Content areas stay dark for readability. Blue tint adjustable |
+| **Classic XP** | Steam as it looked on Windows XP in 2004: navy title bar, grey bevelled buttons, white lists and panels, navy selection, blue block progress bars, chequered scrollbars, Tahoma, dotted focus. Light by default; dark with Theme Tuner's *Classic XP style* switch | Light mode inverts every top-level element (`invert(1) hue-rotate(180deg)`) and turns pictures back, so it needs no class names; its palette is written pre-inverted. The title bar and progress bars are turned back too and painted in true colours. Dark mode has no filter. No Microsoft artwork |
 | **Aurora** | Green and violet aurora light drifting across the top | A 2×-wide `screen` layer moved by a compositor-only `transform`. Still under reduced motion. Adjustable |
 | **OLED** | True black surfaces, hairline borders, slightly dimmed artwork | Sets backgrounds directly (an overlay can't turn grey into black without dimming text). Artwork brightness adjustable |
 | **Synthwave** | A neon sunset, a faint horizon grid along the bottom, cyan focus and neon buttons | A `screen` layer, where black is neutral, so the grid fades with a plain gradient. Adjustable |
@@ -56,7 +56,7 @@ warns when it sees a different Steam UI generation.
 
 | Deep Space | Classic XP |
 |---|---|
-| ![Deep Space over a game page](../docs/media/theme-deep-space.webp) | ![Classic XP over a game page](../docs/media/theme-classic-xp.webp) |
+| ![Deep Space over a game page](../docs/media/theme-deep-space.webp) | ![Classic XP over a game page, in the light style](../docs/media/theme-classic-xp.webp) |
 | **Afterglow** | **Sakura** |
 | ![Afterglow over a game page](../docs/media/theme-afterglow.webp) | ![Sakura over a game page](../docs/media/theme-sakura.webp) |
 
@@ -74,6 +74,7 @@ warns when it sees a different Steam UI generation.
 | **Field Notes** | `Alt+N` | A notes panel. Each game page gets its own notes, and everything else shares a general page. Saved as you type | dom-write, storage |
 | **Break Reminder** | — | A gentle nudge every 30, 45, 60 or 90 minutes in Steam (click to cycle). Counts across window reloads and resets after a real break | dom-write, storage |
 | **Theme Tuner** | `Alt+T` | Live sliders for every adjustable theme: Nebula's tint, Noir's strength, snow and petal density, stars, glows, the XP tint and OLED artwork brightness. Only shows controls for active themes | dom-write, storage |
+| **FACEIT Stats** | — | On a Steam Community profile, a card with the player's FACEIT CS2 level, Elo, matches, win rate, K/D, headshot rate and last five results. Add your own free key from [developers.faceit.com](https://developers.faceit.com/) in the card once. Reads the SteamID from the page and makes no requests to Steam; runs only on profile pages, never in the overlay. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) | dom-read, dom-write, storage, network |
 | **Install Size** | — | On a game's page, a chip with the space the game really takes: Steam's own figure plus Workshop content and shader cache, with a breakdown (game, DLC, Workshop, shader cache) and the drive. Click to open the install folder. Hidden for games that aren't installed. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) | dom-write, library |
 | **Session Clock** | — | Time and session length in the library corner. Click to switch 12/24h | dom-write, storage |
 
@@ -83,7 +84,10 @@ warns when it sees a different Steam UI generation.
 
 ![Install Size on a game page, with its breakdown open](../docs/media/example-install-size.webp)
 
-None of them need sensitive permissions, use the network, or read cookies. Install Size's
+![FACEIT Stats on a Steam Community profile](../docs/media/example-faceit-stats.webp)
+
+None of them need sensitive permissions or read cookies. Only FACEIT Stats uses the
+network, and only FACEIT's official API (`open.faceit.com`), through `stellar.net.get`. Install Size's
 `library` permission is read-only: it reads Steam's own files on your disk
 (`libraryfolders.vdf`, the game's `appmanifest`, Workshop manifests and the shader cache
 folder), never talks to Steam or Valve's servers, and never sees a full path.

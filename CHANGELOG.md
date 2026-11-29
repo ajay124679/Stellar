@@ -12,14 +12,27 @@ and versions follow [Semantic Versioning](https://semver.org/).
     violet-blue accent. Inspired by SpaceTheme.
   - **Afterglow**: a calm, warm dark with soft amber and rose light and one violet accent.
     Inspired by Aika. Aika has no licence, so none of its code is used.
-  - **Classic XP**: Tahoma, a glossy blue title bar, beige push buttons, a green Play
-    button, blue scrollbars and dotted focus rings, with no Microsoft artwork.
+  - **Classic XP**: Steam as it looked on Windows XP in 2004. A navy title bar, grey
+    bevelled buttons, white lists and panels, a navy selection, blue block progress bars,
+    chequered scrollbars and Tahoma. Light by default, with a dark style in Theme Tuner.
+    No Microsoft artwork. Light mode inverts Steam's dark interface and turns pictures
+    back, so it needs no class names.
   - **Aurora**, **OLED**, **Synthwave** and **Sakura**.
 
   Each has a window layer that needs no Steam class names and a component layer that uses
   only Steam's readable class names (`DialogButton`, `TitleBar`, `LibraryItemBox`, …). If
   Steam renames one, that touch stops applying and the rest keeps working. Every one is
   adjustable from Theme Tuner.
+- **FACEIT Stats plugin.** On a Steam Community profile, a card with the player's
+  FACEIT CS2 level, Elo, matches, win rate, K/D, headshot rate and last five results.
+  It uses your own free FACEIT API key, entered once in the card, and talks only to
+  FACEIT's official API. It reads the SteamID from the page, makes no requests to Steam,
+  and never runs in the in-game overlay. Inspired by alowave's FACEIT stats plugin.
+- **`stellar.net.get`**: HTTPS GET requests made by Stellar for plugins with the
+  `network` permission, which work where Steam's pages block a plugin's own `fetch`.
+  Stricter than page fetch: https only, public hosts only (resolved, checked and pinned,
+  so no localhost or LAN), no cookies, no redirects, a few allowed headers, 1 MiB and
+  10 s limits. It uses the system's `curl`, so Stellar carries no TLS stack.
 - **Install Size plugin.** On a game's page, a chip shows how much space the game really
   takes: Steam's own figure plus Workshop content and shader cache, with a breakdown and
   the drive. Click it to open the install folder. Inspired by Size on Disk for Millennium.
@@ -32,22 +45,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `url:` targets that reach Steam's websites (`steamcommunity.com`,
+  `steampowered.com`) now get the same login-session warning as `web`.
 - Every example is version 0.3.0, and Theme Tuner has controls for all ten adjustable
   themes.
-- The examples' end-to-end test now covers all 19 packages. The new looks are each
+- The examples' end-to-end test now covers all 20 packages. The new looks are each
   switched on alone, checked, and switched off, leaving the page as it was.
 
 ### Not included
 
-Two Millennium plugins from the request weren't brought over, because they cross
-Stellar's limits:
-
-- **FACEIT Stats** shows match statistics on Steam Community profiles using Steam
-  achievement data, and runs on logged-in web pages and in the in-game overlay. Stellar
-  doesn't touch Valve's achievement systems, logged-in community pages or the overlay.
-- **Extendium** runs Chrome Web Store extensions inside Steam's store and community
-  pages, which carry your login session. It would give arbitrary third-party code access
-  to that session, outside Stellar's permission model.
+- **Extendium** wasn't brought over. It runs Chrome Web Store extensions inside Steam's
+  store and community pages, which carry your login session, so any extension would get
+  that session, outside Stellar's permission model.
 
 ## [0.3.0] (2026-11-29)
 

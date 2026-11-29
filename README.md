@@ -61,7 +61,7 @@ Stellar and Steam is exactly as it was.
 </table>
 
 <details>
-<summary><b>The looks:</b> Deep Space, Afterglow, Classic XP, Aurora, OLED, Synthwave, Sakura, and Install Size</summary>
+<summary><b>The looks:</b> Deep Space, Afterglow, Classic XP (light and dark), Aurora, OLED, Synthwave, Sakura, Install Size and FACEIT Stats</summary>
 <br>
 <table>
   <tr>
@@ -70,7 +70,7 @@ Stellar and Steam is exactly as it was.
   </tr>
   <tr><td align="center"><sub><b>Deep Space</b></sub></td><td align="center"><sub><b>Afterglow</b></sub></td></tr>
   <tr>
-    <td><img src="docs/media/theme-classic-xp.webp" alt="Classic XP: a glossy blue title bar, navy toolbar, beige Manage button and green italic Play button"></td>
+    <td><img src="docs/media/theme-classic-xp.webp" alt="Classic XP: a navy-to-sky-blue title bar, grey toolbar, grey bevelled Play and Manage buttons, white panels and a blue block progress bar"></td>
     <td><img src="docs/media/theme-oled.webp" alt="OLED: true black surfaces with hairline borders and a white Play button"></td>
   </tr>
   <tr><td align="center"><sub><b>Classic XP</b></sub></td><td align="center"><sub><b>OLED</b></sub></td></tr>
@@ -84,6 +84,11 @@ Stellar and Steam is exactly as it was.
     <td><img src="docs/media/example-install-size.webp" alt="Install Size: a 53.1 GB chip on a game banner, with a breakdown of game, DLC, Workshop and shader cache"></td>
   </tr>
   <tr><td align="center"><sub><b>Sakura</b></sub></td><td align="center"><sub><b>Install Size</b> on Deep Space</sub></td></tr>
+  <tr>
+    <td><img src="docs/media/theme-classic-xp-dark.webp" alt="Classic XP in its dark style: charcoal bevelled buttons and panels under the navy title bar"></td>
+    <td><img src="docs/media/example-faceit-stats.webp" alt="FACEIT Stats on a Steam Community profile: level 8, 2,145 Elo, 1,204 matches, 54% win rate, 1.21 K/D, 48% headshots and recent results"></td>
+  </tr>
+  <tr><td align="center"><sub><b>Classic XP</b>, dark style</sub></td><td align="center"><sub><b>FACEIT Stats</b> on a Community profile</sub></td></tr>
 </table>
 </details>
 
@@ -156,8 +161,8 @@ If something doesn't connect, `stellar doctor` checks each step and says which o
 
 ## What's included
 
-Nineteen examples, all tested end to end. None needs network or cookie access. Details are
-in the [catalogue](examples/README.md).
+Twenty examples, all tested end to end. Only FACEIT Stats uses the network, and none reads
+cookies. Details are in the [catalogue](examples/README.md).
 
 **Themes.** The first six need no Steam class names at all and stack freely.
 
@@ -178,7 +183,7 @@ restyle buttons and panels, they use Steam's readable class names (`DialogButton
 |---|---|
 | **Deep Space** | Near-black space, a faint starfield, rounded modular panels and a violet-blue accent. Inspired by [SpaceTheme](https://github.com/SpaceTheme/Steam) |
 | **Afterglow** | A calm, warm dark: soft amber and rose light, rounded corners, one violet accent. Inspired by [Aika](https://github.com/hatewxb/Aika) |
-| **Classic XP** | Tahoma, glossy blue title bars, a green Play button and blue scrollbars, kept readable on Steam's dark UI. No Microsoft artwork |
+| **Classic XP** | Steam as it looked on Windows XP in 2004: navy title bar, grey bevelled buttons, white panels, blue block progress bars, Tahoma. Light, or dark in Theme Tuner. No Microsoft artwork |
 | **Aurora** | Slow green and violet aurora light drifting across the top |
 | **OLED** | True black surfaces, hairline borders and slightly dimmed artwork |
 | **Synthwave** | A neon sunset glow, a faint horizon grid and cyan focus |
@@ -190,6 +195,7 @@ restyle buttons and panels, they use Steam's readable class names (`DialogButton
 |---|---|---|
 | **Command Palette** | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> | Fuzzy-search every button, tab and link in the window, then press Enter. Remembers your picks |
 | **Field Notes** | <kbd>Alt</kbd>+<kbd>N</kbd> | A notes panel that saves as you type, with separate notes for each game |
+| **FACEIT Stats** | none | On a Steam Community profile: the player's FACEIT CS2 level, Elo, win rate, K/D, headshots and recent results. Uses your own free FACEIT API key. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
 | **Install Size** | none | On a game's page: how much space it really takes (game, DLC, Workshop, shader cache) and which drive. Click to open the folder. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) |
 | **Theme Tuner** | <kbd>Alt</kbd>+<kbd>T</kbd> | Live sliders for every adjustable theme: tints, glows, stars, petals and snow |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
@@ -259,7 +265,7 @@ what it needs in its manifest. Everything is enforced at runtime:
 | `dom-read`, `dom-write` | normal | Read and change Steam's page |
 | `storage` | normal | `stellar.storage` |
 | `library` | normal | `stellar.steam`: installed games' sizes, read-only from Steam's library files |
-| `network` | elevated | `fetch` and friends (blocked otherwise) |
+| `network` | elevated | `fetch` and friends (blocked otherwise), and `stellar.net.get` |
 | `cookies` | **sensitive** | `document.cookie`. **Blocked until you run `stellar grant`** |
 | `main-world` | **sensitive** | Run alongside Steam's own JavaScript. **Blocked until granted** |
 
@@ -375,7 +381,7 @@ against, so you get a warning when that changes.
 | Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
 | Manifests, hot reload, theme switching | ✅ End-to-end tests |
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
-| All 19 examples (13 themes, 6 plugins) | ✅ End-to-end test |
+| All 20 examples (13 themes, 7 plugins) | ✅ End-to-end test |
 | CLI and local API | ✅ Integration tests against the real binary |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
 | **A live Steam client** | ⚠️ **Not verified yet.** Steam's UI is Chromium, so the mechanics are the same, but Steam's exact window titles and routes still need confirming on a real install. That is why they're configurable |

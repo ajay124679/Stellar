@@ -12,10 +12,11 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **Seven new looks:** Deep Space (inspired by SpaceTheme), Afterglow (inspired by Aika), Classic XP, Aurora, OLED, Synthwave and Sakura. Each is adjustable from Theme Tuner (<kbd>Alt</kbd>+<kbd>T</kbd>).
+- **Seven new looks:** Deep Space (inspired by SpaceTheme), Afterglow (inspired by Aika), Classic XP (Steam as it looked on Windows XP in 2004, light or dark), Aurora, OLED, Synthwave and Sakura. Each is adjustable from Theme Tuner (<kbd>Alt</kbd>+<kbd>T</kbd>).
 - **Install Size:** a new plugin that shows, on a game's page, how much space it really takes, with Workshop content and shader cache included. Click it to open the install folder. Inspired by Size on Disk.
+- **FACEIT Stats:** a player's FACEIT CS2 level, Elo, win rate, K/D and recent results on their Steam Community profile, with your own free FACEIT API key.
 - **A read-only `library` permission** for plugins: installed games' sizes, straight from Steam's files on your disk. No servers, no full paths.
-- Everything from before: its own window with a custom title bar, one-click Steam start and restart, live editing, sandboxed plugins, and the [make-your-own guide](https://github.com/ajay124679/Stellar/blob/HEAD/docs/MAKE-AND-SHARE.md). That's 13 themes and 6 plugins in all.
+- Everything from before: its own window with a custom title bar, one-click Steam start and restart, live editing, sandboxed plugins, and the [make-your-own guide](https://github.com/ajay124679/Stellar/blob/HEAD/docs/MAKE-AND-SHARE.md). That's 13 themes and 7 plugins in all.
 
 See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.
 

@@ -57,6 +57,10 @@ await stellar.steam.appSize(appId)              // installed size, or null (need
   //     workshopBytes, shaderCacheBytes }
 await stellar.steam.openInstallFolder(appId)    // only from a click or key press; true if opened
 
+await stellar.net.get(url, { headers })         // HTTPS GET made by Stellar (needs "network")
+  // → { status, body }. Public https hosts only; Authorization, Accept and
+  //   Accept-Language headers; no cookies or redirects; 1 MiB, 10 s
+
 stellar.log.info(…); stellar.log.warn(…); stellar.log.error(…)   // → `stellar run` and the panel
 ```
 
@@ -70,6 +74,14 @@ shader cache folder) and never talks to Steam or Valve's servers. It gives you s
 drive letter and a folder *name*, never a full path, since paths can contain the user's
 name. `totalBytes` is Steam's own size plus Workshop content and shader cache, which Steam
 doesn't count.
+
+**Prefer `stellar.net.get` to `fetch` for APIs.** Steam's web pages can block a plugin's
+own `fetch` (Content-Security-Policy), and most APIs don't allow cross-origin requests.
+`stellar.net.get` is made by Stellar itself, with tighter rules than the page has: it
+refuses anything but `https://` on a public host (so no `localhost`, debug port or LAN),
+never sends cookies, and follows no redirects. It uses the system's `curl` (built into
+Windows 10 and later). Plugins that call it are flagged by `stellar inspect` unless they
+declare `network`.
 
 **Clean up in `onUnload`.** Remove every element you added and stop every timer. On a hot
 update Stellar unloads the old instance before running the new one, so a plugin that
@@ -107,7 +119,7 @@ routes are not a stable API. **(unverified on Steam)**
 | `dom-write` | normal | `appendChild`, `innerHTML =`, `setAttribute`, … throw |
 | `storage` | normal | `stellar.storage` rejects, in the page *and* in the host |
 | `library` | normal | `stellar.steam` rejects, in the page *and* in the host |
-| `network` | elevated | `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon` throw |
+| `network` | elevated | `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon` throw, and `stellar.net.get` rejects in the page *and* in the host |
 | `cookies` | **sensitive** | `document.cookie` throws |
 | `main-world` | **sensitive** | The plugin runs isolated (the default) |
 
