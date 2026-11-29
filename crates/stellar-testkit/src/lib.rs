@@ -173,7 +173,10 @@ impl Fixtures {
                         p if p.starts_with("/bigpicture") => {
                             ("Steam Big Picture Mode", "<div class=\"bp\">BP</div>")
                         }
-                        _ => ("Steam", "<div class=\"libraryroot\"><h1>Library</h1></div>"),
+                        _ => (
+                            "Steam",
+                            "<div class=\"libraryroot\"><h1>Library</h1><button id=\"install\" onclick=\"this.dataset.clicked='yes'\">Install Game</button></div>",
+                        ),
                     };
                     let html = format!(
                         "<!doctype html><html><head><title>{title}</title><style>html,body{{margin:0;height:100%;background:rgb(255,255,255)}}h1{{margin:0}}</style></head><body>{body}</body></html>"

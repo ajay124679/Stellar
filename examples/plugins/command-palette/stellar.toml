@@ -1,0 +1,16 @@
+manifest = 1
+id = "command-palette"
+kind = "plugin"
+name = "Command Palette"
+version = "0.1.0"
+authors = ["Stellar contributors"]
+description = "Press Ctrl+K (⌘K on macOS) to search every button, tab and link in the current Steam window by name and activate it from the keyboard. Remembers what you pick."
+license = "MIT"
+permissions = ["dom-read", "dom-write", "storage"]
+
+[compat]
+stellar = "^0.1"
+
+[[inject]]
+targets = ["main-window", "friends-list", "big-picture"]
+js = ["palette.js"]

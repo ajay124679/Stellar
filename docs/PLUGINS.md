@@ -69,6 +69,24 @@ de-duplicates them. The library and game-page routes come from a route table who
 default matches Steam's 2023+ client. That table is data, because Steam's internal
 routes are not a stable API. **(unverified on Steam)**
 
+## Building UI
+
+* Put your UI in a shadow root on an element you append. Steam's CSS can't leak in, and
+  yours can't leak out.
+* Style it with a constructable stylesheet:
+
+  ```js
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(css);
+  root.adoptedStyleSheets = [sheet];
+  ```
+
+  Unlike a `<style>` element, this isn't blocked by a page's `style-src` CSP.
+* Use a z-index of `2147483643` or above for fixed panels, so theme overlays
+  (`2147483640`–`2147483642`) stay underneath your UI.
+* Call `stopPropagation()` on key events inside your inputs, so typing doesn't trigger
+  Steam's shortcuts.
+
 ## Permissions
 
 | Permission | Risk | Without it |

@@ -75,6 +75,14 @@ Themes cannot ship JavaScript. For behaviour, write a plugin.
   Steam loads stylesheets later. That means equal-specificity rules from your theme win.
   Reach for `!important` only to beat Steam's inline styles. Cascade layers (`@layer`)
   make your rules *lose* to Steam's unlayered CSS, so avoid them.
+* **Full-window overlays** (colour grades, particles) go on a fixed, `pointer-events: none`
+  pseudo-element with a z-index between `2147483640` and `2147483642`. Plugin UIs sit
+  above that range, so your overlay never covers a plugin's panel. The examples use
+  `html::before` (Noir), `html::after` (Nebula) and `body::before/::after` (Snowfall), so
+  they can coexist.
+* **Make it tunable.** Read strengths from custom properties with a default
+  (`opacity: var(--nebula-tint, 0.5)`). A plugin like Theme Tuner can then adjust the
+  theme live, and the theme stays pure CSS.
 * **Respect reduced motion.** Wrap any transition or animation in
   `@media (prefers-reduced-motion: no-preference)`.
 

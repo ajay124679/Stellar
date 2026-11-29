@@ -83,6 +83,16 @@ fn package_management_round_trip() {
 
     let (ok, _, err) = stellar(h, &["enable", "does-not-exist"]);
     assert!(!ok && err.contains("no installed theme or plugin"), "{err}");
+
+    // Several at once; one bad id fails the command but the rest still apply.
+    let (ok, _, err) = stellar(h, &["disable", "glacier", "nope", "session-clock"]);
+    assert!(!ok && err.contains("1 of 3"), "{err}");
+    let cfg = std::fs::read_to_string(h.join("config.toml")).unwrap();
+    assert!(
+        !cfg.contains("theme:glacier") && !cfg.contains("plugin:session-clock"),
+        "{cfg}"
+    );
+    assert!(stellar(h, &["enable", "glacier", "session-clock"]).0);
 }
 
 #[test]
