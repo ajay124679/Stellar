@@ -12,12 +12,11 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **Stellar has its own window:** the same control panel, now a desktop app rather than a browser tab.
-- **One-click Steam:** start Steam, or restart it with debugging, right from the window.
-- **6 themes:** Glacier, Nebula, Noir, Snowfall, Instant and System Type. Mix and match them.
-- **5 plugins:** Command Palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>), Field Notes (<kbd>Alt</kbd>+<kbd>N</kbd>), Theme Tuner (<kbd>Alt</kbd>+<kbd>T</kbd>), Break Reminder and Session Clock.
-- **Live editing:** save a theme file and Steam updates instantly, no restart.
-- **Sandboxed plugins:** each runs in its own isolated world, and anything sensitive stays blocked until you allow it.
-- **The `stellar` command** for terminals: `list`, `enable`, `doctor`, `new theme` and more.
+- **A custom title bar:** the Stellar window has no system frame. Its title bar and its minimize, maximize and close buttons match the panel.
+- **Make your own:** a [step-by-step guide](https://github.com/ajay124679/Stellar/blob/HEAD/docs/MAKE-AND-SHARE.md) to making themes and plugins and sharing them on GitHub, plus a [community list](https://github.com/ajay124679/Stellar/blob/HEAD/COMMUNITY.md).
+- **Easier installs:** themes downloaded from GitHub with **Download ZIP → Extract All** now load as-is.
+- Everything from before: its own window, one-click Steam start and restart, 6 themes, 5 plugins, live editing, and sandboxed plugins.
+
+See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.
 
 Stellar hasn't been tested on a real Steam client yet. If you try it, a [Steam compatibility report](https://github.com/ajay124679/Stellar/issues/new?template=steam_report.yml) helps a lot.

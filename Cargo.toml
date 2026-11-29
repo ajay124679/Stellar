@@ -13,7 +13,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT OR Apache-2.0"
@@ -25,12 +25,12 @@ categories = ["command-line-utilities"]
 
 [workspace.dependencies]
 # internal
-stellar-discovery = { path = "crates/stellar-discovery", version = "0.2.0" }
-stellar-cdp = { path = "crates/stellar-cdp", version = "0.2.0" }
-stellar-core = { path = "crates/stellar-core", version = "0.2.0" }
-stellar-manifest = { path = "crates/stellar-manifest", version = "0.2.0" }
-stellar-loader = { path = "crates/stellar-loader", version = "0.2.0" }
-stellar-runtime = { path = "crates/stellar-runtime", version = "0.2.0" }
+stellar-discovery = { path = "crates/stellar-discovery", version = "0.3.0" }
+stellar-cdp = { path = "crates/stellar-cdp", version = "0.3.0" }
+stellar-core = { path = "crates/stellar-core", version = "0.3.0" }
+stellar-manifest = { path = "crates/stellar-manifest", version = "0.3.0" }
+stellar-loader = { path = "crates/stellar-loader", version = "0.3.0" }
+stellar-runtime = { path = "crates/stellar-runtime", version = "0.3.0" }
 
 # async + protocol
 tokio = { version = "1.47", default-features = false }

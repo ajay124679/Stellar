@@ -8,7 +8,7 @@ description = "Quiet, two-layer snowfall drifting over Steam in pure CSS. GPU-co
 license = "MIT"
 
 [compat]
-stellar = "^0.2"
+stellar = ">=0.2, <1"
 steam-profiles = ["steam-react-2023"]
 
 [[inject]]

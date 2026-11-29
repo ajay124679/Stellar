@@ -8,7 +8,7 @@ description = "Makes Steam feel snappier by removing UI transitions and animatio
 license = "MIT"
 
 [compat]
-stellar = "^0.2"
+stellar = ">=0.2, <1"
 steam-profiles = ["steam-react-2023"]
 
 [[inject]]

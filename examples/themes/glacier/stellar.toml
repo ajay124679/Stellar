@@ -8,7 +8,7 @@ description = "Frosted scrollbars, icy selection and focus rings, cooler type. U
 license = "MIT"
 
 [compat]
-stellar = "^0.2"
+stellar = ">=0.2, <1"
 steam-profiles = ["steam-react-2023"]
 
 # Everything here is structural (elements, pseudo-elements, :focus-visible);

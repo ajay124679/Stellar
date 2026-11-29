@@ -8,7 +8,7 @@ description = "Sets Steam in your operating system's own interface typeface (Seg
 license = "MIT"
 
 [compat]
-stellar = "^0.2"
+stellar = ">=0.2, <1"
 steam-profiles = ["steam-react-2023"]
 
 [[inject]]

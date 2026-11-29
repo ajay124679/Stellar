@@ -1162,16 +1162,23 @@ pub enum NewKind {
     Plugin,
 }
 
+/// `>=0.3, <1` for Stellar 0.3.x; `>=1.2, <2` for 1.2.x.
+fn compat_req(version: &str) -> String {
+    let mut parts = version.split('.');
+    let major: u64 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let minor: u64 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    format!(">={major}.{minor}, <{}", major + 1)
+}
+
 fn new_package(paths: &Paths, kind: NewKind, id: &str) -> Result {
-    // New packages declare compatibility with this Stellar's major.minor.
-    let compat = env!("CARGO_PKG_VERSION")
-        .rsplit_once('.')
-        .map_or(env!("CARGO_PKG_VERSION"), |(major_minor, _)| major_minor);
+    // New packages declare "this Stellar or newer, within the same major
+    // version". The advisory check uses this; `manifest = 1` is the hard one.
+    let compat = compat_req(env!("CARGO_PKG_VERSION"));
     let (dir, manifest, files): (_, String, Vec<(&str, String)>) = match kind {
         NewKind::Theme => (
             paths.themes().join(id),
             format!(
-                "manifest = 1\nid = \"{id}\"\nkind = \"theme\"\nname = \"{id}\"\nversion = \"0.1.0\"\nauthors = []\ndescription = \"\"\n\n[compat]\nstellar = \"^{compat}\"\nsteam-profiles = [\"{}\"]\n\n[[inject]]\ntargets = [\"main-window\"]\ncss = [\"theme.css\"]\n",
+                "manifest = 1\nid = \"{id}\"\nkind = \"theme\"\nname = \"{id}\"\nversion = \"0.1.0\"\nauthors = []\ndescription = \"\"\n\n[compat]\nstellar = \"{compat}\"\nsteam-profiles = [\"{}\"]\n\n[[inject]]\ntargets = [\"main-window\"]\ncss = [\"theme.css\"]\n",
                 profile_name()
             ),
             vec![(
@@ -1184,7 +1191,7 @@ fn new_package(paths: &Paths, kind: NewKind, id: &str) -> Result {
         NewKind::Plugin => (
             paths.plugins().join(id),
             format!(
-                "manifest = 1\nid = \"{id}\"\nkind = \"plugin\"\nname = \"{id}\"\nversion = \"0.1.0\"\nauthors = []\ndescription = \"\"\npermissions = [\"dom-write\", \"storage\"]\n\n[compat]\nstellar = \"^{compat}\"\n\n[[inject]]\ntargets = [\"main-window\"]\njs = [\"main.js\"]\n"
+                "manifest = 1\nid = \"{id}\"\nkind = \"plugin\"\nname = \"{id}\"\nversion = \"0.1.0\"\nauthors = []\ndescription = \"\"\npermissions = [\"dom-write\", \"storage\"]\n\n[compat]\nstellar = \"{compat}\"\n\n[[inject]]\ntargets = [\"main-window\"]\njs = [\"main.js\"]\n"
             ),
             vec![(
                 "main.js",
@@ -1274,4 +1281,22 @@ fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()>
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod compat_tests {
+    #[test]
+    fn compat_req_spans_the_major_version() {
+        assert_eq!(super::compat_req("0.3.0"), ">=0.3, <1");
+        assert_eq!(super::compat_req("1.2.7"), ">=1.2, <2");
+        let req = semver::VersionReq::parse(&super::compat_req("0.3.0")).unwrap();
+        for (v, ok) in [
+            ("0.3.0", true),
+            ("0.9.1", true),
+            ("0.2.9", false),
+            ("1.0.0", false),
+        ] {
+            assert_eq!(req.matches(&semver::Version::parse(v).unwrap()), ok, "{v}");
+        }
+    }
 }
