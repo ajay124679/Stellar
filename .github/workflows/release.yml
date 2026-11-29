@@ -4,7 +4,7 @@ name: Release
 # release with it. The tag must match the version in Cargo.toml.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "V*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -13,6 +13,11 @@ on:
 
 permissions:
   contents: read
+
+# One build per tag at a time; a re-run waits instead of racing the upload.
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -40,7 +45,8 @@ jobs:
         run: |
           $version = (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).packages |
             Where-Object name -eq 'stellar-cli' | Select-Object -ExpandProperty version
-          if ("v$version" -ne $env:TAG) { throw "tag $env:TAG doesn't match Cargo.toml version $version" }
+          # Accept v0.1.0 or V0.1.0.
+          if (($env:TAG -replace '^[vV]', '') -ne $version) { throw "tag $env:TAG doesn't match Cargo.toml version $version" }
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Build
