@@ -18,8 +18,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `stellar run --exit-on-stdin-close` (hidden): stop cleanly when standard input closes.
   The app uses it so Stellar never outlives its window.
 
+- [Make your own theme or plugin, and share it](docs/MAKE-AND-SHARE.md): a from-scratch
+  guide to making and publishing themes and plugins on GitHub. Also added
+  [COMMUNITY.md](COMMUNITY.md) and a "Share a theme or plugin" issue form.
+- A package downloaded from GitHub and unpacked with Windows' **Extract All**
+  (`frost-main\frost-main\`) now loads. Stellar looks exactly one folder deeper, and no
+  further.
+
 ### Changed
 
+- `stellar add` skips a cloned package's `.git` history.
+- `stellar new plugin` places its example label above theme overlays (z-index
+  `2147483643`), following the plugin UI convention.
 - The installer's Start menu and desktop shortcuts open the app, and the release smoke-tests
   the real window on Windows.
 - `stellar new` writes the running Stellar's version into `compat.stellar`, and the examples

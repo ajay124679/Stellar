@@ -14,6 +14,7 @@
   <a href="#install">Install</a> ·
   <a href="#whats-included">What's included</a> ·
   <a href="#make-a-theme-in-a-minute">Make a theme</a> ·
+  <a href="docs/MAKE-AND-SHARE.md">Share yours</a> ·
   <a href="#write-a-plugin">Write a plugin</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#safety">Safety</a> ·
@@ -185,6 +186,10 @@ html[data-stellar-themes~="frost"] body {
 `stellar.toml` decides which windows the CSS goes into (`main-window`, `friends-list`,
 `big-picture` and so on). The [theme guide](docs/THEMES.md) covers targeting, design
 tokens, layering effects, and writing CSS that survives Steam updates.
+
+> **New to this?** [Make your own theme or plugin, and share it](docs/MAKE-AND-SHARE.md)
+> walks you through it from scratch, all the way to publishing it on GitHub. Themes and
+> plugins made by other people are listed in [COMMUNITY.md](COMMUNITY.md).
 
 ## Write a plugin
 

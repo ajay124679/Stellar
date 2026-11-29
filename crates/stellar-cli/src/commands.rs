@@ -1188,7 +1188,7 @@ fn new_package(paths: &Paths, kind: NewKind, id: &str) -> Result {
             ),
             vec![(
                 "main.js",
-                "// Runs in its own isolated world: Steam's DOM, not Steam's JavaScript.\n// `stellar` is the SDK — see docs/PLUGINS.md.\n\nconst note = document.createElement('div');\nnote.textContent = 'Hello from a Stellar plugin';\nnote.style.cssText = 'position:fixed;right:12px;bottom:12px;padding:6px 10px;font:12px system-ui;color:#cdeeff;background:rgb(11 17 34 / .8);border:1px solid rgb(159 216 255 / .3);border-radius:6px;z-index:9999';\ndocument.body.appendChild(note);\nstellar.onUnload(() => note.remove());\n\nstellar.onNavigate(async ({ url }) => {\n  const visits = ((await stellar.storage.get('visits')) || 0) + 1;\n  await stellar.storage.set('visits', visits);\n  stellar.log.info(`visit #${visits}: ${url}`);\n});\n".into(),
+                "// Runs in its own isolated world: Steam's DOM, not Steam's JavaScript.\n// `stellar` is the SDK — see docs/PLUGINS.md.\n\nconst note = document.createElement('div');\nnote.textContent = 'Hello from a Stellar plugin';\nnote.style.cssText = 'position:fixed;right:12px;bottom:12px;padding:6px 10px;font:12px system-ui;color:#cdeeff;background:rgb(11 17 34 / .8);border:1px solid rgb(159 216 255 / .3);border-radius:6px;z-index:2147483643';\ndocument.body.appendChild(note);\nstellar.onUnload(() => note.remove());\n\nstellar.onNavigate(async ({ url }) => {\n  const visits = ((await stellar.storage.get('visits')) || 0) + 1;\n  await stellar.storage.set('visits', visits);\n  stellar.log.info(`visit #${visits}: ${url}`);\n});\n".into(),
             )],
         ),
     };
@@ -1260,6 +1260,11 @@ fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()>
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
+        // A package cloned from GitHub carries its whole history; Stellar
+        // never needs it.
+        if entry.file_name() == ".git" {
+            continue;
+        }
         let kind = entry.file_type()?;
         let target = to.join(entry.file_name());
         if kind.is_dir() {

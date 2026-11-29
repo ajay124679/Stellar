@@ -176,4 +176,18 @@ fn add_installs_validated_packages() {
     std::fs::write(bad.path().join("stellar.toml"), "manifest = 1\nid = \"x1\"\nkind = \"theme\"\nname = \"x\"\nversion = \"1.0.0\"\n[[inject]]\ntargets = [\"*\"]\ncss = [\"gone.css\"]\n").unwrap();
     let (ok, _, err) = stellar(h, &["add", bad.path().to_str().unwrap()]);
     assert!(!ok && err.contains("gone.css"), "{err}");
+
+    // A package cloned from GitHub: everything but the .git history is copied.
+    let cloned = tempfile::tempdir().unwrap();
+    let c = cloned.path();
+    std::fs::write(c.join("stellar.toml"), "manifest = 1\nid = \"cloned\"\nkind = \"theme\"\nname = \"Cloned\"\nversion = \"1.0.0\"\n[[inject]]\ntargets = [\"*\"]\ncss = [\"theme.css\"]\n").unwrap();
+    std::fs::write(c.join("theme.css"), "body{}").unwrap();
+    std::fs::write(c.join("README.md"), "# Cloned").unwrap();
+    std::fs::create_dir_all(c.join(".git/objects")).unwrap();
+    std::fs::write(c.join(".git/HEAD"), "ref: refs/heads/main").unwrap();
+    let (ok, _, err) = stellar(h, &["add", c.to_str().unwrap()]);
+    assert!(ok, "{err}");
+    assert!(h.join("themes/cloned/theme.css").is_file());
+    assert!(h.join("themes/cloned/README.md").is_file());
+    assert!(!h.join("themes/cloned/.git").exists());
 }

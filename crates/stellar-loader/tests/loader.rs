@@ -64,6 +64,34 @@ fn scans_valid_and_reports_broken_packages_without_failing() {
 
 #[cfg(unix)]
 #[test]
+fn finds_a_package_one_folder_down_after_extract_all() {
+    // Windows "Extract All" on frost-main.zip gives frost-main/frost-main/.
+    let (_d, paths) = home();
+    let nested = paths.themes().join("frost-main").join("frost-main");
+    write(
+        &nested.join("stellar.toml"),
+        "manifest = 1\nid = \"frost\"\nkind = \"theme\"\nname = \"Frost\"\nversion = \"1.0.0\"\n[[inject]]\ntargets = [\"*\"]\ncss = [\"main.css\"]\n",
+    );
+    write(&nested.join("main.css"), "body{}");
+    // Zip metadata next to it doesn't count as a second folder.
+    write(&paths.themes().join("frost-main/__MACOSX/x"), "");
+    // Two candidate folders is ambiguous: neither is picked.
+    write(&paths.themes().join("pair/a/stellar.toml"), "manifest = 1");
+    write(&paths.themes().join("pair/b/stellar.toml"), "manifest = 1");
+    // Deeper than one level is never searched.
+    write(
+        &paths.themes().join("deep/x/y/stellar.toml"),
+        "manifest = 1",
+    );
+
+    let lib = Library::scan(&paths, "steam-react-2023");
+    let ids: Vec<_> = lib.packages.iter().map(|p| p.qualified_id()).collect();
+    assert_eq!(ids, ["theme:frost"]);
+    assert!(lib.errors.is_empty(), "{:?}", lib.errors);
+    assert!(lib.packages[0].dir.ends_with("frost-main/frost-main"));
+}
+
+#[test]
 fn symlink_escape_is_refused() {
     let (d, paths) = home();
     write(&d.path().join("secret.css"), "secret");

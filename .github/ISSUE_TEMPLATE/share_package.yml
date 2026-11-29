@@ -1,0 +1,55 @@
+name: Share a theme or plugin
+description: Made something for Stellar? Get it listed in COMMUNITY.md.
+title: "Share: "
+labels: [community]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for making something. The guide for this is
+        [Make your own theme or plugin, and share it](https://github.com/ajay124679/Stellar/blob/HEAD/docs/MAKE-AND-SHARE.md).
+  - type: input
+    id: repo
+    attributes:
+      label: Repository link
+      placeholder: https://github.com/you/stellar-theme-frost
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Is it a theme or a plugin?
+      options: [Theme, Plugin]
+    validations:
+      required: true
+  - type: input
+    id: what
+    attributes:
+      label: What it does, in one line
+      placeholder: Frosted glass sidebar and icy accent colours.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Drag an image in here.
+    validations:
+      required: true
+  - type: input
+    id: permissions
+    attributes:
+      label: Permissions (plugins only)
+      description: As listed in your stellar.toml. If it uses network, cookies or main-world, say why.
+      placeholder: dom-write, storage
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: stellar.toml is at the top level of the repository, and it has a README and a licence.
+          required: true
+        - label: Switching it off leaves Steam exactly as it was.
+          required: true
+        - label: It doesn't automate Valve's servers, touch anti-cheat or the in-game overlay, or read logins, tokens or cookies.
+          required: true

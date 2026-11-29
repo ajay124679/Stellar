@@ -73,3 +73,9 @@ zone:
   the general page.
 * All of these are tested together in `crates/stellar-runtime/tests/e2e_examples.rs`,
   against a Chromium standing in for Steam, not against Steam itself.
+
+## Make your own
+
+Copy any of these as a starting point. [Make your own theme or plugin, and share it](../docs/MAKE-AND-SHARE.md)
+covers the whole process, from the first line of CSS to publishing on GitHub. Community
+packages are listed in [COMMUNITY.md](../COMMUNITY.md).

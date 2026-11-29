@@ -45,6 +45,25 @@ pub struct Library {
     pub errors: Vec<LoadError>,
 }
 
+/// The package folder for an entry in `themes/` or `plugins/`.
+///
+/// Usually that's the entry itself. One extra level is accepted for the
+/// shape Windows' "Extract All" gives a GitHub download: `frost-main/` holding
+/// only `frost-main/` with the `stellar.toml`. Nothing deeper is searched.
+fn package_dir(dir: &std::path::Path) -> Option<PathBuf> {
+    if dir.join(FILE_NAME).is_file() {
+        return Some(dir.to_path_buf());
+    }
+    let mut subdirs = std::fs::read_dir(dir).ok()?.flatten().filter(|e| {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        // Ignore hidden folders and macOS's zip metadata.
+        e.path().is_dir() && !name.starts_with('.') && name != "__MACOSX"
+    });
+    let only = subdirs.next()?.path();
+    (subdirs.next().is_none() && only.join(FILE_NAME).is_file()).then_some(only)
+}
+
 impl Library {
     /// Scan both directories. Never fails as a whole: broken packages are
     /// listed in `errors` and the rest load normally.
@@ -65,10 +84,10 @@ impl Library {
                 .filter(|p| p.is_dir())
                 .collect();
             dirs.sort();
-            for pkg_dir in dirs {
-                if !pkg_dir.join(FILE_NAME).is_file() {
+            for dir in dirs {
+                let Some(pkg_dir) = package_dir(&dir) else {
                     continue;
-                }
+                };
                 match load_package(&pkg_dir, kind, &version, steam_profile) {
                     Ok(pkg) => {
                         let qid = pkg.qualified_id();
