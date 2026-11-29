@@ -25,6 +25,7 @@ pub use compile::{
     BindingTokens, PluginPlan, PluginStatus, RouteTable, compile_plugins, plugin_world,
 };
 pub use host::{Host, HostConfig, HostState, LogLine, PackageView, PermissionView};
+pub use library::open_folder;
 pub use net::{HttpFn, HttpOverride, download, https_get};
 pub use scan::{Finding, Severity};
 pub use storage::{PluginStorage, StorageError};

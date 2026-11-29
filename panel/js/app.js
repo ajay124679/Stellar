@@ -90,6 +90,13 @@ const app = {
       }
     },
     quit() { confirmQuit(); },
+    async openFolder(which) {
+      try {
+        const r = await api.post(`/open/${which}`);
+        if (r.opened) toast(`Your ${which} folder is open. Drag ${which === 'themes' ? 'a theme' : 'a plugin'} in and it appears here`, 'ok');
+        else toast(`Couldn't open a file manager. Your ${which} folder is ${r.dir}`, 'error');
+      } catch (e) { toast(e.message, 'error'); }
+    },
     async setAutoUpdate(el) {
       const on = el.getAttribute('aria-checked') !== 'true';
       motion.press(el);

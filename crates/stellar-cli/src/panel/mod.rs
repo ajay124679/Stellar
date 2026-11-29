@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use stellar_loader::Paths;
 use stellar_runtime::Host;
 
 use crate::update::Updater;
@@ -66,7 +67,7 @@ pub async fn serve(
     updater: Updater,
     panel: bool,
     port: Option<u16>,
-    home: String,
+    paths: Paths,
     profile: String,
 ) -> Result<Server, String> {
     let listener = TcpListener::bind(("127.0.0.1", port.unwrap_or(0)))
@@ -82,7 +83,8 @@ pub async fn serve(
         token: token.clone(),
         addr,
         panel,
-        home,
+        home: paths.home.display().to_string(),
+        paths,
         profile,
     };
     let task = tokio::spawn(async move {
@@ -109,6 +111,7 @@ pub async fn serve(
 #[derive(Clone)]
 struct Ctx {
     quit: Arc<Notify>,
+    paths: Paths,
     host: Host,
     updater: Updater,
     token: String,
@@ -401,6 +404,27 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
             let r = json_reply(&mut stream, 200, &json!({ "ok": true })).await;
             ctx.quit.notify_one();
             r
+        }
+        // Open Stellar's own themes or plugins folder in the file manager, so
+        // packages can be dragged in (the watcher picks them up). Only these
+        // two folders: the page never names a path.
+        ("POST", ["open", which @ ("themes" | "plugins")]) => {
+            let dir = if *which == "themes" {
+                ctx.paths.themes()
+            } else {
+                ctx.paths.plugins()
+            };
+            let shown = dir.display().to_string();
+            // Not opening is no failure: the panel then shows where it is.
+            let opened = std::fs::create_dir_all(&dir)
+                .and_then(|()| stellar_runtime::open_folder(&dir))
+                .map_err(|e| e.to_string());
+            json_reply(
+                &mut stream,
+                200,
+                &json!({ "opened": opened.is_ok(), "dir": shown, "error": opened.err() }),
+            )
+            .await
         }
         // Background settings: start at sign-in, and Steam starting ready.
         ("GET", ["system"]) => {

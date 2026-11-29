@@ -162,8 +162,20 @@ try {
   check(off.title.startsWith('Restart Steam to finish removing') && on.title.startsWith('Restart Steam to finish switching') && on.primary === 'Restart Steam', `full theme: switching offers a restart (${on.title})`);
   check(await page.locator('.pkg[data-id="theme:glacier"] .chip[data-full]').count() === 1, 'full theme: marked in the Library');
 
-  // A Millennium theme: on, its CSS runs; its scripts wait in Trust.
+  // Library → Open themes folder, then a theme dragged into it shows up on its own.
   await page.click('.nav a[data-route="library"]');
+  await page.locator('#open-themes').click();
+  const opened = await page.locator('.toast', { hasText: /themes folder/ }).last().innerText({ timeout: 5000 }).catch(() => '');
+  // No file manager on a CI runner: then the toast says where the folder is.
+  check(opened.includes('Your themes folder is open') || opened.includes(join(home, 'themes')), `library: "Open themes folder" opens it, or says where it is (${opened})`);
+  mkdirSync(join(home, 'themes', 'Dropped-In-main'));
+  writeFileSync(join(home, 'themes', 'Dropped-In-main', 'skin.json'), JSON.stringify({ name: 'Dropped In', Patches: [{ MatchRegexString: '^Steam$', TargetCss: 'a.css' }] }));
+  writeFileSync(join(home, 'themes', 'Dropped-In-main', 'a.css'), 'html { --dropped: 1; }');
+  const appeared = await page.waitForSelector('.pkg[data-id="theme:dropped-in"]', { timeout: 8000 }).then(() => true, () => false);
+  check(appeared, 'library: a theme folder dropped into themes/ appears without a restart');
+  await page.screenshot({ path: join(out, 'library-folder.png') });
+
+  // A Millennium theme: on, its CSS runs; its scripts wait in Trust.
   await page.locator('.pkg[data-id="theme:moon-dust"] .switch').click();
   await later();
   await page.waitForFunction(() => document.querySelector('.pkg[data-id="theme:moon-dust"] .chip[data-risk="elevated"]')?.textContent === 'scripts off');

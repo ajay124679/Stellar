@@ -208,8 +208,8 @@ parts to Steam's look until the theme is refreshed.
 The animated effects (snow, petals, aurora) are pure CSS, click-through, and still when you
 prefer reduced motion.
 
-**Millennium themes work too.** Put a Millennium theme folder (one with a `skin.json`) in
-Stellar's `themes` folder and it appears in the Library as a full theme, such as
+**Millennium themes work too.** Click **Open themes folder** in the Library and drag a
+Millennium theme folder (one with a `skin.json`) in. It appears in the Library as a full theme, such as
 [Aika](https://github.com/hatewxb/Aika) or another theme from Steambrew. Its CSS runs at
 once. Its scripts run after you click **Allow scripts**, because they run inside Steam's own
 JavaScript. Millennium *plugins* aren't supported: they need native backends and

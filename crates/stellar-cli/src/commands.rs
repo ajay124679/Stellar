@@ -931,14 +931,13 @@ async fn run(cli: &Cli, paths: &Paths, opts: RunOptions) -> Result {
     cfg.watch = watch;
     let host = stellar_runtime::Host::start(cfg)?;
 
-    let home_label = paths.home.display().to_string();
     let updater = crate::update::Updater::new(paths);
     let server = crate::panel::serve(
         host.clone(),
         updater.clone(),
         panel,
         panel_port,
-        home_label,
+        paths.clone(),
         profile_label,
     )
     .await?;

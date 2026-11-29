@@ -3,7 +3,16 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.0]
+## [1.0.1]
+
+### Added
+
+- **Open themes folder** and **Open plugins folder** in the Library. They open Stellar's
+  folder in Explorer, so you can drag a theme in, a Stellar or a Millennium one, and it
+  shows up in the Library straight away, ready to switch on. If no file manager can be
+  opened, the panel says where the folder is.
+
+## [1.0.0] (2026-11-29)
 
 Stellar 1.0: it runs in the background, starts with Windows, and Steam no longer needs
 restarting for it. Together with 0.7.0 and 0.8.0 (never published as releases), this

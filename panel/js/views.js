@@ -117,11 +117,16 @@ export function library(root, state, ui) {
     h('p', { class: 'eyebrow reveal' }, 'Installed'),
     h('h1', { class: 'title reveal', id: 'h-library' }, 'Library'),
     h('p', { class: 'lede reveal' }, 'Themes restyle Steam with CSS. Plugins add behaviour, each sealed in its own JavaScript world. Changes apply live.'),
+    h('div', { class: 'add-packages reveal' },
+      h('div', { class: 'add-actions' },
+        h('button', { class: 'btn btn-primary', id: 'open-themes', onclick: () => ui.openFolder('themes') }, icon('i-folder', 'btn-icon'), 'Open themes folder'),
+        h('button', { class: 'btn', id: 'open-plugins', onclick: () => ui.openFolder('plugins') }, icon('i-folder', 'btn-icon'), 'Open plugins folder')),
+      h('p', { class: 'add-hint' }, 'Drag a theme\'s folder in, a Stellar theme or a Millennium one, and it shows up here on its own. Then switch it on.')),
     h('div', { class: 'section reveal' },
       h('div', { class: 'section-head' }, seg, h('span', { class: 'count' }, `${pkgs.length} ${pkgs.length === 1 ? 'package' : 'packages'}`)),
       pkgs.length ? h('div', {}, pkgs.map((p) => pkgRow(p, ui))) : h('p', { class: 'empty' },
-        'Nothing here yet. Create one with ', h('code', {}, filter === 'plugin' ? 'stellar new plugin <id>' : 'stellar new theme <id>'),
-        ' or drop a folder with a stellar.toml into ', h('code', {}, filter === 'plugin' ? 'plugins/' : 'themes/'), '.')),
+        'Nothing here yet. Open the ', filter === 'plugin' ? 'plugins' : 'themes', ' folder above and drag one in, or create one with ',
+        h('code', {}, filter === 'plugin' ? 'stellar new plugin <id>' : 'stellar new theme <id>'), '.')),
   );
 }
 

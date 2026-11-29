@@ -180,6 +180,10 @@ code, .code { font-family: var(--stellar-font-mono); font-size: 0.92em; color: v
 .stopped { min-height: 100vh; display: grid; place-content: center; gap: 10px; padding: 24px; text-align: center; background: var(--stellar-bg-deep); color: var(--stellar-text-secondary); }
 .stopped h1 { margin: 0; color: var(--stellar-text-primary); font-size: var(--stellar-text-xl); font-weight: 500; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-icon { width: 14px; height: 14px; flex: none; }
+.add-packages { display: flex; flex-wrap: wrap; align-items: center; gap: var(--stellar-space-2) var(--stellar-space-4); margin: var(--stellar-space-4) 0 var(--stellar-space-5); }
+.add-actions { display: flex; flex-wrap: wrap; gap: var(--stellar-space-2); }
+.add-hint { margin: 0; flex: 1 1 240px; font-size: var(--stellar-text-xs); color: var(--stellar-text-tertiary); }
 .btn-ghost { border-color: transparent; background: none; color: var(--stellar-text-secondary); }
 
 /* ── Trust ────────────────────────────────────────────────────────────── */
