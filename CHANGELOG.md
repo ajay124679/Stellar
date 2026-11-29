@@ -8,7 +8,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Stellar is a desktop app on Windows.** `stellar-app.exe` shows the control panel in its
-  own window, with the Stellar icon and a dark title bar, instead of a browser tab. The
+  own frameless window instead of a browser tab. There is no system title bar: Stellar's own
+  top bar is the title bar, with minimize, maximize/restore and close buttons drawn to match
+  the panel. Dragging the bar moves the window, Windows snapping still works, a double-click
+  maximizes, and every edge resizes. The
   engine runs hidden behind it, and closing the window stops Stellar and puts Steam back as
   it was. Links to other sites open in your browser. If WebView2 is missing, the app falls
   back to the browser.

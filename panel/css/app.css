@@ -267,3 +267,47 @@ code, .code { font-family: var(--stellar-font-mono); font-size: 0.92em; color: v
 .hero-actions .btn { height: 38px; padding: 0 18px; font-size: var(--stellar-text-md); }
 .hero-actions .btn[disabled] { opacity: .7; cursor: progress; }
 .hero-actions .note { color: var(--stellar-text-tertiary); font-size: var(--stellar-text-sm); }
+
+/* ── Desktop app title bar ─────────────────────────────────────────────
+   In the Stellar app (html[data-shell="desktop"]) the window has no system
+   frame: the top bar is the title bar. Dragging it (or the rail) moves the
+   window, and the window controls sit flush in the top-right corner.
+   In a browser none of this shows. */
+.topbar-end { display: flex; align-items: center; gap: var(--stellar-space-4); height: 100%; }
+.window-controls, .resize-edges { display: none; }
+
+html[data-shell="desktop"] .topbar { padding-right: 0; user-select: none; -webkit-user-select: none; }
+html[data-shell="desktop"] .rail { user-select: none; -webkit-user-select: none; }
+html[data-shell="desktop"] .window-controls { display: flex; align-self: stretch; margin-left: var(--stellar-space-2); }
+
+.win-btn {
+  display: grid; place-items: center; width: 46px; height: 100%; padding: 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--stellar-text-secondary);
+  cursor: default;
+  transition: background-color var(--stellar-dur-fast) var(--stellar-ease-soft), color var(--stellar-dur-fast) var(--stellar-ease-soft);
+}
+.win-btn svg { width: 10px; height: 10px; overflow: visible; }
+.win-btn:hover { background: rgb(159 216 255 / 0.08); color: var(--stellar-frost); }
+.win-btn:hover svg { filter: drop-shadow(0 0 4px rgb(159 216 255 / 0.55)); }
+.win-btn:active { background: rgb(159 216 255 / 0.14); }
+.win-btn.win-close:hover { background: rgb(239 143 159 / 0.2); color: #ffe3e8; }
+.win-btn.win-close:hover svg { filter: drop-shadow(0 0 4px rgb(239 143 159 / 0.7)); }
+.win-btn.win-close:active { background: rgb(239 143 159 / 0.32); }
+.win-btn:focus-visible { outline: 1px solid var(--stellar-accent); outline-offset: -3px; }
+
+/* Out of focus, the title bar steps back, like native windows. */
+html[data-shell="desktop"][data-window-focused="false"] .crumb,
+html[data-shell="desktop"][data-window-focused="false"] .win-btn:not(:hover),
+html[data-shell="desktop"][data-window-focused="false"] .mark { opacity: 0.5; }
+
+/* The top edge resizes (the other edges are Windows' own frame). */
+html[data-shell="desktop"] .resize-edges { display: block; }
+html[data-shell="desktop"][data-window-maximized="true"] .resize-edges { display: none; }
+.resize-edges > div { position: fixed; z-index: calc(var(--stellar-z-toast) + 1); }
+.resize-edges [data-resize="n"] { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.resize-edges [data-resize="nw"] { top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.resize-edges [data-resize="ne"] { top: 0; right: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+
+@media (prefers-reduced-motion: reduce) { .win-btn { transition: none; } }
+/* The title bar stays usable while the panel boots. */
+html[data-shell="desktop"] .boot { top: 56px; }

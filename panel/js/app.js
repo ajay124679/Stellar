@@ -247,7 +247,49 @@ function startScroll() {
   window.gsap.ticker.lagSmoothing(0);
 }
 
+// ── Desktop app window ─────────────────────────────────────────────────
+
+// Inside the Stellar app (WebView2), the window has no system frame: the top
+// bar is the title bar. The app marks itself with window.__stellarShell and
+// takes window commands over its message channel. In a browser, nothing here
+// runs.
+function initShell() {
+  if (window.__stellarShell !== 'desktop' || !window.ipc) return;
+  const root = document.documentElement;
+  const send = (msg) => window.ipc.postMessage(msg);
+  root.dataset.shell = 'desktop';
+  const maxBtn = document.querySelector('[data-win="maximize"]');
+  // The app pushes window state here when it changes.
+  window.__stellarShellState = ({ maximized, focused }) => {
+    root.dataset.windowMaximized = String(!!maximized);
+    root.dataset.windowFocused = String(focused !== false);
+    const label = maximized ? 'Restore' : 'Maximize';
+    maxBtn.setAttribute('aria-label', label);
+    maxBtn.title = label;
+    maxBtn.querySelector('use').setAttribute('href', maximized ? '#i-win-restore' : '#i-win-max');
+  };
+  for (const btn of document.querySelectorAll('[data-win]')) {
+    btn.addEventListener('click', () => send('win:' + btn.dataset.win));
+  }
+  // Drag from any empty part of the title bar or rail; double-click maximizes.
+  const interactive = 'a, button, input, select, textarea, label, [role="button"], [contenteditable]';
+  for (const area of document.querySelectorAll('.topbar, .rail')) {
+    area.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest(interactive)) return;
+      e.preventDefault();
+      send(e.detail === 2 ? 'win:maximize' : 'win:drag');
+    });
+  }
+  for (const edge of document.querySelectorAll('[data-resize]')) {
+    edge.addEventListener('mousedown', (e) => {
+      if (e.button === 0) { e.preventDefault(); send('win:resize:' + edge.dataset.resize); }
+    });
+  }
+  send('win:hello');
+}
+
 async function main() {
+  initShell();
   if (!api.hasToken()) {
     $('#boot-line').textContent = 'Open the link printed by `stellar run --panel`';
     return;

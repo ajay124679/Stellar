@@ -2,9 +2,14 @@
 //!
 //! The panel is the same one `stellar run --panel` serves to a browser, so
 //! the app and the browser always look and behave the same.
+//!
+//! The window has no system frame. The panel's own top bar is the title bar:
+//! it sends window commands (`win:drag`, `win:minimize`, `win:maximize`,
+//! `win:close`, `win:resize:*`) over WebView2's message channel, and the app
+//! pushes the window's state back with `window.__stellarShellState(…)`.
 
 use std::cell::RefCell;
-use std::process::Child;
+use std::process::{Child, ChildStdin};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -13,9 +18,9 @@ use stellar_loader::Paths;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-use tao::platform::windows::IconExtWindows;
-use tao::window::{Icon, Theme, WindowBuilder};
-use wry::{NewWindowResponse, WebContext, WebViewBuilder};
+use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
+use tao::window::{Icon, ResizeDirection, Theme, Window, WindowBuilder};
+use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebView, WebViewBuilder};
 
 use crate::engine::{self, DaemonInfo, StartError};
 
@@ -29,9 +34,14 @@ enum UserEvent {
     EngineStopped(String),
     /// Smoke test: poll whether the panel finished booting.
     Probe,
-    /// Smoke test: the page's answer.
-    Ipc(String),
+    /// A message from the page: a window command, or a smoke-test answer.
+    Message(String),
+    /// A page finished loading; it needs the window's current state.
+    PageLoaded,
 }
+
+/// Tells the page this is the desktop app, before any of its scripts run.
+const SHELL_SCRIPT: &str = "window.__stellarShell = 'desktop';";
 
 const BG: (u8, u8, u8, u8) = (4, 6, 13, 255);
 
@@ -48,6 +58,10 @@ pub fn run() -> i32 {
         .with_min_inner_size(LogicalSize::new(420.0, 560.0))
         .with_window_icon(Icon::from_resource(1, None).ok())
         .with_theme(Some(Theme::Dark))
+        // No system title bar: the panel draws its own. The undecorated
+        // shadow keeps Windows' drop shadow and resizable edges.
+        .with_decorations(false)
+        .with_undecorated_shadow(true)
         .with_visible(false)
         .build(&event_loop)
     {
@@ -66,8 +80,10 @@ pub fn run() -> i32 {
     let origin: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     let nav_origin = origin.clone();
     let ipc_proxy = proxy.clone();
+    let load_proxy = proxy.clone();
 
-    let mut builder = WebViewBuilder::new_with_web_context(&mut context)
+    let builder = WebViewBuilder::new_with_web_context(&mut context)
+        .with_initialization_script(SHELL_SCRIPT)
         .with_html(page("Starting Stellar…", "", false))
         .with_background_color(BG)
         .with_devtools(cfg!(debug_assertions))
@@ -85,12 +101,15 @@ pub fn run() -> i32 {
         .with_new_window_req_handler(|url, _| {
             open_external(&url);
             NewWindowResponse::Deny
+        })
+        .with_ipc_handler(move |req| {
+            let _ = ipc_proxy.send_event(UserEvent::Message(req.body().clone()));
+        })
+        .with_on_page_load_handler(move |event, _| {
+            if let PageLoadEvent::Finished = event {
+                let _ = load_proxy.send_event(UserEvent::PageLoaded);
+            }
         });
-    if smoke {
-        builder = builder.with_ipc_handler(move |req| {
-            let _ = ipc_proxy.send_event(UserEvent::Ipc(req.body().clone()));
-        });
-    }
     let webview = match builder.build(&window) {
         Ok(v) => v,
         // Most likely the WebView2 runtime is missing (it ships with Windows
@@ -133,6 +152,8 @@ pub fn run() -> i32 {
 
     let started = Instant::now();
     let mut closing = false;
+    let mut focused = true;
+    let mut maximized = window.is_maximized();
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
@@ -163,31 +184,88 @@ pub fn run() -> i32 {
                     eprintln!("smoke test: the panel didn't finish loading");
                     *control_flow = ControlFlow::ExitWithCode(4);
                 } else {
+                    // Booted, showing a view, and drawing its own title bar.
                     let _ = webview.evaluate_script(
-                        "window.ipc.postMessage(String(!!(document.getElementById('boot') && document.getElementById('boot').hidden && document.querySelector('.view h1'))))",
+                        "window.ipc.postMessage('smoke:' + !!(document.getElementById('boot') && document.getElementById('boot').hidden && document.querySelector('.view h1') && document.documentElement.dataset.shell === 'desktop' && getComputedStyle(document.querySelector('.window-controls')).display !== 'none'))",
                     );
                 }
             }
-            Event::UserEvent(UserEvent::Ipc(answer)) if answer == "true" => {
-                // The panel booted in the window: stop the engine cleanly and pass.
-                closing = true;
-                stop_engine(&owned, lifeline.take());
-                *control_flow = ControlFlow::ExitWithCode(0);
-            }
+            Event::UserEvent(UserEvent::Message(msg)) => match msg.as_str() {
+                "smoke:true" if smoke => {
+                    // The panel booted in the window: stop the engine cleanly and pass.
+                    closing = true;
+                    stop_engine(&owned, lifeline.take());
+                    *control_flow = ControlFlow::ExitWithCode(0);
+                }
+                "win:close" => {
+                    closing = true;
+                    close(&window, &owned, &mut lifeline);
+                    *control_flow = ControlFlow::Exit;
+                }
+                "win:hello" => push_state(&webview, maximized, focused),
+                other => window_command(&window, other),
+            },
+            Event::UserEvent(UserEvent::PageLoaded) => push_state(&webview, maximized, focused),
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                // Hide first so closing feels instant, then let the engine
-                // remove what it injected before we exit.
+                // Alt+F4, the taskbar's Close, or the window controls.
                 closing = true;
-                window.set_visible(false);
-                stop_engine(&owned, lifeline.take());
+                close(&window, &owned, &mut lifeline);
                 *control_flow = ControlFlow::Exit;
+            }
+            Event::WindowEvent {
+                event: WindowEvent::Focused(now),
+                ..
+            } => {
+                focused = now;
+                push_state(&webview, maximized, focused);
+            }
+            Event::WindowEvent {
+                event: WindowEvent::Resized(_),
+                ..
+            } => {
+                let now = window.is_maximized();
+                if now != maximized {
+                    maximized = now;
+                    push_state(&webview, maximized, focused);
+                }
             }
             _ => {}
         }
     })
+}
+
+/// Run a window command from the page's title bar.
+fn window_command(window: &Window, cmd: &str) {
+    match cmd {
+        "win:drag" => {
+            // Hands the drag to Windows, so snapping and Aero Shake work.
+            let _ = window.drag_window();
+        }
+        "win:minimize" => window.set_minimized(true),
+        "win:maximize" => window.set_maximized(!window.is_maximized()),
+        "win:resize:n" => drop(window.drag_resize_window(ResizeDirection::North)),
+        "win:resize:nw" => drop(window.drag_resize_window(ResizeDirection::NorthWest)),
+        "win:resize:ne" => drop(window.drag_resize_window(ResizeDirection::NorthEast)),
+        _ => {}
+    }
+}
+
+/// Tell the page whether the window is maximized and focused, so the title
+/// bar can swap the maximize/restore icon and dim when inactive.
+fn push_state(webview: &WebView, maximized: bool, focused: bool) {
+    let _ = webview.evaluate_script(&format!(
+        "window.__stellarShellState && window.__stellarShellState({{ maximized: {maximized}, focused: {focused} }})"
+    ));
+}
+
+/// Hide first so closing feels instant, then let the engine remove what it
+/// injected before the process exits.
+fn close(window: &Window, owned: &Arc<Mutex<Option<Child>>>, lifeline: &mut Option<ChildStdin>) {
+    window.set_visible(false);
+    stop_engine(owned, lifeline.take());
 }
 
 /// Wait for our engine's panel, then keep watching it until it exits.
@@ -254,7 +332,7 @@ fn watch_engine(owned: Arc<Mutex<Option<Child>>>, paths: Paths, proxy: EventLoop
 
 /// Ask our engine to stop (closing its stdin), give it time to clean Steam
 /// up, and only then force it.
-fn stop_engine(owned: &Arc<Mutex<Option<Child>>>, lifeline: Option<std::process::ChildStdin>) {
+fn stop_engine(owned: &Arc<Mutex<Option<Child>>>, lifeline: Option<ChildStdin>) {
     drop(lifeline);
     let Some(mut child) = owned.lock().ok().and_then(|mut slot| slot.take()) else {
         return;
@@ -310,31 +388,48 @@ fn escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The loading and error screens, in the panel's colours.
+/// The loading and error screens, in the panel's colours, with the same
+/// title bar as the panel so the window can always be moved and closed.
 fn page(title: &str, detail: &str, error: bool) -> String {
-    let accent = if error { "#ef8f9f" } else { "#9fd8ff" };
     let detail = if detail.is_empty() {
         String::new()
     } else {
         format!("<pre>{}</pre>", escape(detail))
     };
-    format!(
-        r#"<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{{margin:0;height:100%;background:#04060d;color:#eef3fb;font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}}
-main{{height:100%;display:grid;place-content:center;padding:32px;box-sizing:border-box;max-width:760px;margin:0 auto}}
-.dot{{width:9px;height:9px;border-radius:50%;background:{accent};box-shadow:0 0 14px {accent};margin-bottom:18px;{anim}}}
-h1{{margin:0 0 12px;font-weight:600;font-size:26px;letter-spacing:-.01em}}
-pre{{margin:0;white-space:pre-wrap;color:#a3adc2;font:13px/1.55 "Cascadia Mono",Consolas,monospace}}
-@keyframes pulse{{50%{{opacity:.35}}}}
-@media (prefers-reduced-motion:reduce){{.dot{{animation:none}}}}
-</style></head><body><main><div class="dot"></div><h1>{title}</h1>{detail}</main></body></html>"#,
-        accent = accent,
-        anim = if error {
-            ""
-        } else {
-            "animation:pulse 1.4s ease-in-out infinite"
-        },
-        title = escape(title),
-        detail = detail,
-    )
+    PAGE.replace("{accent}", if error { "#ef8f9f" } else { "#9fd8ff" })
+        .replace("{dot}", if error { "dot" } else { "dot pulse" })
+        .replace("{title}", &escape(title))
+        .replace("{detail}", &detail)
 }
+
+const PAGE: &str = r#"<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#04060d;color:#eef3fb;font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow:hidden}
+header{position:fixed;inset:0 0 auto 0;height:56px;display:flex;align-items:center;justify-content:space-between;padding-left:24px;border-bottom:1px solid rgb(205 238 255/.07);user-select:none}
+header span{font:500 11px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:#7a859e}
+nav{display:flex;height:100%}
+button{display:grid;place-items:center;width:46px;height:100%;border:0;padding:0;background:transparent;color:#a3adc2;transition:background-color .16s,color .16s}
+button svg{width:10px;height:10px;overflow:visible}
+button:hover{background:rgb(159 216 255/.08);color:#cdeeff}
+button.close:hover{background:rgb(239 143 159/.2);color:#ffe3e8}
+main{height:100%;display:grid;place-content:center;padding:88px 32px 32px;box-sizing:border-box;max-width:760px;margin:0 auto}
+.dot{width:9px;height:9px;border-radius:50%;background:{accent};box-shadow:0 0 14px {accent};margin-bottom:18px}
+.pulse{animation:pulse 1.4s ease-in-out infinite}
+h1{margin:0 0 12px;font-weight:600;font-size:26px;letter-spacing:-.01em}
+pre{margin:0;white-space:pre-wrap;color:#a3adc2;font:13px/1.55 "Cascadia Mono",Consolas,monospace;max-height:50vh;overflow:auto;user-select:text}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}button{transition:none}}
+</style></head><body>
+<header id="bar"><span>Stellar</span><nav>
+<button data-win="minimize" aria-label="Minimize" title="Minimize"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M0.5 5h9"/></svg></button>
+<button data-win="maximize" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor"><rect x="0.5" y="0.5" width="9" height="9" rx="1.5"/></svg></button>
+<button data-win="close" class="close" aria-label="Close" title="Close"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M1 1l8 8M9 1L1 9"/></svg></button>
+</nav></header>
+<main><div class="{dot}"></div><h1>{title}</h1>{detail}</main>
+<script>
+const send = (m) => window.ipc && window.ipc.postMessage(m);
+for (const b of document.querySelectorAll('[data-win]')) b.onclick = () => send('win:' + b.dataset.win);
+document.getElementById('bar').addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || e.target.closest('button')) return;
+  send(e.detail === 2 ? 'win:maximize' : 'win:drag');
+});
+</script></body></html>"#;

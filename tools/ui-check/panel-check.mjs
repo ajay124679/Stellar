@@ -118,6 +118,47 @@ try {
     .map((el) => el.outerHTML.slice(0, 120)));
   check(stray.length === 0, `no stray null/undefined text${stray.length ? ': ' + stray.join(' | ') : ''}`);
 
+  // In a browser the window controls don't exist.
+  check(await page.locator('.window-controls').isHidden(), 'browser: no window controls');
+
+  // The desktop app (WebView2), simulated: the same marker the app sets, and a
+  // message channel that records the window commands the panel sends.
+  const desk = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  desk.on('pageerror', (e) => errors.push('desktop: ' + e.message));
+  await desk.addInitScript(() => {
+    window.__stellarShell = 'desktop';
+    window.__sent = [];
+    window.ipc = { postMessage: (m) => window.__sent.push(m) };
+  });
+  await desk.goto(url);
+  await desk.waitForSelector('#boot[hidden]', { state: 'attached', timeout: 15000 });
+  const sent = () => desk.evaluate(() => window.__sent.splice(0));
+  check((await sent()).includes('win:hello') && await desk.locator('.window-controls').isVisible(), 'desktop: title bar shows window controls');
+  await desk.locator('[data-win="minimize"]').click();
+  await desk.locator('[data-win="maximize"]').click();
+  await desk.locator('[data-win="close"]').click();
+  check(JSON.stringify(await sent()) === '["win:minimize","win:maximize","win:close"]', 'desktop: buttons send minimize, maximize, close');
+  const crumb = await desk.locator('.crumb').boundingBox();
+  await desk.mouse.move(crumb.x + crumb.width + 60, crumb.y + 4);
+  await desk.mouse.down(); await desk.mouse.up();
+  await desk.waitForTimeout(700); // so the double-click below isn't counted as a triple
+  await desk.mouse.dblclick(crumb.x + crumb.width + 60, crumb.y + 4);
+  await desk.locator('.nav a[data-route="library"]').click();
+  const drags = (await sent()).join(', ');
+  check(drags === 'win:drag, win:drag, win:maximize', `desktop: dragging the bar moves the window, double-click maximizes, links don't drag (${drags})`);
+  await desk.mouse.move(640, 1); await desk.mouse.down(); await desk.mouse.up();
+  check((await sent()).includes('win:resize:n'), 'desktop: the top edge resizes');
+  await desk.evaluate(() => window.__stellarShellState({ maximized: true, focused: true }));
+  const maxState = await desk.evaluate(() => ({ href: document.querySelector('[data-win="maximize"] use').getAttribute('href'), label: document.querySelector('[data-win="maximize"]').getAttribute('aria-label'), edges: getComputedStyle(document.querySelector('.resize-edges')).display }));
+  check(maxState.href === '#i-win-restore' && maxState.label === 'Restore' && maxState.edges === 'none', 'desktop: maximized shows the restore icon and drops the resize edge');
+  await desk.evaluate(() => window.__stellarShellState({ maximized: false, focused: true }));
+  await desk.locator('.nav a[data-route="overview"]').click();
+  await desk.waitForTimeout(900);
+  await desk.locator('[data-win="close"]').hover();
+  await desk.waitForTimeout(250);
+  await desk.screenshot({ path: join(out, 'desktop.png') });
+  await desk.screenshot({ path: join(out, 'desktop-titlebar.png'), clip: { x: 780, y: 0, width: 500, height: 56 } });
+
   const calm = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   calm.on('pageerror', (e) => errors.push('reduced: ' + e.message));
   await calm.goto(url);

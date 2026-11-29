@@ -26,6 +26,14 @@ for the webview. These are the libraries underneath Tauri, used directly.
 * **The UI is the panel, byte for byte.** There is no second copy to keep in sync. The
   browser still works for anyone who prefers it, and on macOS and Linux, where
   `stellar-app` falls back to it.
+* **No system frame.** The window is undecorated, keeping Windows' drop shadow and its
+  resizable side and bottom edges. In the app, the panel's own top bar becomes the title
+  bar. It's only shown when the app marks the page with `window.__stellarShell`. The bar
+  sends `win:drag`, `win:minimize`, `win:maximize`, `win:close` and `win:resize:*` over
+  WebView2's message channel. `win:drag` hands the drag to Windows, so snapping works.
+  The app pushes maximized and focus state back, which swaps the restore icon and dims an
+  inactive bar. The loading and error screens draw the same bar, so the window can always
+  be moved and closed.
 * **The window stays on the panel.** Navigation is limited to the panel's own origin.
   Every other link opens in the user's browser. DevTools are off in release builds.
 * **Restarting Steam moved into the UI.** A windowed app has no console to ask "restart

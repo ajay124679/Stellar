@@ -70,7 +70,7 @@ runs on. See <a href="#status">Status</a>.</sub>
 Download **Stellar-Setup-*version*.exe** from the [latest release](https://github.com/ajay124679/Stellar/releases/latest)
 and run it. You don't need Rust or anything else, and it installs just for you without
 admin rights. Then open **Stellar** from the Start menu. It runs in its own window, with a
-starter look already switched on. If Steam is closed, or open without debugging, the window
+custom title bar that matches the panel, and a starter look already switched on. If Steam is closed, or open without debugging, the window
 offers a button to start or restart it for you. Closing the window stops Stellar and puts
 Steam back exactly as it was.
 

@@ -62,7 +62,6 @@ fn scans_valid_and_reports_broken_packages_without_failing() {
     assert!(lib.resolve("nope").is_err());
 }
 
-#[cfg(unix)]
 #[test]
 fn finds_a_package_one_folder_down_after_extract_all() {
     // Windows "Extract All" on frost-main.zip gives frost-main/frost-main/.
@@ -91,6 +90,7 @@ fn finds_a_package_one_folder_down_after_extract_all() {
     assert!(lib.packages[0].dir.ends_with("frost-main/frost-main"));
 }
 
+#[cfg(unix)]
 #[test]
 fn symlink_escape_is_refused() {
     let (d, paths) = home();

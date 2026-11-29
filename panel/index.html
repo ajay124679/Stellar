@@ -45,6 +45,20 @@
         <path d="M10 1.8v3M10 15.2v3M1.8 10h3M15.2 10h3"/>
         <circle cx="10" cy="10" r="1.6" fill="currentColor" stroke="none"/>
       </symbol>
+      <!-- Window controls (desktop app only): 10px glyphs on a 1px stroke, like Windows' own. -->
+      <symbol id="i-win-min" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
+        <path d="M0.5 5h9"/>
+      </symbol>
+      <symbol id="i-win-max" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1">
+        <rect x="0.5" y="0.5" width="9" height="9" rx="1.5"/>
+      </symbol>
+      <symbol id="i-win-restore" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1">
+        <rect x="0.5" y="2.5" width="7" height="7" rx="1.2"/>
+        <path d="M2.5 2.5V1.8c0-.7.6-1.3 1.3-1.3h4.4c.7 0 1.3.6 1.3 1.3v4.4c0 .7-.6 1.3-1.3 1.3H7.5"/>
+      </symbol>
+      <symbol id="i-win-close" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
+        <path d="M1 1l8 8M9 1L1 9"/>
+      </symbol>
       <symbol id="i-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
         <path d="m4.5 2.5 3.5 3.5-3.5 3.5"/>
       </symbol>
@@ -55,6 +69,11 @@
     <canvas id="galaxy-glow"></canvas>
     <canvas id="galaxy"></canvas>
     <canvas id="snow"></canvas>
+  </div>
+
+  <!-- Desktop app only: the frameless window's top edge, for resizing. -->
+  <div class="resize-edges" aria-hidden="true">
+    <div data-resize="n"></div><div data-resize="nw"></div><div data-resize="ne"></div>
   </div>
 
   <div class="shell">
@@ -74,8 +93,15 @@
     <div class="main">
       <header class="topbar">
         <div class="crumb">Stellar / <b id="crumb">Overview</b></div>
-        <div class="link-pill" id="link" data-state="offline" role="status" aria-live="polite">
-          <span class="dot"></span><span class="label">Offline</span><span class="detail"></span>
+        <div class="topbar-end">
+          <div class="link-pill" id="link" data-state="offline" role="status" aria-live="polite">
+            <span class="dot"></span><span class="label">Offline</span><span class="detail"></span>
+          </div>
+          <div class="window-controls" aria-label="Window">
+            <button type="button" class="win-btn" data-win="minimize" aria-label="Minimize" title="Minimize"><svg aria-hidden="true"><use href="#i-win-min"/></svg></button>
+            <button type="button" class="win-btn" data-win="maximize" aria-label="Maximize" title="Maximize"><svg aria-hidden="true"><use href="#i-win-max"/></svg></button>
+            <button type="button" class="win-btn win-close" data-win="close" aria-label="Close" title="Close"><svg aria-hidden="true"><use href="#i-win-close"/></svg></button>
+          </div>
         </div>
       </header>
       <main class="scroller" id="scroller">
