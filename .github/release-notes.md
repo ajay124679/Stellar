@@ -12,10 +12,10 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **A custom title bar:** the Stellar window has no system frame. Its title bar and its minimize, maximize and close buttons match the panel.
-- **Make your own:** a [step-by-step guide](https://github.com/ajay124679/Stellar/blob/HEAD/docs/MAKE-AND-SHARE.md) to making themes and plugins and sharing them on GitHub, plus a [community list](https://github.com/ajay124679/Stellar/blob/HEAD/COMMUNITY.md).
-- **Easier installs:** themes downloaded from GitHub with **Download ZIP → Extract All** now load as-is.
-- Everything from before: its own window, one-click Steam start and restart, 6 themes, 5 plugins, live editing, and sandboxed plugins.
+- **Seven new looks:** Deep Space (inspired by SpaceTheme), Afterglow (inspired by Aika), Classic XP, Aurora, OLED, Synthwave and Sakura. Each is adjustable from Theme Tuner (<kbd>Alt</kbd>+<kbd>T</kbd>).
+- **Install Size:** a new plugin that shows, on a game's page, how much space it really takes, with Workshop content and shader cache included. Click it to open the install folder. Inspired by Size on Disk.
+- **A read-only `library` permission** for plugins: installed games' sizes, straight from Steam's files on your disk. No servers, no full paths.
+- Everything from before: its own window with a custom title bar, one-click Steam start and restart, live editing, sandboxed plugins, and the [make-your-own guide](https://github.com/ajay124679/Stellar/blob/HEAD/docs/MAKE-AND-SHARE.md). That's 13 themes and 6 plugins in all.
 
 See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.
 

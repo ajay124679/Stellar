@@ -3,7 +3,53 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.3.0]
+## [0.4.0]
+
+### Added
+
+- **Seven new looks**, all original CSS:
+  - **Deep Space**: near-black space, a faint starfield, rounded modular panels and a
+    violet-blue accent. Inspired by SpaceTheme.
+  - **Afterglow**: a calm, warm dark with soft amber and rose light and one violet accent.
+    Inspired by Aika. Aika has no licence, so none of its code is used.
+  - **Classic XP**: Tahoma, a glossy blue title bar, beige push buttons, a green Play
+    button, blue scrollbars and dotted focus rings, with no Microsoft artwork.
+  - **Aurora**, **OLED**, **Synthwave** and **Sakura**.
+
+  Each has a window layer that needs no Steam class names and a component layer that uses
+  only Steam's readable class names (`DialogButton`, `TitleBar`, `LibraryItemBox`, …). If
+  Steam renames one, that touch stops applying and the rest keeps working. Every one is
+  adjustable from Theme Tuner.
+- **Install Size plugin.** On a game's page, a chip shows how much space the game really
+  takes: Steam's own figure plus Workshop content and shader cache, with a breakdown and
+  the drive. Click it to open the install folder. Inspired by Size on Disk for Millennium.
+- **The `library` permission and `stellar.steam`.** A read-only plugin API for installed
+  games' sizes, read from Steam's own files on disk (`libraryfolders.vdf`, app manifests,
+  Workshop manifests, the shader cache folder). It never contacts Steam or Valve's servers,
+  and plugins get sizes, a drive and a folder name, never a full path. The host checks the
+  permission, and `stellar inspect` flags `stellar.steam` used without it. Opening the
+  install folder only works from a click or key press.
+
+### Changed
+
+- Every example is version 0.3.0, and Theme Tuner has controls for all ten adjustable
+  themes.
+- The examples' end-to-end test now covers all 19 packages. The new looks are each
+  switched on alone, checked, and switched off, leaving the page as it was.
+
+### Not included
+
+Two Millennium plugins from the request weren't brought over, because they cross
+Stellar's limits:
+
+- **FACEIT Stats** shows match statistics on Steam Community profiles using Steam
+  achievement data, and runs on logged-in web pages and in the in-game overlay. Stellar
+  doesn't touch Valve's achievement systems, logged-in community pages or the overlay.
+- **Extendium** runs Chrome Web Store extensions inside Steam's store and community
+  pages, which carry your login session. It would give arbitrary third-party code access
+  to that session, outside Stellar's permission model.
+
+## [0.3.0] (2026-11-29)
 
 ### Added
 
