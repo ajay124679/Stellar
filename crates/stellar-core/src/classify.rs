@@ -205,12 +205,13 @@ fn has_origin(url: &str, origin: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
 }
 
-/// Whether a target is a page Stellar may work with. Steam's own windows are
-/// `page` targets; its built-in store and community browser can show up as
-/// `webview` targets instead, which count only when they hold a remote web
-/// page (so only packages that name web pages ever reach them).
+/// Whether a target is a page Stellar may work with: every Steam window,
+/// whether Steam reports it as a `page` or a `webview` (its built-in store
+/// and community browser do, and some of its own windows can). Never the
+/// overlay. Remote web pages are still reached only by packages that name
+/// them (see the supervisor), and service workers and the like never are.
 pub fn injectable(target: &TargetInfo, kind: PageKind) -> bool {
-    target.is_page() || (target.kind == "webview" && kind == PageKind::Web)
+    (target.is_page() || target.kind == "webview") && !kind.is_forbidden()
 }
 
 #[cfg(test)]
@@ -307,16 +308,25 @@ mod tests {
     }
 
     #[test]
-    fn steams_web_views_count_only_for_web_pages() {
+    fn every_steam_window_counts_but_the_overlay() {
         let mut community = t(
             "Ada",
             "https://steamcommunity.com/profiles/76561198000000001/",
         );
         community.kind = "webview".into();
         assert!(injectable(&community, PageKind::Web));
+        // Steam's own windows count whichever way Steam reports them.
         let mut ui = t("", "https://steamloopback.host/index.html");
         ui.kind = "webview".into();
-        assert!(!injectable(&ui, PageKind::Other));
+        assert!(injectable(&ui, PageKind::Other));
+        // The overlay never does.
+        let mut overlay = t("", "https://steamloopback.host/gameoverlay");
+        overlay.kind = "webview".into();
+        assert!(!injectable(&overlay, PageKind::Overlay));
+        assert!(!injectable(
+            &t("x", "https://steamloopback.host/gameoverlay"),
+            PageKind::Overlay
+        ));
         let mut worker = t("", "https://steamcommunity.com/");
         worker.kind = "service_worker".into();
         assert!(!injectable(&worker, PageKind::Web));
