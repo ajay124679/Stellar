@@ -204,7 +204,12 @@ async fn watcher_fires_once_per_burst_and_ignores_state() {
     let (_d, paths) = home();
     theme(&paths, "frost", r#"["*"]"#, "body{}");
     let mut w = stellar_loader::watch(&paths, Duration::from_millis(150)).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    // macOS's FSEvents can deliver the setup writes above after the watcher
+    // starts. Let it settle: take any such reload, until 400 ms pass quietly.
+    while tokio::time::timeout(Duration::from_millis(400), w.changed())
+        .await
+        .is_ok()
+    {}
 
     // Writes to state/ never trigger a reload (Stellar writes there itself).
     std::fs::write(paths.state().join("status.json"), "{}").unwrap();
