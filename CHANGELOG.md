@@ -19,5 +19,11 @@ The first version.
   granted.
 - The `stellar` CLI, its daemon and local API, and the optional control panel with the
   ASCII galaxy.
+- A Windows installer (`Stellar-Setup-<version>.exe`) built by the release workflow: a
+  per-user install with no admin rights or Rust needed, Start menu shortcuts, an optional PATH
+  entry, the examples with a starter look, and a clean uninstaller.
+- `stellar launch --restart` closes an already-open Steam cleanly (after asking) and reopens
+  it with debugging. On Windows, `stellar launch` finds Steam through the registry when it
+  isn't running.
 - Eleven examples: the themes Glacier, Nebula, Noir, Snowfall, Instant and System Type, and
   the plugins Command Palette, Field Notes, Break Reminder, Theme Tuner and Session Clock.

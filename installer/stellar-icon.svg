@@ -1,0 +1,22 @@
+<!-- Source for stellar.ico: the panel's mark (panel/index.html, #i-mark) on a dark tile. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 34">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#111a2e"/>
+      <stop offset="1" stop-color="#04060d"/>
+    </linearGradient>
+    <radialGradient id="core" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#cdeeff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#9fd8ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="33" height="33" rx="8" fill="url(#bg)" stroke="#9fd8ff" stroke-opacity=".22"/>
+  <circle cx="17" cy="17" r="7" fill="url(#core)"/>
+  <g fill="none" stroke="#9fd8ff" stroke-linecap="round">
+    <path d="M17 5.5a11.5 11.5 0 0 1 10.8 7.6" stroke-width="2.2"/>
+    <path d="M17 28.5A11.5 11.5 0 0 1 6.2 20.9" stroke-width="2.2"/>
+    <path d="M24.5 17a7.5 7.5 0 0 1-7.5 7.5" stroke-width="1.8" opacity=".6"/>
+    <path d="M9.5 17A7.5 7.5 0 0 1 17 9.5" stroke-width="1.8" opacity=".6"/>
+  </g>
+  <circle cx="17" cy="17" r="2.6" fill="#eef3fb"/>
+</svg>

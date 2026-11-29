@@ -1,0 +1,113 @@
+name: Release
+
+# Push a tag like v0.1.0 to build the Windows installer and publish a GitHub
+# release with it. The tag must match the version in Cargo.toml.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, e.g. v0.1.0"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      # Link the C runtime statically so stellar.exe runs on a fresh Windows
+      # install without the Visual C++ Redistributable.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check the tag matches Cargo.toml
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).packages |
+            Where-Object name -eq 'stellar-cli' | Select-Object -ExpandProperty version
+          if ("v$version" -ne $env:TAG) { throw "tag $env:TAG doesn't match Cargo.toml version $version" }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Build
+        run: cargo build --release --locked -p stellar-cli
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $exe = "target\release\stellar.exe"
+          & $exe --version
+          $home_ = Join-Path $env:RUNNER_TEMP stellar-home
+          Get-ChildItem examples\themes, examples\plugins -Directory | ForEach-Object {
+            & $exe --home $home_ --color never add $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "stellar add failed for $($_.Name)" }
+          }
+          & $exe --home $home_ --color never enable glacier nebula snowfall command-palette session-clock
+          if ($LASTEXITCODE -ne 0) { throw "stellar enable failed" }
+          & $exe --home $home_ --color never list
+          # No dependency on the Visual C++ runtime DLLs.
+          $dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
+            Where-Object FullName -match 'Hostx64\\x64' | Select-Object -First 1
+          if ($dumpbin) {
+            $deps = & $dumpbin.FullName /dependents $exe | Out-String
+            $deps
+            if ($deps -match 'VCRUNTIME|MSVCP') { throw "stellar.exe depends on the VC++ runtime" }
+          }
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $makensis = Get-Command makensis -ErrorAction SilentlyContinue
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $makensis = Get-Command "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          }
+          & $makensis.Source /V3 "/DVERSION=$env:VERSION" "/DBIN=$env:GITHUB_WORKSPACE\target\release\stellar.exe" "/DOUTDIR=$env:GITHUB_WORKSPACE\dist" installer\stellar.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+
+      - name: Portable zip and checksums
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "Stellar-$env:VERSION-windows-x64"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item target\release\stellar.exe, README.md, LICENSE-MIT, LICENSE-APACHE $stage
+          Copy-Item examples (Join-Path $stage examples) -Recurse
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist\Stellar-$env:VERSION-windows-x64.zip" -Force
+          Get-ChildItem dist -File | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Out-File -Encoding ascii dist\SHA256SUMS.txt
+          Get-Content dist\SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stellar-windows-${{ env.VERSION }}
+          path: dist/*
+
+      - name: Publish the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem dist -File | ForEach-Object FullName
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG @files --clobber
+          } else {
+            (Get-Content .github/release-notes.md -Raw).Replace('{{VERSION}}', $env:VERSION) |
+              Out-File -Encoding utf8 (Join-Path $env:RUNNER_TEMP notes.md)
+            gh release create $env:TAG @files --title "Stellar $env:VERSION" --notes-file (Join-Path $env:RUNNER_TEMP notes.md)
+          }

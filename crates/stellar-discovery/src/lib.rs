@@ -23,7 +23,7 @@ mod process;
 mod scan;
 
 pub use cmdline::{flag_value, has_flag};
-pub use launch::{LaunchPlan, launch_plan};
+pub use launch::{LaunchPlan, installed_steam_root, launch_plan, shutdown_plan};
 pub use process::{ProcessInfo, ProcessSource, StaticProcesses, SystemProcesses};
 pub use scan::{DiscoveryConfig, PortCandidate, PortSource, SteamSnapshot, scan};
 

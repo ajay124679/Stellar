@@ -1,12 +1,15 @@
 [package]
 name = "stellar-cli"
-description = "The `stellar` command: run Stellar, manage themes and plugins, inspect the Steam connection."
+description = "Stellar: themes and plugins for the Steam client, injected live. Never touches Steam's files."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 default-run = "stellar"
 
 [[bin]]

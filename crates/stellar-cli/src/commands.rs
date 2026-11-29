@@ -43,7 +43,7 @@ pub async fn dispatch(cli: Cli) -> Result {
         } => run(&cli, &paths, *panel, *panel_port, *open, !*no_watch).await,
         Command::InjectCss { css, target } => inject_css(&cli, &paths, css, target).await,
         Command::Targets { json } => targets(&cli, &paths, *json).await,
-        Command::Launch { dry_run } => launch(*dry_run).await,
+        Command::Launch { dry_run, restart } => launch(*dry_run, *restart).await,
         Command::Doctor => doctor(&cli, &paths).await,
         Command::New { kind, id } => new_package(&paths, *kind, id),
         Command::Add { path, force } => add_package(&paths, path, *force),
@@ -912,7 +912,8 @@ async fn shutdown_signal() {
 
 fn open_browser(url: &str) {
     let (prog, args): (&str, Vec<&str>) = if cfg!(target_os = "windows") {
-        ("cmd", vec!["/C", "start", "", url])
+        // Not `cmd /C start`: cmd would treat `&` in the URL as a command separator.
+        ("rundll32", vec!["url.dll,FileProtocolHandler", url])
     } else if cfg!(target_os = "macos") {
         ("open", vec![url])
     } else {
@@ -925,29 +926,82 @@ fn open_browser(url: &str) {
 
 // ── launch / doctor / new ──────────────────────────────────────────────
 
-async fn launch(dry_run: bool) -> Result {
-    let snap = tokio::task::spawn_blocking(|| {
-        discovery::scan(&SystemProcesses, &DiscoveryConfig::default())
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    let plan = discovery::launch_plan(snap.steam_root.as_deref());
-    if snap.is_running() && !snap.debugging_requested {
-        ui::warn(
-            "Steam is already running without debugging; quit Steam fully first, or the flag is ignored",
-        );
-    }
-    if dry_run {
-        println!("{}", plan.display());
-        return Ok(());
-    }
+async fn steam_snapshot() -> Result<discovery::SteamSnapshot> {
+    tokio::task::spawn_blocking(|| discovery::scan(&SystemProcesses, &DiscoveryConfig::default()))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn spawn_detached(plan: &discovery::LaunchPlan) -> Result {
     std::process::Command::new(&plan.program)
         .args(&plan.args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .map_err(|e| format!("could not start `{}`: {e}", plan.display()))?;
+        .map(drop)
+        .map_err(|e| format!("could not start `{}`: {e}", plan.display()))
+}
+
+async fn launch(dry_run: bool, restart: bool) -> Result {
+    let snap = steam_snapshot().await?;
+    let root = snap
+        .steam_root
+        .clone()
+        .or_else(discovery::installed_steam_root);
+    let plan = discovery::launch_plan(root.as_deref());
+    if dry_run {
+        println!("{}", plan.display());
+        return Ok(());
+    }
+    if snap.is_running() && snap.debugging_requested {
+        println!(
+            "{} Steam is already running with debugging on",
+            ui::paint(AURORA, "✓")
+        );
+        return Ok(());
+    }
+    if snap.is_running() {
+        if !restart {
+            return Err(
+                "Steam is already running without debugging, so it would ignore the flag. \
+                 Quit Steam fully, or run `stellar launch --restart` to have Stellar close it cleanly first"
+                    .into(),
+            );
+        }
+        if std::io::stdin().is_terminal() {
+            println!(
+                "  Steam is open without debugging. Stellar will close it and reopen it with debugging on."
+            );
+            println!(
+                "  {}",
+                ui::paint(EMBER, "Save and quit any running game first.")
+            );
+            print!("  Press Enter to restart Steam, or Ctrl+C to cancel: ");
+            let _ = std::io::stdout().flush();
+            let mut line = String::new();
+            let read = std::io::stdin()
+                .lock()
+                .read_line(&mut line)
+                .map_err(|e| e.to_string())?;
+            if read == 0 {
+                return Err("cancelled; Steam was left as it is".into());
+            }
+        }
+        let shutdown = discovery::shutdown_plan(root.as_deref());
+        ui::hint(format!("closing Steam: {}", shutdown.display()));
+        spawn_detached(&shutdown)?;
+        let deadline = std::time::Instant::now() + Duration::from_secs(45);
+        while steam_snapshot().await?.is_running() {
+            if std::time::Instant::now() > deadline {
+                return Err("Steam didn't close within 45 seconds. Quit it from its tray icon, then run `stellar launch`".into());
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        // Steam's updater can hold files for a moment after the last process exits.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    spawn_detached(&plan)?;
     println!(
         "{} started {}",
         ui::paint(AURORA, "✓"),

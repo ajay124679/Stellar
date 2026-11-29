@@ -64,6 +64,21 @@ runs on. See <a href="#status">Status</a>.</sub>
 
 ## Install
 
+### Windows: the installer
+
+Download **Stellar-Setup-*version*.exe** from the [latest release](https://github.com/ajay124679/Stellar/releases/latest)
+and run it. You don't need Rust or anything else, and it installs just for you without
+admin rights. Then open **Stellar** from the Start menu. If Steam is already open, Stellar
+offers to restart it with debugging on, then opens the control panel with a starter look
+switched on.
+
+The installer isn't code-signed yet, so Windows SmartScreen may warn you. Choose
+**More info → Run anyway**, or check the file against the release's `SHA256SUMS.txt`.
+To remove Stellar, use **Settings → Apps**. Your themes are kept unless you choose
+otherwise.
+
+### Any OS: build from source
+
 You need [Rust](https://rustup.rs) 1.88 or newer, and Steam.
 
 ```bash
@@ -81,8 +96,9 @@ not just the window). Then run:
 stellar launch
 ```
 
-That starts Steam with the `-cef-enable-debugging` launch flag. You can also add the flag
-yourself:
+That starts Steam with the `-cef-enable-debugging` launch flag. If Steam is already open,
+`stellar launch --restart` closes it cleanly and reopens it (it asks first). You can also add
+the flag yourself:
 
 | OS | Command |
 |---|---|
@@ -227,7 +243,7 @@ does everything:
 | `stellar add <dir>` · `new theme\|plugin <id>` | Install or create a package |
 | `stellar targets` | Every Steam page and how Stellar classifies it |
 | `stellar inject-css '<css>'` | Quick experiments: one rule, live, until Ctrl-C |
-| `stellar launch` · `doctor` | Start Steam with debugging, or diagnose the connection |
+| `stellar launch [--restart]` · `doctor` | Start (or restart) Steam with debugging, or diagnose the connection |
 
 ## How it works
 
@@ -327,9 +343,14 @@ modding, though, so no one can promise anything. Use your own judgement.
 at the same time. That combination hasn't been tested, and two sets of themes on the
 same window may clash.
 
-**How do I remove it?** Stop `stellar run`. Next time, start Steam normally, without the
-flag. There is nothing to restore. To remove Stellar itself, run
-`cargo uninstall stellar-cli` and delete your Stellar folder.
+**How do I remove it?** Stop Stellar. Next time, start Steam normally, without the flag.
+There is nothing in Steam to restore. To remove Stellar itself, uninstall it from
+**Settings → Apps** on Windows, or run `cargo uninstall stellar-cli` and delete your
+Stellar folder.
+
+**Why does it say I don't need Rust?** Rust is only used to *build* Stellar. The release is
+an ordinary compiled program, and plugins are plain JavaScript, so running Stellar needs
+nothing extra.
 
 **Why Rust?** One small binary with no runtime to install, and a type-checked DevTools
 client. Plugins are still plain JavaScript.

@@ -11,3 +11,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # Its tags (@stable, @1.88) name the Rust toolchain to install, not the
+      # action's version, so "updates" here would silently change the MSRV.
+      - dependency-name: dtolnay/rust-toolchain

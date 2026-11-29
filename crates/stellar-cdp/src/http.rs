@@ -277,8 +277,11 @@ mod tests {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = l.local_addr().unwrap();
         drop(l);
+        // Windows retries a refused SYN for about two seconds before reporting
+        // it, so give it room: this test is about classifying the error, not
+        // about how quickly the OS gives up.
         assert!(matches!(
-            version(addr, T).await,
+            version(addr, Duration::from_secs(10)).await,
             Err(HttpError::Connect { .. })
         ));
     }

@@ -15,7 +15,8 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "stellar",
     version,
-    about = "Runtime theming and plugins for the Steam client — injected live over CEF's DevTools protocol, never touching Steam's files.",
+    about = "Themes and plugins for the Steam client, injected live. Never touches Steam's files.",
+    long_about = "Stellar: themes and plugins for the Steam client, injected live.\n\nStellar connects to Steam's built-in Chromium over the DevTools protocol and injects your CSS and JavaScript into its windows. It never changes Steam's files: stop Stellar and Steam is exactly as it was.\n\nGet started: `stellar launch --restart`, then `stellar run --panel --open`.",
     propagate_version = true
 )]
 pub struct Cli {
@@ -125,6 +126,9 @@ pub enum Command {
         /// Print the command instead of running it.
         #[arg(long)]
         dry_run: bool,
+        /// If Steam is already open without debugging, close it cleanly first.
+        #[arg(long)]
+        restart: bool,
     },
     /// Diagnose discovery, the debug port, and your packages.
     Doctor,
