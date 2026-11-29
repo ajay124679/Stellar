@@ -27,6 +27,13 @@ export async function getState() {
   return r.json();
 }
 
+/** What Steam is doing: { state: 'not-running' | 'debugging' | 'needs-restart' }. */
+export async function getSteam() {
+  const r = await fetch('/api/steam?token=' + token, { cache: 'no-store' });
+  if (!r.ok) throw new Error('steam ' + r.status);
+  return r.json();
+}
+
 export async function post(path) {
   const r = await fetch('/api' + path, { method: 'POST', headers: { 'X-Stellar-Token': token } });
   const body = await r.json().catch(() => ({}));

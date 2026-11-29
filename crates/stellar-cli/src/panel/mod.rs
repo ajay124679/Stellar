@@ -17,6 +17,7 @@ mod assets;
 
 use std::hash::{BuildHasher, Hasher};
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -351,6 +352,31 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
             };
             let r = ctx.host.grant(id, p, *action == "grant").await;
             result_reply(&mut stream, r).await
+        }
+        ("GET", ["steam"]) => match crate::steam::state().await {
+            Ok(state) => json_reply(&mut stream, 200, &json!({ "state": state })).await,
+            Err(e) => json_reply(&mut stream, 500, &json!({ "error": e })).await,
+        },
+        // Start Steam with debugging, closing it cleanly first if it's open
+        // without. The panel asks the user before calling this.
+        ("POST", ["steam", "start"]) => {
+            static STARTING: AtomicBool = AtomicBool::new(false);
+            if STARTING.swap(true, Ordering::SeqCst) {
+                return json_reply(
+                    &mut stream,
+                    409,
+                    &json!({"error": "Steam is already being started"}),
+                )
+                .await;
+            }
+            let r = crate::steam::start(true).await;
+            STARTING.store(false, Ordering::SeqCst);
+            match r {
+                Ok(outcome) => {
+                    json_reply(&mut stream, 200, &json!({ "ok": true, "outcome": outcome })).await
+                }
+                Err(e) => json_reply(&mut stream, 409, &json!({ "error": e })).await,
+            }
         }
         (_, _) => json_reply(&mut stream, 404, &json!({"error": "no such endpoint"})).await,
     }

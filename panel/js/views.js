@@ -10,7 +10,14 @@ const KIND_LABEL = {
 };
 
 /** Human summary of the connection phase. */
-export function phaseSummary(state, linkUp) {
+/** The Steam button to offer, if any: 'start', 'restart' or null. */
+function steamAction(steam) {
+  if (steam === 'not-running') return 'start';
+  if (steam === 'needs-restart') return 'restart';
+  return null;
+}
+
+export function phaseSummary(state, linkUp, steam) {
   if (!linkUp) return { tone: 'offline', label: 'Offline', title: ['Daemon ', h('span', { class: 'state' }, 'unreachable')], lede: 'The panel lost contact with `stellar run`. It reconnects on its own; if it stays like this, check the terminal where Stellar is running.', hint: null };
   const p = state.status.phase;
   switch (p.state) {
@@ -31,6 +38,9 @@ export function phaseSummary(state, linkUp) {
       };
       const [t, cmd] = hints[p.code] || ['Waiting for Steam', 'stellar doctor'];
       const secs = Math.max(1, Math.round(p.retry_in_ms / 1000));
+      const action = steamAction(steam);
+      if (action === 'start') return { tone: 'waiting', label: 'Waiting', title: [h('span', { class: 'state' }, 'Steam isn\'t running')], lede: 'Start Steam with debugging on and Stellar connects to it on its own.', hint: null, action };
+      if (action === 'restart') return { tone: 'waiting', label: 'Waiting', title: [h('span', { class: 'state' }, 'Debugging is off')], lede: 'Steam is open, but without debugging, so Stellar can\'t reach it. Restart it with debugging on to continue.', hint: null, action };
       return { tone: 'waiting', label: 'Waiting', title: [h('span', { class: 'state' }, t)], lede: `${p.reason}. Retrying in ${secs}s.`, hint: cmd };
     }
     case 'stopped': return { tone: 'offline', label: 'Stopped', title: ['Stellar has ', h('span', { class: 'state' }, 'stopped')], lede: 'Everything Stellar injected has been removed from Steam.', hint: 'stellar run --panel' };
@@ -42,8 +52,17 @@ function hintLine(cmd) {
   return cmd ? h('p', { class: 'hint reveal' }, 'Next step', h('code', {}, cmd)) : null;
 }
 
-export function overview(root, state, linkUp, go) {
-  const s = phaseSummary(state, linkUp);
+function steamButton(action, ui, onSteam) {
+  if (!action) return null;
+  const busy = ui.steamBusy;
+  const label = busy ? (action === 'restart' ? 'Restarting Steam…' : 'Starting Steam…') : (action === 'restart' ? 'Restart Steam with debugging' : 'Start Steam');
+  return h('div', { class: 'hero-actions reveal' },
+    h('button', { class: 'btn btn-primary', disabled: busy, 'aria-busy': busy ? 'true' : null, onclick: () => onSteam(action) }, label),
+    h('span', { class: 'note' }, action === 'restart' ? 'Steam closes normally, then reopens.' : 'Opens Steam with debugging on.'));
+}
+
+export function overview(root, state, linkUp, go, ui = {}, onSteam = () => {}) {
+  const s = phaseSummary(state, linkUp, ui.steam);
   const pkgs = state.host.packages;
   const active = (k) => pkgs.filter((p) => p.kind === k && p.state === 'active').length;
   const pages = state.status.pages;
@@ -59,7 +78,8 @@ export function overview(root, state, linkUp, go) {
       h('p', { class: 'eyebrow reveal' }, 'Steam client'),
       h('h1', { class: 'title reveal', id: 'h-overview' }, ...s.title),
       h('p', { class: 'lede reveal' }, s.lede),
-      hintLine(s.hint)),
+      hintLine(s.hint),
+      steamButton(s.action, ui, onSteam)),
     h('div', { class: 'metrics reveal', role: 'list' },
       metric(pages.length, 'Windows'), metric(active('theme'), 'Themes on'), metric(active('plugin'), 'Plugins on'), metric(reconnects, 'Reconnects')),
     attention.length ? h('div', { class: 'section reveal' },

@@ -3,7 +3,29 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] (unreleased)
+## [0.2.0]
+
+### Added
+
+- **Stellar is a desktop app on Windows.** `stellar-app.exe` shows the control panel in its
+  own window, with the Stellar icon and a dark title bar, instead of a browser tab. The
+  engine runs hidden behind it, and closing the window stops Stellar and puts Steam back as
+  it was. Links to other sites open in your browser. If WebView2 is missing, the app falls
+  back to the browser.
+- The panel offers **Start Steam** or **Restart Steam with debugging** while Stellar is
+  waiting for Steam. Restarting asks first, and it closes Steam with Steam's own
+  `-shutdown`.
+- `stellar run --exit-on-stdin-close` (hidden): stop cleanly when standard input closes.
+  The app uses it so Stellar never outlives its window.
+
+### Changed
+
+- The installer's Start menu and desktop shortcuts open the app, and the release smoke-tests
+  the real window on Windows.
+- `stellar new` writes the running Stellar's version into `compat.stellar`, and the examples
+  now declare `^0.2`.
+
+## [0.1.0] (2026-11-29)
 
 The first version.
 

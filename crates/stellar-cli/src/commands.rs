@@ -3,7 +3,7 @@
 use std::io::{BufRead, IsTerminal, Write};
 use std::time::Duration;
 
-use stellar_core::discovery::{self, DiscoveryConfig, SystemProcesses};
+use stellar_core::discovery::{self, DiscoveryConfig};
 use stellar_core::{
     IdentityPolicy, InjectionSet, LocatorConfig, PageKind, Phase, Source, SteamProfile, Supervisor,
     SupervisorConfig, TargetMatcher,
@@ -40,7 +40,21 @@ pub async fn dispatch(cli: Cli) -> Result {
             panel_port,
             open,
             no_watch,
-        } => run(&cli, &paths, *panel, *panel_port, *open, !*no_watch).await,
+            exit_on_stdin_close,
+        } => {
+            run(
+                &cli,
+                &paths,
+                RunOptions {
+                    panel: *panel,
+                    panel_port: *panel_port,
+                    open: *open,
+                    watch: !*no_watch,
+                    exit_on_stdin_close: *exit_on_stdin_close,
+                },
+            )
+            .await
+        }
         Command::InjectCss { css, target } => inject_css(&cli, &paths, css, target).await,
         Command::Targets { json } => targets(&cli, &paths, *json).await,
         Command::Launch { dry_run, restart } => launch(*dry_run, *restart).await,
@@ -709,14 +723,37 @@ async fn revoke(paths: &Paths, id: &str, permission: Permission) -> Result {
 
 // ── run / inject ───────────────────────────────────────────────────────
 
-async fn run(
-    cli: &Cli,
-    paths: &Paths,
+struct RunOptions {
     panel: bool,
     panel_port: Option<u16>,
     open: bool,
     watch: bool,
-) -> Result {
+    exit_on_stdin_close: bool,
+}
+
+/// Resolves once standard input reaches end-of-file (or fails).
+///
+/// A plain thread, not tokio's stdin: a pending tokio stdin read would hold
+/// the runtime open on a normal Ctrl-C exit.
+fn stdin_closed() -> tokio::sync::oneshot::Receiver<()> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let mut sink = [0u8; 256];
+        let mut stdin = std::io::stdin().lock();
+        while matches!(std::io::Read::read(&mut stdin, &mut sink), Ok(n) if n > 0) {}
+        let _ = tx.send(());
+    });
+    rx
+}
+
+async fn run(cli: &Cli, paths: &Paths, opts: RunOptions) -> Result {
+    let RunOptions {
+        panel,
+        panel_port,
+        open,
+        watch,
+        exit_on_stdin_close,
+    } = opts;
     if let Some(d) = daemon::find(paths).await {
         return Err(format!(
             "Stellar is already running (pid {}){}",
@@ -781,9 +818,18 @@ async fn run(
     let mut last_pages = (usize::MAX, 0);
     let mut last_gen = 0;
     let mut seen_logs = 0usize;
+    let lifeline_rx = exit_on_stdin_close.then(stdin_closed);
+    let lifeline = async move {
+        match lifeline_rx {
+            Some(rx) => drop(rx.await),
+            None => std::future::pending::<()>().await,
+        }
+    };
+    tokio::pin!(lifeline);
     loop {
         tokio::select! {
             _ = shutdown_signal() => break,
+            _ = &mut lifeline => break,
             Ok(()) = status.changed() => {
                 let s = status.borrow_and_update().clone();
                 let (phase, tone) = match &s.phase {
@@ -926,88 +972,49 @@ fn open_browser(url: &str) {
 
 // ── launch / doctor / new ──────────────────────────────────────────────
 
-async fn steam_snapshot() -> Result<discovery::SteamSnapshot> {
-    tokio::task::spawn_blocking(|| discovery::scan(&SystemProcesses, &DiscoveryConfig::default()))
-        .await
-        .map_err(|e| e.to_string())
-}
-
-fn spawn_detached(plan: &discovery::LaunchPlan) -> Result {
-    std::process::Command::new(&plan.program)
-        .args(&plan.args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(drop)
-        .map_err(|e| format!("could not start `{}`: {e}", plan.display()))
-}
-
 async fn launch(dry_run: bool, restart: bool) -> Result {
-    let snap = steam_snapshot().await?;
-    let root = snap
-        .steam_root
-        .clone()
-        .or_else(discovery::installed_steam_root);
-    let plan = discovery::launch_plan(root.as_deref());
     if dry_run {
-        println!("{}", plan.display());
+        println!("{}", crate::steam::launch_plan().await?.display());
         return Ok(());
     }
-    if snap.is_running() && snap.debugging_requested {
+    if restart
+        && crate::steam::state().await? == crate::steam::SteamState::NeedsRestart
+        && std::io::stdin().is_terminal()
+    {
         println!(
+            "  Steam is open without debugging. Stellar will close it and reopen it with debugging on."
+        );
+        println!(
+            "  {}",
+            ui::paint(EMBER, "Save and quit any running game first.")
+        );
+        print!("  Press Enter to restart Steam, or Ctrl+C to cancel: ");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        let read = std::io::stdin()
+            .lock()
+            .read_line(&mut line)
+            .map_err(|e| e.to_string())?;
+        if read == 0 {
+            return Err("cancelled; Steam was left as it is".into());
+        }
+        ui::hint("closing Steam…");
+    }
+    match crate::steam::start(restart).await? {
+        crate::steam::Outcome::AlreadyDebugging => println!(
             "{} Steam is already running with debugging on",
             ui::paint(AURORA, "✓")
-        );
-        return Ok(());
-    }
-    if snap.is_running() {
-        if !restart {
-            return Err(
-                "Steam is already running without debugging, so it would ignore the flag. \
-                 Quit Steam fully, or run `stellar launch --restart` to have Stellar close it cleanly first"
-                    .into(),
-            );
-        }
-        if std::io::stdin().is_terminal() {
+        ),
+        crate::steam::Outcome::Started { command }
+        | crate::steam::Outcome::Restarted { command } => {
             println!(
-                "  Steam is open without debugging. Stellar will close it and reopen it with debugging on."
+                "{} started {}",
+                ui::paint(AURORA, "✓"),
+                ui::paint(MIST, command)
             );
-            println!(
-                "  {}",
-                ui::paint(EMBER, "Save and quit any running game first.")
-            );
-            print!("  Press Enter to restart Steam, or Ctrl+C to cancel: ");
-            let _ = std::io::stdout().flush();
-            let mut line = String::new();
-            let read = std::io::stdin()
-                .lock()
-                .read_line(&mut line)
-                .map_err(|e| e.to_string())?;
-            if read == 0 {
-                return Err("cancelled; Steam was left as it is".into());
-            }
+            ui::hint("then `stellar run`");
         }
-        let shutdown = discovery::shutdown_plan(root.as_deref());
-        ui::hint(format!("closing Steam: {}", shutdown.display()));
-        spawn_detached(&shutdown)?;
-        let deadline = std::time::Instant::now() + Duration::from_secs(45);
-        while steam_snapshot().await?.is_running() {
-            if std::time::Instant::now() > deadline {
-                return Err("Steam didn't close within 45 seconds. Quit it from its tray icon, then run `stellar launch`".into());
-            }
-            tokio::time::sleep(Duration::from_millis(500)).await;
-        }
-        // Steam's updater can hold files for a moment after the last process exits.
-        tokio::time::sleep(Duration::from_secs(2)).await;
     }
-    spawn_detached(&plan)?;
-    println!(
-        "{} started {}",
-        ui::paint(AURORA, "✓"),
-        ui::paint(MIST, plan.display())
-    );
-    ui::hint("then `stellar run`");
     Ok(())
 }
 
@@ -1156,11 +1163,15 @@ pub enum NewKind {
 }
 
 fn new_package(paths: &Paths, kind: NewKind, id: &str) -> Result {
+    // New packages declare compatibility with this Stellar's major.minor.
+    let compat = env!("CARGO_PKG_VERSION")
+        .rsplit_once('.')
+        .map_or(env!("CARGO_PKG_VERSION"), |(major_minor, _)| major_minor);
     let (dir, manifest, files): (_, String, Vec<(&str, String)>) = match kind {
         NewKind::Theme => (
             paths.themes().join(id),
             format!(
-                "manifest = 1\nid = \"{id}\"\nkind = \"theme\"\nname = \"{id}\"\nversion = \"0.1.0\"\nauthors = []\ndescription = \"\"\n\n[compat]\nstellar = \"^0.1\"\nsteam-profiles = [\"{}\"]\n\n[[inject]]\ntargets = [\"main-window\"]\ncss = [\"theme.css\"]\n",
+                "manifest = 1\nid = \"{id}\"\nkind = \"theme\"\nname = \"{id}\"\nversion = \"0.1.0\"\nauthors = []\ndescription = \"\"\n\n[compat]\nstellar = \"^{compat}\"\nsteam-profiles = [\"{}\"]\n\n[[inject]]\ntargets = [\"main-window\"]\ncss = [\"theme.css\"]\n",
                 profile_name()
             ),
             vec![(
@@ -1173,7 +1184,7 @@ fn new_package(paths: &Paths, kind: NewKind, id: &str) -> Result {
         NewKind::Plugin => (
             paths.plugins().join(id),
             format!(
-                "manifest = 1\nid = \"{id}\"\nkind = \"plugin\"\nname = \"{id}\"\nversion = \"0.1.0\"\nauthors = []\ndescription = \"\"\npermissions = [\"dom-write\", \"storage\"]\n\n[compat]\nstellar = \"^0.1\"\n\n[[inject]]\ntargets = [\"main-window\"]\njs = [\"main.js\"]\n"
+                "manifest = 1\nid = \"{id}\"\nkind = \"plugin\"\nname = \"{id}\"\nversion = \"0.1.0\"\nauthors = []\ndescription = \"\"\npermissions = [\"dom-write\", \"storage\"]\n\n[compat]\nstellar = \"^{compat}\"\n\n[[inject]]\ntargets = [\"main-window\"]\njs = [\"main.js\"]\n"
             ),
             vec![(
                 "main.js",

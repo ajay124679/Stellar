@@ -1,0 +1,37 @@
+[package]
+name = "stellar-desktop"
+description = "Stellar as a desktop app: the control panel in its own window."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[[bin]]
+name = "stellar-app"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+stellar-loader.workspace = true
+
+# The native window: WebView2 (built into Windows 10 and 11) inside a plain
+# Win32 window. Other platforms open the panel in the browser instead.
+[target.'cfg(windows)'.dependencies]
+tao = "0.38"
+wry = "0.58"
+
+[build-dependencies]
+# Embeds the icon and version info in stellar-app.exe (Windows targets only).
+winresource = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

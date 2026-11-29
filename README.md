@@ -68,9 +68,10 @@ runs on. See <a href="#status">Status</a>.</sub>
 
 Download **Stellar-Setup-*version*.exe** from the [latest release](https://github.com/ajay124679/Stellar/releases/latest)
 and run it. You don't need Rust or anything else, and it installs just for you without
-admin rights. Then open **Stellar** from the Start menu. If Steam is already open, Stellar
-offers to restart it with debugging on, then opens the control panel with a starter look
-switched on.
+admin rights. Then open **Stellar** from the Start menu. It runs in its own window, with a
+starter look already switched on. If Steam is closed, or open without debugging, the window
+offers a button to start or restart it for you. Closing the window stops Stellar and puts
+Steam back exactly as it was.
 
 The installer isn't code-signed yet, so Windows SmartScreen may warn you. Choose
 **More info → Run anyway**, or check the file against the release's `SHA256SUMS.txt`.
@@ -227,7 +228,8 @@ The full reference is the [plugin guide](docs/PLUGINS.md).
   </tr>
 </table>
 
-`stellar run --panel` serves a dashboard on `127.0.0.1`. It shows each Steam window
+On Windows the panel is the Stellar app's window. Anywhere else, or if you prefer a
+browser tab, `stellar run --panel` serves the same dashboard on `127.0.0.1`. It shows each Steam window
 Stellar is attached to and what's applied there, and lets you turn packages on and off,
 review permission requests and watch the live log. Its background is an ASCII galaxy,
 modelled in Python and rendered on a canvas, plus snow. The panel is optional; the CLI
@@ -280,12 +282,14 @@ clean unloading.
 | `stellar-loader` | Scan, watch and compile themes |
 | `stellar-runtime` | Plugin sandbox, SDK, guards and storage |
 | `stellar-cli` | The `stellar` binary, local API and embedded panel |
+| `stellar-desktop` | `stellar-app`: the panel in its own window (WebView2 on Windows) |
 
 Read more: [architecture](docs/ARCHITECTURE.md) and the decision records:
 [a minimal CDP client](docs/adr/0001-cdp-client.md) (53 crates, against 151 for
 chromiumoxide), [sandboxed JS plugins](docs/adr/0003-plugin-runtime.md),
-[CLI first](docs/adr/0004-control-surface.md) and
-[the galaxy](docs/adr/0005-ascii-galaxy.md).
+[CLI first](docs/adr/0004-control-surface.md),
+[the galaxy](docs/adr/0005-ascii-galaxy.md) and
+[the desktop app](docs/adr/0006-desktop-app.md).
 
 ## Safety
 

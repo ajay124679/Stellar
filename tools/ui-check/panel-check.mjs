@@ -125,6 +125,32 @@ try {
   const rm = await calm.evaluate(() => ({ snow: getComputedStyle(document.getElementById('snow')).opacity, lenis: document.documentElement.classList.contains('lenis'), running: window.__stellarPanel.galaxy?.running }));
   check(rm.snow === '0' && !rm.lenis && rm.running === false, 'reduced motion: no snow, no smooth scroll, still galaxy');
 
+  // No Steam at all: a second daemon pointed at a closed port. The overview
+  // should offer to start Steam (or restart it, on a machine where Steam is
+  // open without debugging). Not clicked: on a real PC that would start Steam.
+  const home2 = mkdtempSync(join(tmpdir(), 'stellar-ui-nosteam-'));
+  const lonely = spawn(bin, ['--color', 'never', '--endpoint', '127.0.0.1:1', 'run', '--panel'], { env: { ...process.env, STELLAR_HOME: home2 } });
+  try {
+    const url2 = await new Promise((resolve, reject) => {
+      let buf = '';
+      const t = setTimeout(() => reject(new Error('second daemon did not print a panel URL:\n' + buf)), 20000);
+      lonely.stdout.on('data', (d) => { buf += d; const m = /panel\s+(http:\/\/\S+)/.exec(buf); if (m) { clearTimeout(t); resolve(m[1]); } });
+    });
+    const waiting = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    waiting.on('pageerror', (e) => errors.push('waiting: ' + e.message));
+    await waiting.goto(url2);
+    await waiting.waitForSelector('#boot[hidden]', { state: 'attached', timeout: 15000 });
+    const btn = waiting.locator('.hero-actions .btn-primary');
+    await btn.waitFor({ timeout: 15000 });
+    const label = (await btn.innerText()).trim();
+    check(/^(Start Steam|Restart Steam with debugging)$/.test(label), `without Steam, the overview offers "${label}"`);
+    await waiting.screenshot({ path: join(out, 'waiting.png') });
+  } finally {
+    lonely.kill('SIGTERM');
+    await new Promise((r) => lonely.once('exit', r));
+    rmSync(home2, { recursive: true, force: true });
+  }
+
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 } catch (e) {
   console.error(e);

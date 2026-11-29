@@ -1,6 +1,9 @@
 ; Stellar installer (NSIS 3). Builds Stellar-Setup-<version>.exe.
 ;
-;   makensis -DVERSION=0.1.0 -DBIN=path\to\stellar.exe installer\stellar.nsi
+;   makensis -DVERSION=0.1.0 -DBIN=path\to\stellar.exe -DAPPBIN=path\to\stellar-app.exe installer\stellar.nsi
+;
+; stellar-app.exe is the desktop app (the Start menu's "Stellar"); stellar.exe
+; is the engine it runs, and the `stellar` command for terminals.
 ;
 ; Per-user install, no admin rights: %LOCALAPPDATA%\Programs\Stellar.
 ; It never touches Steam's folder. Themes, plugins and settings live in
@@ -16,6 +19,9 @@ ManifestDPIAware true
 !endif
 !ifndef BIN
   !error "pass -DBIN=path\to\stellar.exe"
+!endif
+!ifndef APPBIN
+  !error "pass -DAPPBIN=path\to\stellar-app.exe"
 !endif
 !ifndef OUTDIR
   !define OUTDIR "..\target\installer"
@@ -58,7 +64,7 @@ VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TEXT "Stellar is installed.$\r$\n$\r$\nOpen it from the Start menu. If Steam is already open, Stellar will offer to restart it with debugging on, which Stellar needs to connect.$\r$\n$\r$\nYou can also use the stellar command in any new terminal."
+!define MUI_FINISHPAGE_TEXT "Stellar is installed.$\r$\n$\r$\nOpen it from the Start menu: it runs in its own window. If Steam is open without debugging, Stellar offers to restart it for you.$\r$\n$\r$\nClosing the window stops Stellar and puts Steam back exactly as it was."
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Start Stellar now"
 !define MUI_FINISHPAGE_RUN_FUNCTION StartStellar
@@ -83,16 +89,29 @@ Function .onInit
 FunctionEnd
 
 Function StartStellar
-  ExecShell "open" "$SMPROGRAMS\Stellar\Stellar.lnk"
+  Exec '"$INSTDIR\stellar-app.exe"'
 FunctionEnd
+
+; Close a running Stellar window first so its files can be replaced. Without
+; /F, taskkill asks the window to close, and Stellar cleans up Steam as usual.
+!macro CloseStellarApp
+  nsExec::Exec 'taskkill /IM stellar-app.exe'
+  Pop $0
+  ${If} $0 == 0
+    Sleep 2500
+  ${EndIf}
+!macroend
 
 Section "Stellar (required)" SecCore
   SectionIn RO
+  !insertmacro CloseStellarApp
   SetOutPath "$INSTDIR"
   File "/oname=stellar.exe" "${BIN}"
+  File "/oname=stellar-app.exe" "${APPBIN}"
   File "stellar.ico"
-  File "start-stellar.cmd"
   File "path.ps1"
+  ; Left by 0.1.0's first build, which started Stellar from a console script.
+  Delete "$INSTDIR\start-stellar.cmd"
   File "/oname=LICENSE-MIT.txt" "..\LICENSE-MIT"
   File "/oname=LICENSE-APACHE.txt" "..\LICENSE-APACHE"
   SetOutPath "$INSTDIR\examples"
@@ -101,7 +120,7 @@ Section "Stellar (required)" SecCore
   File "/oname=README.md" "..\examples\README.md"
 
   CreateDirectory "$SMPROGRAMS\Stellar"
-  CreateShortcut "$SMPROGRAMS\Stellar\Stellar.lnk" "$INSTDIR\start-stellar.cmd" "" "$INSTDIR\stellar.ico" 0 SW_SHOWNORMAL "" "Start Stellar and its control panel"
+  CreateShortcut "$SMPROGRAMS\Stellar\Stellar.lnk" "$INSTDIR\stellar-app.exe" "" "$INSTDIR\stellar-app.exe" 0 SW_SHOWNORMAL "" "Themes and plugins for Steam"
   CreateShortcut "$SMPROGRAMS\Stellar\Themes and plugins folder.lnk" "$APPDATA\Stellar" "" "" 0 SW_SHOWNORMAL "" "Your Stellar themes, plugins and settings"
   CreateShortcut "$SMPROGRAMS\Stellar\Uninstall Stellar.lnk" "$INSTDIR\uninstall.exe"
 
@@ -110,7 +129,7 @@ Section "Stellar (required)" SecCore
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "${PUBLISHER}"
   WriteRegStr HKCU "${UNINST_KEY}" "URLInfoAbout" "${URL}"
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\stellar.ico"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\stellar-app.exe"
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
@@ -164,19 +183,23 @@ Section "Add stellar to PATH (for terminals)" SecPath
 SectionEnd
 
 Section /o "Desktop shortcut" SecDesktop
-  CreateShortcut "$DESKTOP\Stellar.lnk" "$INSTDIR\start-stellar.cmd" "" "$INSTDIR\stellar.ico" 0 SW_SHOWNORMAL "" "Start Stellar and its control panel"
+  CreateShortcut "$DESKTOP\Stellar.lnk" "$INSTDIR\stellar-app.exe" "" "$INSTDIR\stellar-app.exe" 0 SW_SHOWNORMAL "" "Themes and plugins for Steam"
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "The stellar program, Start menu shortcuts and an uninstaller."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "The Stellar app and engine, Start menu shortcuts and an uninstaller."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecExamples} "Eleven themes and plugins: Nebula, Snowfall, Noir, Command Palette, Field Notes and more. A starter set is switched on the first time."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPath} "Lets you type stellar in Command Prompt or PowerShell. Only changes your own user PATH."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "A Stellar shortcut on your desktop."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
-  ; Stop a running Stellar first so its files can be removed. Stopping it
-  ; also removes everything it injected into Steam.
+  ; Stop a running Stellar first so its files can be removed. Closing the
+  ; app stops its engine, which removes everything it injected into Steam;
+  ; a `stellar` left running in a terminal is stopped last.
+  !insertmacro CloseStellarApp
+  nsExec::Exec 'taskkill /IM stellar-app.exe /F'
+  Pop $0
   nsExec::Exec 'taskkill /IM stellar.exe /F'
   Pop $0
   nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\path.ps1" -Action remove -Dir "$INSTDIR"'
@@ -186,6 +209,7 @@ Section "Uninstall"
   Delete "$DESKTOP\Stellar.lnk"
   RMDir /r "$SMPROGRAMS\Stellar"
   Delete "$INSTDIR\stellar.exe"
+  Delete "$INSTDIR\stellar-app.exe"
   Delete "$INSTDIR\stellar.ico"
   Delete "$INSTDIR\start-stellar.cmd"
   Delete "$INSTDIR\path.ps1"
@@ -199,6 +223,7 @@ Section "Uninstall"
   ${IfNot} ${Silent}
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your Stellar themes, plugins and settings?$\r$\n$\r$\n$APPDATA\Stellar" IDNO keep
     RMDir /r "$APPDATA\Stellar"
+    RMDir /r "$LOCALAPPDATA\Stellar"
     keep:
   ${EndIf}
 SectionEnd

@@ -3,6 +3,7 @@
 mod commands;
 mod daemon;
 mod panel;
+mod steam;
 mod ui;
 
 use std::net::SocketAddr;
@@ -107,6 +108,10 @@ pub enum Command {
         /// Do not watch files for changes.
         #[arg(long)]
         no_watch: bool,
+        /// Stop (cleanly) when standard input closes. Used by the desktop app,
+        /// so Stellar never outlives its window, even if the app crashes.
+        #[arg(long, hide = true)]
+        exit_on_stdin_close: bool,
     },
     /// Proof of concept: inject one CSS rule until Ctrl-C, then remove it.
     InjectCss {

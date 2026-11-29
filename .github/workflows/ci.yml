@@ -47,6 +47,10 @@ jobs:
         if: runner.os == 'Linux'
         run: echo "STELLAR_TEST_CHROME=$(which google-chrome)" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked --no-fail-fast
+      # The lint job runs on Linux, which never compiles Windows-only code
+      # (the desktop window); lint it here.
+      - if: runner.os == 'Windows'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   msrv:
     name: MSRV (1.88)

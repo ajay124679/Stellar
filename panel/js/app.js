@@ -19,6 +19,8 @@ const app = {
   snow: null,
   lenis: null,
   ui: {
+    steam: null,       // 'not-running' | 'debugging' | 'needs-restart', while waiting for Steam
+    steamBusy: false,
     open: new Set(),
     libraryFilter: 'all',
     logFilter: 'all',
@@ -59,7 +61,7 @@ function render(animate) {
   const root = document.querySelector(`[data-view="${app.route}"]`);
   const r = app.route;
   const scrollY = app.lenis ? app.lenis.scroll : $('#scroller').scrollTop;
-  if (r === 'overview') views.overview(root, app.state, app.linkUp, go);
+  if (r === 'overview') views.overview(root, app.state, app.linkUp, go, app.ui, steamAction);
   else if (r === 'library') views.library(root, app.state, app.ui);
   else if (r === 'trust') views.trust(root, app.state, app.ui);
   else if (r === 'activity') views.activity(root, app.state, app.ui);
@@ -76,7 +78,7 @@ function render(animate) {
 }
 
 function renderLink() {
-  const s = views.phaseSummary(app.state, app.linkUp);
+  const s = views.phaseSummary(app.state, app.linkUp, app.ui.steam);
   const pill = $('#link');
   pill.dataset.state = s.tone;
   pill.querySelector('.label').textContent = s.label;
@@ -144,6 +146,62 @@ function openGrant(pkg) {
   setTimeout(() => input.focus(), 50);
 }
 
+// ── Steam ──────────────────────────────────────────────────────────────
+
+// While Stellar waits for Steam, ask the daemon what Steam is actually doing,
+// so the overview offers the right button (start, or restart with debugging).
+let steamCheckedAt = 0;
+async function refreshSteam() {
+  const waiting = app.linkUp && app.state && app.state.status.phase.state === 'waiting';
+  if (!waiting) {
+    if (app.ui.steam !== null) { app.ui.steam = null; render(false); }
+    return;
+  }
+  if (Date.now() - steamCheckedAt < 3000) return;
+  steamCheckedAt = Date.now();
+  try {
+    const { state } = await api.getSteam();
+    if (state !== app.ui.steam) { app.ui.steam = state; render(false); }
+  } catch (_) { /* older daemon or transient error: keep the plain hint */ }
+}
+
+function steamAction(action) {
+  if (action === 'restart') confirmRestart(); else startSteam();
+}
+
+async function startSteam() {
+  app.ui.steamBusy = true;
+  render(false);
+  try {
+    const r = await api.post('/steam/start');
+    toast(r.outcome === 'already-debugging' ? 'Steam is already ready' : 'Steam is starting. Stellar connects on its own', 'ok');
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    app.ui.steamBusy = false;
+    steamCheckedAt = 0;
+    render(false);
+  }
+}
+
+function confirmRestart() {
+  const scrim = $('#scrim'), modal = $('#modal');
+  const restart = h('button', { class: 'btn btn-primary', onclick: () => { close(); startSteam(); } }, 'Restart Steam');
+  const cancel = h('button', { class: 'btn btn-ghost', onclick: () => close() }, 'Cancel');
+  const close = () => { motion.closeModal(scrim, modal); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  mount(modal,
+    h('p', { class: 'eyebrow' }, 'Steam'),
+    h('h2', { id: 'modal-title' }, 'Restart Steam with debugging?'),
+    h('p', {}, 'Stellar closes Steam the normal way, then opens it again with debugging on so Stellar can connect. Downloads pick up where they left off.'),
+    h('p', {}, h('strong', {}, 'Save and quit any game you\'re playing first.')),
+    h('div', { class: 'actions' }, cancel, restart));
+  document.addEventListener('keydown', onKey);
+  scrim.onclick = (e) => { if (e.target === scrim) close(); };
+  motion.openModal(scrim, modal);
+  setTimeout(() => restart.focus(), 50);
+}
+
 // ── Toasts ─────────────────────────────────────────────────────────────
 
 function toast(text, tone = 'ok') {
@@ -206,6 +264,7 @@ async function main() {
     app.state = state;
     if (ready) render(false);
     firstResolve();
+    refreshSteam();
   }, (up) => {
     if (app.linkUp === up) return;
     app.linkUp = up;
@@ -217,6 +276,8 @@ async function main() {
   await firstState;
   app.linkUp = true;
   ready = true;
+  // State events can be far apart while Stellar backs off; keep the Steam button current.
+  setInterval(refreshSteam, 4000);
   render(false);
   const phase = app.state.status.phase.state;
   motion.boot({

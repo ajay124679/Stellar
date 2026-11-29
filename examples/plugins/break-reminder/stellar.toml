@@ -9,7 +9,7 @@ license = "MIT"
 permissions = ["dom-write", "storage"]
 
 [compat]
-stellar = "^0.1"
+stellar = "^0.2"
 
 [[inject]]
 targets = ["main-window"]

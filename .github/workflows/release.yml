@@ -1,15 +1,19 @@
 name: Release
 
-# Push a tag like v0.1.0 to build the Windows installer and publish a GitHub
-# release with it. The tag must match the version in Cargo.toml.
+# Push a tag like v0.2.0 (or publish a release with a new tag) to build the
+# Windows installer and attach it to that release. The tag must match the
+# version in Cargo.toml. Run it by hand with no tag for a dry run: everything
+# is built and tested, and the files are kept as a workflow artifact, but
+# nothing is published.
 on:
   push:
     tags: ["v*", "V*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to (re)build, e.g. v0.1.0"
-        required: true
+        description: "Existing tag to (re)build and publish, e.g. v0.2.0. Leave empty for a dry run."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -29,14 +33,15 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      # Empty on a dry run.
+      TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
       # Link the C runtime statically so stellar.exe runs on a fresh Windows
       # install without the Visual C++ Redistributable.
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.TAG || github.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
@@ -46,11 +51,12 @@ jobs:
           $version = (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).packages |
             Where-Object name -eq 'stellar-cli' | Select-Object -ExpandProperty version
           # Accept v0.1.0 or V0.1.0.
-          if (($env:TAG -replace '^[vV]', '') -ne $version) { throw "tag $env:TAG doesn't match Cargo.toml version $version" }
+          if ($env:TAG -and (($env:TAG -replace '^[vV]', '') -ne $version)) { throw "tag $env:TAG doesn't match Cargo.toml version $version" }
+          if (-not $env:TAG) { "dry run: building $version without publishing" }
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Build
-        run: cargo build --release --locked -p stellar-cli
+        run: cargo build --release --locked -p stellar-cli -p stellar-desktop
 
       - name: Smoke test
         shell: pwsh
@@ -65,14 +71,36 @@ jobs:
           & $exe --home $home_ --color never enable glacier nebula snowfall command-palette session-clock
           if ($LASTEXITCODE -ne 0) { throw "stellar enable failed" }
           & $exe --home $home_ --color never list
-          # No dependency on the Visual C++ runtime DLLs.
+          # Only DLLs that ship with Windows: no Visual C++ runtime, and the
+          # WebView2 loader linked in rather than shipped alongside.
           $dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
             Where-Object FullName -match 'Hostx64\\x64' | Select-Object -First 1
           if ($dumpbin) {
-            $deps = & $dumpbin.FullName /dependents $exe | Out-String
-            $deps
-            if ($deps -match 'VCRUNTIME|MSVCP') { throw "stellar.exe depends on the VC++ runtime" }
+            foreach ($bin in $exe, "target\release\stellar-app.exe") {
+              $deps = & $dumpbin.FullName /dependents $bin | Out-String
+              $deps
+              if ($deps -match 'VCRUNTIME|MSVCP|WebView2Loader') { throw "$bin needs a DLL Windows doesn't ship" }
+            }
           }
+
+      - name: Smoke test the desktop app
+        shell: pwsh
+        run: |
+          # Opens the real window, waits for the control panel to finish
+          # loading inside it, then closes it (no Steam on this machine, so
+          # the panel shows its "start Steam" screen).
+          $env:STELLAR_HOME = Join-Path $env:RUNNER_TEMP stellar-app-home
+          $p = Start-Process target\release\stellar-app.exe -ArgumentList '--smoke-test' -PassThru
+          $null = $p.Handle  # keep the handle so ExitCode is available later
+          if (-not $p.WaitForExit(150000)) { $p.Kill(); throw "the app didn't finish within 150 s" }
+          $log = Join-Path $env:STELLAR_HOME 'state\stellar-app.log'
+          if (Test-Path $log) { "--- engine log ---"; Get-Content $log }
+          if ($p.ExitCode -ne 0) { throw "app smoke test failed with exit code $($p.ExitCode)" }
+          # Closing the window stops the engine, which cleans up after itself.
+          Start-Sleep -Seconds 2
+          if (Get-Process stellar -ErrorAction SilentlyContinue) { throw "the engine kept running after the window closed" }
+          if (Test-Path (Join-Path $env:STELLAR_HOME 'state\daemon.json')) { throw "the engine didn't clean up its state file" }
+          "desktop app: panel loaded in the window, engine stopped cleanly"
 
       - name: Build the installer
         shell: pwsh
@@ -82,7 +110,7 @@ jobs:
             choco install nsis -y --no-progress
             $makensis = Get-Command "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           }
-          & $makensis.Source /V3 "/DVERSION=$env:VERSION" "/DBIN=$env:GITHUB_WORKSPACE\target\release\stellar.exe" "/DOUTDIR=$env:GITHUB_WORKSPACE\dist" installer\stellar.nsi
+          & $makensis.Source /V3 "/DVERSION=$env:VERSION" "/DBIN=$env:GITHUB_WORKSPACE\target\release\stellar.exe" "/DAPPBIN=$env:GITHUB_WORKSPACE\target\release\stellar-app.exe" "/DOUTDIR=$env:GITHUB_WORKSPACE\dist" installer\stellar.nsi
           if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
 
       - name: Portable zip and checksums
@@ -90,7 +118,7 @@ jobs:
         run: |
           $stage = Join-Path $env:RUNNER_TEMP "Stellar-$env:VERSION-windows-x64"
           New-Item -ItemType Directory -Force $stage | Out-Null
-          Copy-Item target\release\stellar.exe, README.md, LICENSE-MIT, LICENSE-APACHE $stage
+          Copy-Item target\release\stellar.exe, target\release\stellar-app.exe, README.md, LICENSE-MIT, LICENSE-APACHE $stage
           Copy-Item examples (Join-Path $stage examples) -Recurse
           Compress-Archive -Path "$stage\*" -DestinationPath "dist\Stellar-$env:VERSION-windows-x64.zip" -Force
           # Hash first, then write: piping straight into Out-File would create
@@ -107,6 +135,7 @@ jobs:
           path: dist/*
 
       - name: Publish the GitHub release
+        if: env.TAG != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
