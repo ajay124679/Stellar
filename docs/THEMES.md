@@ -96,6 +96,38 @@ Themes cannot ship JavaScript. For behaviour, write a plugin.
 * **Respect reduced motion.** Wrap any transition or animation in
   `@media (prefers-reduced-motion: no-preference)`.
 
+## Full themes
+
+A theme that redesigns all of Steam (moving the sidebar, reshaping buttons, rebuilding
+the title bar) sets `exclusive = true` in `stellar.toml`:
+
+```toml
+exclusive = true   # a full theme: one at a time
+```
+
+* **One at a time.** Turning a full theme on turns any other full theme off. A config
+  edited by hand to enable several applies only the last.
+* **Restart after switching.** Steam only lays itself out again on a fresh start, so the
+  Stellar app offers a restart after a switch.
+* **No scoping needed.** A full theme can leave its rules unscoped, because only one is
+  active and switching it off removes every rule it added.
+* **Split it across files.** Stellar bundles each stylesheet when it loads the theme:
+  relative `@import "./parts/nav.css";` is inlined, and `url(...)` of an image or font
+  in your package becomes a `data:` URL. Nothing outside your package is read. A
+  reference to a missing file is reported in `stellar inspect`, and left alone.
+* **Expect upkeep.** Redesigning Steam's layout means targeting its generated class names.
+  Say so in your description, and update the theme after Steam updates.
+
+### Porting a Millennium theme
+
+Many Millennium themes are mostly CSS, organised the way Stellar now bundles it.
+[`tools/ports/spacetheme.py`](../tools/ports/spacetheme.py) is a worked example. It maps
+the theme's `skin.json` patches (which window gets which CSS) onto Stellar targets, sets
+options to their defaults, writes slider options as CSS variables, and trims the icon
+font. Check the licence before porting: SpaceTheme is MIT, but a theme without a licence
+can't be copied. JavaScript that changes Steam's React components needs a plugin with
+the sensitive `main-world` permission.
+
 ## Transitions between themes
 
 Stellar dispatches a `stellar:themechange` event on `document` with

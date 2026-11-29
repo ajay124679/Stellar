@@ -188,7 +188,7 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "The Stellar app and engine, Start menu shortcuts and an uninstaller."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecExamples} "Twenty themes and plugins: Nebula, Deep Space, Classic XP, Sakura, Command Palette, Install Size, FACEIT Stats and more. A starter set is switched on the first time."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecExamples} "Twenty-one themes and plugins: SpaceTheme, Classic XP, Afterglow, Nebula, Command Palette, Install Size, FACEIT Stats and more. A starter set is switched on the first time."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPath} "Lets you type stellar in Command Prompt or PowerShell. Only changes your own user PATH."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "A Stellar shortcut on your desktop."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END

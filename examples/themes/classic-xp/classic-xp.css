@@ -1,39 +1,32 @@
 /*
- * Classic XP: Steam the way it looked on Windows XP with the Classic
- * theme. A navy title bar, grey window faces with bevelled 3D edges,
- * white lists and panels, a navy selection, blue block progress bars,
- * chequered scrollbars and Tahoma. Light by default, like the 2004 client;
- * dark with Theme Tuner's "Classic XP style" switch.
+ * Classic XP: Steam in the glossy style of the late-2000s Windows desktop.
+ * A dark glass title bar and menu, glossy pill tabs with the current one
+ * glowing blue, round glass back and forward buttons, a glass bottom bar,
+ * a light content area, Vista-style buttons with a green Play button,
+ * white fields and Segoe UI. Light by default; dark with Theme Tuner's
+ * "Classic XP style" switch.
  *
- * No Microsoft artwork, icons or fonts are included; Tahoma is used if it's
- * installed. Everything is CSS.
+ * Everything is CSS: no Microsoft or Valve artwork is included.
  *
- * ── How the light mode works ─────────────────────────────────────────────
+ * A full theme: it reshapes Steam's own controls through Steam's internal
+ * class names (the title bar, tabs, back and forward buttons, bottom bar
+ * and Play button), so only one full theme is on at a time, and a Steam
+ * update can rename them. When that happens those pieces fall back to
+ * Steam's look; the light content and the readable-name parts keep working.
+ *
+ * ── How the light content works ──────────────────────────────────────────
  * Steam's UI is dark, and most of its panels only have generated class
- * names, so they can't be recoloured one by one. Instead every top-level
- * element in <body> gets `invert(1) hue-rotate(180deg)`: dark greys become
- * light greys, light text becomes dark, and blues stay blue. Pictures
- * (img, video, canvas, inline background images) are inverted back, so
- * game art looks right. Stellar's plugin panels are left alone.
+ * names. So every top-level element in <body> gets
+ * `invert(1) hue-rotate(180deg)`: dark becomes light, light text becomes
+ * dark, and blues stay blue. Pictures are inverted back, so game art looks
+ * right, and so are the "islands" this theme paints itself (the glass
+ * chrome, buttons, fields, progress bars), which use true colours. Colours
+ * used inside the inverted area are written pre-inverted (`#0a0e13` shows
+ * as `#eef2f7`). Stellar's plugin panels are never inverted.
  *
- * Inside the inverted area every colour is flipped, so the light palette
- * below is written *pre-inverted*: `#322e26` renders as Windows grey
- * `#d4d0c8`, `#000` as white. Each value notes what you'll see. Navy can't
- * survive the flip exactly, so the title bar and progress bars are inverted
- * back ("islands") and painted in true colours.
- *
- * Fragility, and what happens when Steam changes:
- *  * The inversion needs no class names at all.
- *  * Bevels, buttons, panels and the title bar use Steam's readable class
- *    names (DialogButton, TitleBar, SuperNav, …). If one is renamed, that
- *    piece stays plain-but-readable.
- *  * Images Steam paints as CSS background images from a stylesheet (not an
- *    inline style) come out inverted. Steam uses <img> for game art, so
- *    this should be rare.
- *  * A filter makes `position: fixed` children position against the
- *    filtered element. Steam's root fills the window, so menus and tooltips
- *    should land in the same place; if one doesn't, use the dark style,
- *    which has no filter.
+ * A filter makes `position: fixed` children position against the filtered
+ * element. Steam's root fills the window, so menus should land where they
+ * did; if one doesn't, the dark style has no filter.
  *
  * Tunable: --classic-xp-dark (0 light, 1 dark; default 0), set by Theme Tuner.
  */
@@ -41,53 +34,77 @@
 /* ── Palette ─────────────────────────────────────────────────────────── */
 
 html[data-stellar-themes~="classic-xp"] body {
-  /* Light, pre-inverted (shown as):  */
-  --xp-face: #322e26;      /* #d4d0c8 button face      */
-  --xp-window: #000;       /* #ffffff list and panel   */
-  --xp-text: #fff;         /* #000000 text             */
-  --xp-hilite: #000;       /* #ffffff bevel highlight  */
-  --xp-light: #202020;     /* #dfdfdf bevel light      */
-  --xp-shadow: #7f7f7f;    /* #808080 bevel shadow     */
-  --xp-dkshadow: #bfbfbf;  /* #404040 bevel dark edge  */
-  --xp-select: #67a0fb;    /* #316ac5 selection        */
-  --xp-select-text: #000;  /* #ffffff selected text    */
-  /* True colours, for the islands: */
-  --xp-true-window: #fff;
-  --xp-true-shadow: #808080;
-  --xp-true-hilite: #fff;
   --xp-filter: invert(1) hue-rotate(180deg);
-  --xp-font: Tahoma, "MS Sans Serif", Verdana, "Segoe UI", "DejaVu Sans", sans-serif;
+  --xp-font: "Segoe UI", Tahoma, Verdana, "DejaVu Sans", sans-serif;
+  /* Inside the inverted area (pre-inverted; shown as): */
+  --xp-bg: #0a0e13;            /* #eef2f7 window */
+  --xp-select: #1d83e9;        /* #3399ff selection */
+  --xp-select-text: #000;      /* #ffffff */
+  --xp-focus: #fff;            /* #000000 focus ring */
+  --xp-sb-track: #0f0f0f;      /* #f0f0f0 */
+  --xp-sb-thumb: #1f1f1f;      /* #e0e0e0 */
+  --xp-sb-thumb-2: #2d2d2d;    /* #d2d2d2 */
+  --xp-sb-edge: #646464;       /* #9b9b9b */
+  /* Islands (true colours): */
+  --xp-btn: linear-gradient(180deg, #f2f2f2 0%, #ebebeb 49%, #dddddd 50%, #cfcfcf 100%);
+  --xp-btn-hover: linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 49%, #bee6fd 50%, #a7d9f5 100%);
+  --xp-btn-edge: #707070;
+  --xp-btn-edge-hover: #3c7fb1;
+  --xp-btn-text: #000;
+  --xp-field: #fff;
+  --xp-field-text: #000;
+  --xp-field-edge: #abadb3;
+  --xp-track: #e6e6e6;
 }
 
-/* Dark: the same Windows Classic structure in charcoal, no inversion. */
+/* Dark: the same glass chrome over Steam's own dark content, no inversion. */
 @container style(--classic-xp-dark: 1) {
   html[data-stellar-themes~="classic-xp"] body {
-    --xp-face: #3c3c3c;
-    --xp-window: #1e1e1e;
-    --xp-text: #e8e8e8;
-    --xp-hilite: #6e6e6e;
-    --xp-light: #4d4d4d;
-    --xp-shadow: #262626;
-    --xp-dkshadow: #0a0a0a;
-    --xp-select: #0a246a;
-    --xp-select-text: #fff;
-    --xp-true-window: #1e1e1e;
-    --xp-true-shadow: #262626;
-    --xp-true-hilite: #6e6e6e;
     --xp-filter: none;
+    --xp-bg: #1b2232;
+    --xp-select: #2b6fc4;
+    --xp-select-text: #fff;
+    --xp-focus: #fff;
+    --xp-sb-track: #151b28;
+    --xp-sb-thumb: #3a4560;
+    --xp-sb-thumb-2: #2c3650;
+    --xp-sb-edge: #0b1020;
+    --xp-btn: linear-gradient(180deg, #56627a 0%, #3e4961 49%, #2f3950 50%, #3a4560 100%);
+    --xp-btn-hover: linear-gradient(180deg, #6a7fa6 0%, #4e6390 49%, #3d5080 50%, #4a5f90 100%);
+    --xp-btn-edge: #0b1020;
+    --xp-btn-edge-hover: #6aa6ff;
+    --xp-btn-text: #eef2f7;
+    --xp-field: #121826;
+    --xp-field-text: #e8ecf3;
+    --xp-field-edge: #3d4864;
+    --xp-track: #121826;
   }
 }
 
 /* ── The inversion (light only: --xp-filter is none in dark) ─────────── */
 
+/* Islands: the parts this theme paints in true colours. Readable names
+   first, then Steam's generated ones for its title bar, navigation, bottom
+   bar and Play button. */
 html[data-stellar-themes~="classic-xp"] body > :not([data-stellar-plugin]),
 html[data-stellar-themes~="classic-xp"] :is(img, video, canvas, picture, iframe, [style*="background-image"]),
-html[data-stellar-themes~="classic-xp"] :is(.TitleBar, [role="progressbar"]) {
+html[data-stellar-themes~="classic-xp"] :is(
+  .TitleBar, ._39oUCO1OuizVPwcnnv88no, ._3Z3ohQ8-1NKnCZkbS6fvy, ._1_yS5UP7el0aN4vntx3dx,
+  .DialogButton, .PlayButton, ._3ydigb6zZAjJ0JCDgHwSYA, [role="progressbar"],
+  .DialogTextInputBase, input[type="text"], input[type="search"], input:not([type]), textarea
+) {
   filter: var(--xp-filter);
 }
-/* Already back to true colours: don't flip again. */
-html[data-stellar-themes~="classic-xp"] :is([style*="background-image"], .TitleBar, [role="progressbar"])
-  :is(img, video, canvas, picture, iframe, [style*="background-image"]) {
+/* Already back in true colours: don't flip again. */
+html[data-stellar-themes~="classic-xp"] :is(
+  .TitleBar, ._39oUCO1OuizVPwcnnv88no, ._3Z3ohQ8-1NKnCZkbS6fvy, ._1_yS5UP7el0aN4vntx3dx,
+  .DialogButton, .PlayButton, ._3ydigb6zZAjJ0JCDgHwSYA, [role="progressbar"], [style*="background-image"]
+) :is(
+  img, video, canvas, picture, iframe, [style*="background-image"],
+  .TitleBar, ._39oUCO1OuizVPwcnnv88no, ._3Z3ohQ8-1NKnCZkbS6fvy, ._1_yS5UP7el0aN4vntx3dx,
+  .DialogButton, .PlayButton, ._3ydigb6zZAjJ0JCDgHwSYA, [role="progressbar"],
+  .DialogTextInputBase, input, textarea
+) {
   filter: none;
 }
 
@@ -101,7 +118,7 @@ html[data-stellar-themes~="classic-xp"] body *:not(code, pre, kbd, samp, tt, [cl
 
 html[data-stellar-themes~="classic-xp"] body,
 html[data-stellar-themes~="classic-xp"] :is(.DesktopUI, .DialogBody, .PagedSettingsDialog) {
-  background-color: var(--xp-face);
+  background-color: var(--xp-bg);
 }
 
 html[data-stellar-themes~="classic-xp"] ::selection {
@@ -109,137 +126,152 @@ html[data-stellar-themes~="classic-xp"] ::selection {
   color: var(--xp-select-text);
 }
 
-/* The dotted focus rectangle. */
 html[data-stellar-themes~="classic-xp"] :focus-visible {
-  outline: 1px dotted var(--xp-text) !important;
-  outline-offset: -3px;
+  outline: 1px dotted var(--xp-focus) !important;
+  outline-offset: 1px;
 }
 
-/* Chequered track, raised grey thumb. */
-html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar { width: 16px; height: 16px; }
-html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-track {
-  background: repeating-conic-gradient(var(--xp-face) 0 25%, var(--xp-hilite) 0 50%) 0 0 / 2px 2px;
-}
+/* Aero scrollbars: pale track, rounded glossy thumb. */
+html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar { width: 17px; height: 17px; }
+html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-track { background: var(--xp-sb-track); }
 html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-thumb {
-  background: var(--xp-face);
-  border: 1px solid;
-  border-color: var(--xp-light) var(--xp-dkshadow) var(--xp-dkshadow) var(--xp-light);
-  box-shadow: inset 1px 1px var(--xp-hilite), inset -1px -1px var(--xp-shadow);
+  background: linear-gradient(90deg, var(--xp-sb-thumb), var(--xp-sb-thumb-2));
+  border: 1px solid var(--xp-sb-edge);
+  border-radius: 3px;
 }
-html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-corner { background: var(--xp-face); }
-
-/* ── Title bar: navy to sky blue, white bold caption (an island) ──────── */
-
-html[data-stellar-themes~="classic-xp"] .TitleBar {
-  background: linear-gradient(90deg, #0a246a, #a6caf0) !important;
+html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-thumb:horizontal {
+  background: linear-gradient(180deg, var(--xp-sb-thumb), var(--xp-sb-thumb-2));
 }
-html[data-stellar-themes~="classic-xp"] .TitleBar,
-html[data-stellar-themes~="classic-xp"] .TitleBar * {
+html[data-stellar-themes~="classic-xp"] ::-webkit-scrollbar-corner { background: var(--xp-sb-track); }
+
+/* ── Glass chrome: title bar, menu and navigation ────────────────────── */
+
+html[data-stellar-themes~="classic-xp"] :is(.TitleBar, ._39oUCO1OuizVPwcnnv88no) {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent 50%),
+    linear-gradient(180deg, #46567a 0%, #25324f 46%, #111b33 52%, #1a2646 100%) !important;
+  border-bottom: 1px solid #0a1124;
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.25);
+  color: #eef3fb;
+}
+html[data-stellar-themes~="classic-xp"] :is(.TitleBar, ._39oUCO1OuizVPwcnnv88no) ._2Lu3d-5qLmW4i19ysTt2jT {
+  color: #e4ebf7 !important;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.6);
+}
+
+/* Tabs: glossy segments; the current one glows blue. */
+html[data-stellar-themes~="classic-xp"] ._7AlhCx3XGzBeIrQaCneUD {
+  margin: 0 2px;
+  padding: 3px 20px;
+  border: 1px solid #0b1325;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.05) 49%, rgb(0 0 0 / 0.22) 50%, rgb(255 255 255 / 0.06));
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.25);
+}
+html[data-stellar-themes~="classic-xp"] ._7AlhCx3XGzBeIrQaCneUD:hover {
+  background: linear-gradient(180deg, rgb(150 200 255 / 0.35), rgb(90 150 230 / 0.2) 49%, rgb(20 60 140 / 0.35) 50%, rgb(80 140 230 / 0.25));
+}
+html[data-stellar-themes~="classic-xp"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ {
+  border-color: #0b3a86;
+  background: linear-gradient(180deg, #a7d6ff 0%, #4b9cf2 48%, #1a66d6 52%, #3e8ff0 100%);
+  box-shadow: 0 0 10px rgb(90 170 255 / 0.7), inset 0 1px rgb(255 255 255 / 0.6);
+}
+html[data-stellar-themes~="classic-xp"] ._7AlhCx3XGzBeIrQaCneUD ._19axKcqYRuaJ8vdYKYmtTQ {
   color: #fff !important;
-  font-weight: 700;
-}
-
-/* ── Toolbar and status bar ──────────────────────────────────────────── */
-
-html[data-stellar-themes~="classic-xp"] .SuperNav {
-  background: var(--xp-face);
-  box-shadow: inset 0 -1px var(--xp-shadow), inset 0 -2px var(--xp-hilite);
-}
-/* Small, plain tab labels like the old client, keeping Steam's own colours
-   so the current tab still stands out. */
-html[data-stellar-themes~="classic-xp"] .SuperNav * {
   font-size: 13px !important;
+  font-weight: 400 !important;
   letter-spacing: 0 !important;
   text-transform: none !important;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.65) !important;
 }
-html[data-stellar-themes~="classic-xp"] .BottomBar {
-  background: var(--xp-face);
-  box-shadow: inset 0 1px var(--xp-hilite), inset 0 2px var(--xp-light);
+html[data-stellar-themes~="classic-xp"] ._7AlhCx3XGzBeIrQaCneUD ._19axKcqYRuaJ8vdYKYmtTQ::after {
+  display: none !important; /* Steam's underline: the glow says it now */
 }
 
-/* ── Buttons: grey, square, bevelled ─────────────────────────────────── */
+/* Back and forward: round glass orbs. */
+html[data-stellar-themes~="classic-xp"] ._2D64jIEK7wpUR_NlObDW76 svg {
+  box-sizing: border-box;
+  width: 26px !important;
+  height: 26px !important;
+  margin: 0 2px;
+  padding: 6px !important;
+  border: 1px solid #0b2a5c;
+  border-radius: 50%;
+  color: #fff;
+  background: radial-gradient(circle at 50% 28%, #b9e0ff 0%, #4a9af0 42%, #1b5cc0 70%, #123f88 100%);
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.65), 0 0 6px rgb(80 160 255 / 0.45);
+}
+
+/* ── Glass bottom bar ────────────────────────────────────────────────── */
+
+html[data-stellar-themes~="classic-xp"] ._1_yS5UP7el0aN4vntx3dx {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.12), transparent 50%),
+    linear-gradient(180deg, #33415e 0%, #17223b 46%, #0b1428 52%, #142039 100%) !important;
+  border-top: 1px solid #62749a;
+  color: #eef3fb;
+}
+/* "Add a Game" as a glossy pill. */
+html[data-stellar-themes~="classic-xp"] ._1_yS5UP7el0aN4vntx3dx ._2foCkpRXhqq0UGVE50BWqj {
+  padding: 3px 16px;
+  border: 1px solid #0b1325;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.25), rgb(255 255 255 / 0.06) 49%, rgb(0 0 0 / 0.25) 50%, rgb(255 255 255 / 0.08));
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.3);
+  color: #fff !important;
+}
+
+/* ── Buttons, fields, progress (islands) ─────────────────────────────── */
 
 html[data-stellar-themes~="classic-xp"] :is(.DialogButton, .PlayButton) {
-  background: var(--xp-face) !important;
-  background-image: none !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  color: var(--xp-text) !important;
+  background: var(--xp-btn) !important;
+  border: 1px solid var(--xp-btn-edge) !important;
+  border-radius: 3px !important;
+  color: var(--xp-btn-text) !important;
   text-shadow: none !important;
-  box-shadow:
-    inset -1px -1px var(--xp-dkshadow),
-    inset 1px 1px var(--xp-hilite),
-    inset -2px -2px var(--xp-shadow),
-    inset 2px 2px var(--xp-light) !important;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35) !important;
 }
 html[data-stellar-themes~="classic-xp"] :is(.DialogButton, .PlayButton) * {
-  color: var(--xp-text) !important;
+  color: var(--xp-btn-text) !important;
 }
-html[data-stellar-themes~="classic-xp"] :is(.DialogButton, .PlayButton):active {
-  box-shadow:
-    inset -1px -1px var(--xp-hilite),
-    inset 1px 1px var(--xp-dkshadow),
-    inset -2px -2px var(--xp-light),
-    inset 2px 2px var(--xp-shadow) !important;
-}
-html[data-stellar-themes~="classic-xp"] :is(.DialogButton.Primary, .PlayButton) {
-  font-weight: 700;
+html[data-stellar-themes~="classic-xp"] :is(.DialogButton, .PlayButton):hover {
+  background: var(--xp-btn-hover) !important;
+  border-color: var(--xp-btn-edge-hover) !important;
 }
 
-/* ── Fields, panels, menus ───────────────────────────────────────────── */
+/* Play and primary actions: glossy green. */
+html[data-stellar-themes~="classic-xp"] :is(.DialogButton.Primary, .PlayButton, ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play)) {
+  background: linear-gradient(180deg, #a6ea86 0%, #5fc63c 48%, #3aa318 52%, #57c330 100%) !important;
+  border: 1px solid #2a7a12 !important;
+  border-radius: 4px !important;
+  color: #fff !important;
+  font-weight: 600;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.45) !important;
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.55), 0 0 6px rgb(90 200 60 / 0.35) !important;
+}
+html[data-stellar-themes~="classic-xp"] :is(.DialogButton.Primary, .PlayButton, ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play)) * {
+  color: #fff !important;
+  fill: #fff !important;
+}
 
 html[data-stellar-themes~="classic-xp"] :is(.DialogTextInputBase, input[type="text"], input[type="search"], input:not([type]), textarea) {
-  background: var(--xp-window) !important;
-  color: var(--xp-text) !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow:
-    inset 1px 1px var(--xp-shadow),
-    inset -1px -1px var(--xp-hilite),
-    inset 2px 2px var(--xp-dkshadow),
-    inset -2px -2px var(--xp-light) !important;
+  background: var(--xp-field) !important;
+  color: var(--xp-field-text) !important;
+  border: 1px solid var(--xp-field-edge) !important;
+  border-radius: 2px !important;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08) !important;
+}
+html[data-stellar-themes~="classic-xp"] :is(.DialogTextInputBase, input[type="text"], input[type="search"], input:not([type]), textarea):focus {
+  border-color: #3d7bad !important;
 }
 
-/* White content panels with a thin sunken edge, as in the old game pages. */
-html[data-stellar-themes~="classic-xp"] .AppDetailsSectionContainer {
-  background: var(--xp-window);
-  border-radius: 0;
-  box-shadow: inset 1px 1px var(--xp-shadow), inset -1px -1px var(--xp-hilite);
-}
-html[data-stellar-themes~="classic-xp"] .DialogHeader {
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-html[data-stellar-themes~="classic-xp"] :is(.ContextMenuPosition > *, .ModalDialogPopup .DialogContent) {
-  background: var(--xp-face);
-  border-radius: 0;
-  box-shadow:
-    inset -1px -1px var(--xp-dkshadow),
-    inset 1px 1px var(--xp-light),
-    inset -2px -2px var(--xp-shadow),
-    inset 2px 2px var(--xp-hilite),
-    2px 2px 0 rgb(0 0 0 / 0.35);
-}
-
-html[data-stellar-themes~="classic-xp"] .LibraryItemBox {
-  border-radius: 0;
-  box-shadow: 0 0 0 1px var(--xp-shadow);
-}
-html[data-stellar-themes~="classic-xp"] .LibraryItemBox:is(:hover, :focus-within) {
-  box-shadow: 0 0 0 2px var(--xp-select);
-}
-
-/* ── Progress bars: sunken white track, blue blocks (an island) ──────── */
-
+/* Green Aero progress with a sheen. */
 html[data-stellar-themes~="classic-xp"] [role="progressbar"] {
-  background: var(--xp-true-window) !important;
-  border-radius: 0 !important;
-  box-shadow: inset 1px 1px var(--xp-true-shadow), inset -1px -1px var(--xp-true-hilite);
-  padding: 2px;
+  background: var(--xp-track) !important;
+  border: 1px solid var(--xp-field-edge);
+  border-radius: 3px !important;
 }
 html[data-stellar-themes~="classic-xp"] [role="progressbar"] > * {
-  background: repeating-linear-gradient(90deg, #0a246a 0 8px, transparent 8px 10px) !important;
-  border-radius: 0 !important;
+  background: linear-gradient(180deg, #c9f2b8 0%, #63d143 45%, #31b01b 55%, #5ccf3e 100%) !important;
+  border-radius: 2px !important;
 }

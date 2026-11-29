@@ -1,0 +1,10 @@
+/* SpaceTheme's slider options at their defaults (written by tools/ports/spacetheme.py). */
+:root {
+    --st-fixed-sidebar-width: 256px; /* Sidebar width */
+    --st-border-radius: 8px; /* Border radius */
+    --st-mica-transparency: 50%; /* Mica Transparency */
+    --st-store-max-width: 1200px; /* Max Width */
+    --st-darken-not-installed: 60%; /* Darken not installed games */
+    --st-darken-installed: 100%; /* Darken installed games */
+    --st-darken-banner: 100%; /* Darken gamepage banner */
+}

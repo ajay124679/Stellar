@@ -21,7 +21,11 @@ fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for e in std::fs::read_dir(from).unwrap() {
         let e = e.unwrap();
-        std::fs::copy(e.path(), to.join(e.file_name())).unwrap();
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &to.join(e.file_name()));
+        } else {
+            std::fs::copy(e.path(), to.join(e.file_name())).unwrap();
+        }
     }
 }
 
@@ -30,13 +34,14 @@ fn examples() -> std::path::PathBuf {
 }
 
 /// Themes that share a full-window layer, so are tested one at a time.
-const SOLO_THEMES: [&str; 7] = [
+const SOLO_THEMES: [&str; 8] = [
     "afterglow",
     "aurora",
     "classic-xp",
     "deep-space",
     "oled",
     "sakura",
+    "spacetheme",
     "synthwave",
 ];
 
@@ -442,16 +447,22 @@ async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
                 expect("primaryImage", json!(true));
             }
             "afterglow" => {
+                // SpaceTheme's layout with Afterglow's palette and warm light on top.
                 expect("after", json!(["screen", "0.7"]));
-                expect("buttonRadius", json!("999px"));
+                expect("stAccent", json!("180, 155, 255"));
+                expect("stRadius", json!("12px"));
+            }
+            "spacetheme" => {
+                expect("stAccent", json!("102, 108, 255"));
+                expect("stRadius", json!("8px"));
             }
             "classic-xp" => {
                 // Light: Steam inverted, pictures and the title bar turned back.
-                expect("font", json!("Tahoma"));
+                expect("font", json!("Segoe UI"));
                 expect("uiFilter", json!("invert(1) hue-rotate(180deg)"));
                 expect("titleFilter", json!("invert(1) hue-rotate(180deg)"));
-                expect("buttonRadius", json!("0px"));
-                expect("buttonColor", json!("rgb(255, 255, 255)")); // pre-inverted: shows black
+                expect("buttonRadius", json!("3px"));
+                expect("buttonColor", json!("rgb(0, 0, 0)")); // an island: true colours
                 // Dark, as Theme Tuner sets it: no inversion, charcoal faces.
                 kit::eval(
                     &page,
@@ -461,7 +472,7 @@ async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
                 let dark = probe(&page, SIGNATURE).await;
                 assert_eq!(dark["uiFilter"], json!("none"), "{dark:#}");
                 assert_eq!(dark["titleFilter"], json!("none"));
-                assert_eq!(dark["buttonColor"], json!("rgb(232, 232, 232)"));
+                assert_eq!(dark["buttonColor"], json!("rgb(238, 242, 247)"));
                 kit::eval(
                     &page,
                     "document.documentElement.style.removeProperty('--classic-xp-dark'); true",
@@ -525,6 +536,8 @@ const SIGNATURE: &str = r#"(() => {
     playStyle: s('play').fontStyle,
     titleImage: s('title').backgroundImage,
     uiFilter: s('ui').filter,
+    stAccent: getComputedStyle(html).getPropertyValue('--st-accent-1').trim() || null,
+    stRadius: getComputedStyle(html).getPropertyValue('--st-border-radius').trim() || null,
     titleFilter: s('title').filter,
   };
 })()"#;

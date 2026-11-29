@@ -1,0 +1,38 @@
+manifest = 1
+id = "spacetheme"
+kind = "theme"
+name = "SpaceTheme"
+version = "1.0.0"
+authors = ["SpaceEnergy (SpaceTheme)", "Stellar contributors (port)"]
+description = "SpaceTheme for Steam, ported to Stellar: a dark, modular redesign of the whole client, with a reshaped sidebar, title bar, library home, game pages, buttons and friends list. A full theme: one at a time, best after a Steam restart. Uses Steam's internal class names, so a Steam update can break parts until the port is refreshed."
+license = "MIT"
+homepage = "https://github.com/SpaceTheme/Steam"
+exclusive = true
+
+[compat]
+stellar = ">=0.4, <1"
+steam-profiles = ["steam-react-2023"]
+
+[[inject]]
+targets = ["*"]
+css = ["src/css/root.css", "options.css", "src/css/regular.css", "src/icons/fluent/fluent.css"]
+
+[[inject]]
+targets = ["main-window"]
+css = ["src/css/libraryroot.custom.css", "src/css/menu.custom.css", "options/general/alwaysShowSidebar.css", "options/library/home/whatsNew/compact.css", "options/library/gamepage/hideIconsInPlayPanel.css"]
+
+[[inject]]
+targets = ["other"]
+css = ["src/css/libraryroot.custom.css", "src/css/startupLogin.custom.css"]
+
+[[inject]]
+targets = ["friends-list", "other"]
+css = ["src/css/friends.custom.css", "options/friendsAndChat/list/compactFavFriendsStatusBackground.css"]
+
+[[inject]]
+targets = ["menu"]
+css = ["src/css/menu.custom.css"]
+
+[[inject]]
+targets = ["notifications"]
+css = ["src/css/notifications.custom.css"]

@@ -61,19 +61,19 @@ Stellar and Steam is exactly as it was.
 </table>
 
 <details>
-<summary><b>The looks:</b> Deep Space, Afterglow, Classic XP (light and dark), Aurora, OLED, Synthwave, Sakura, Install Size and FACEIT Stats</summary>
+<summary><b>The looks:</b> Classic XP (light and dark), Deep Space, OLED, Aurora, Synthwave, Sakura, Install Size and FACEIT Stats</summary>
 <br>
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/theme-deep-space.webp" alt="Deep Space: near-black with faint stars, rounded outlined panels and violet gradient buttons"></td>
-    <td width="50%"><img src="docs/media/theme-afterglow.webp" alt="Afterglow: warm dark with amber light in the corner and violet pill buttons"></td>
+    <td width="50%"><img src="docs/media/theme-classic-xp.webp" alt="Classic XP: a dark glass title bar, glossy pill tabs with Library glowing blue, round blue back and forward buttons, a light content area, a green glossy Play button and a glass bottom bar"></td>
+    <td width="50%"><img src="docs/media/theme-classic-xp-dark.webp" alt="Classic XP in its dark style: the same glass chrome over Steam's dark content"></td>
   </tr>
-  <tr><td align="center"><sub><b>Deep Space</b></sub></td><td align="center"><sub><b>Afterglow</b></sub></td></tr>
+  <tr><td align="center"><sub><b>Classic XP</b> (full theme)</sub></td><td align="center"><sub><b>Classic XP</b>, dark style</sub></td></tr>
   <tr>
-    <td><img src="docs/media/theme-classic-xp.webp" alt="Classic XP: a navy-to-sky-blue title bar, grey toolbar, grey bevelled Play and Manage buttons, white panels and a blue block progress bar"></td>
+    <td><img src="docs/media/theme-deep-space.webp" alt="Deep Space: near-black with faint stars, rounded outlined panels and violet gradient buttons"></td>
     <td><img src="docs/media/theme-oled.webp" alt="OLED: true black surfaces with hairline borders and a white Play button"></td>
   </tr>
-  <tr><td align="center"><sub><b>Classic XP</b></sub></td><td align="center"><sub><b>OLED</b></sub></td></tr>
+  <tr><td align="center"><sub><b>Deep Space</b></sub></td><td align="center"><sub><b>OLED</b></sub></td></tr>
   <tr>
     <td><img src="docs/media/theme-aurora.webp" alt="Aurora: green and violet light along the top of the window"></td>
     <td><img src="docs/media/theme-synthwave.webp" alt="Synthwave: a magenta glow, pink-to-orange Play button and a faint grid along the bottom"></td>
@@ -85,10 +85,9 @@ Stellar and Steam is exactly as it was.
   </tr>
   <tr><td align="center"><sub><b>Sakura</b></sub></td><td align="center"><sub><b>Install Size</b> on Deep Space</sub></td></tr>
   <tr>
-    <td><img src="docs/media/theme-classic-xp-dark.webp" alt="Classic XP in its dark style: charcoal bevelled buttons and panels under the navy title bar"></td>
-    <td><img src="docs/media/example-faceit-stats.webp" alt="FACEIT Stats on a Steam Community profile: level 8, 2,145 Elo, 1,204 matches, 54% win rate, 1.21 K/D, 48% headshots and recent results"></td>
+    <td colspan="2"><img src="docs/media/example-faceit-stats.webp" alt="FACEIT Stats on a Steam Community profile: level 8, 2,145 Elo, 1,204 matches, 54% win rate, 1.21 K/D, 48% headshots and recent results"></td>
   </tr>
-  <tr><td align="center"><sub><b>Classic XP</b>, dark style</sub></td><td align="center"><sub><b>FACEIT Stats</b> on a Community profile</sub></td></tr>
+  <tr><td align="center" colspan="2"><sub><b>FACEIT Stats</b> on a Community profile</sub></td></tr>
 </table>
 </details>
 
@@ -161,7 +160,7 @@ If something doesn't connect, `stellar doctor` checks each step and says which o
 
 ## What's included
 
-Twenty examples, all tested end to end. Only FACEIT Stats uses the network, and none reads
+Twenty-one examples, all tested end to end. Only FACEIT Stats uses the network, and none reads
 cookies. Details are in the [catalogue](examples/README.md).
 
 **Themes.** The first six need no Steam class names at all and stack freely.
@@ -175,15 +174,25 @@ cookies. Details are in the [catalogue](examples/README.md).
 | **Instant** | Turns off Steam's UI animations so it feels snappier |
 | **System Type** | Uses your operating system's font everywhere |
 
-**Looks.** Whole-window styles: use one at a time, plus any of the six above. Where they
-restyle buttons and panels, they use Steam's readable class names (`DialogButton`,
-`TitleBar`, …), never generated ones, and those touches simply stop if Steam renames them.
+**Full themes** redesign all of Steam: its layout, buttons and controls, not just its
+colours. Only one is on at a time (turning one on turns the others off), and the app
+offers to restart Steam after you switch, because Steam only lays itself out again on a
+fresh start. They reshape Steam's own controls through its internal class names, so a
+Steam update can return parts to Steam's look until the theme is refreshed.
 
 | Theme | What it does |
 |---|---|
-| **Deep Space** | Near-black space, a faint starfield, rounded modular panels and a violet-blue accent. Inspired by [SpaceTheme](https://github.com/SpaceTheme/Steam) |
-| **Afterglow** | A calm, warm dark: soft amber and rose light, rounded corners, one violet accent. Inspired by [Aika](https://github.com/hatewxb/Aika) |
-| **Classic XP** | Steam as it looked on Windows XP in 2004: navy title bar, grey bevelled buttons, white panels, blue block progress bars, Tahoma. Light, or dark in Theme Tuner. No Microsoft artwork |
+| **SpaceTheme** | [SpaceTheme](https://github.com/SpaceTheme/Steam) by SpaceEnergy (MIT), ported: a dark, modular redesign with a reshaped sidebar, title bar, library home, game pages and friends list |
+| **Afterglow** | SpaceTheme's layout in a calm, warm dark with one violet accent, a violet pill Play button, rounder corners and soft amber light. Inspired by [Aika](https://github.com/hatewxb/Aika) (no Aika code) |
+| **Classic XP** | Steam in the glossy style of the late-2000s Windows desktop: a glass title bar, pill tabs with the current one glowing blue, round glass back and forward buttons, a glass bottom bar, Vista-style buttons, a green Play button and a light content area. Light, or dark in Theme Tuner. No Microsoft artwork |
+
+**Looks.** Whole-window colour layers and effects: use one at a time, plus any of the six
+themes above. Where they restyle buttons and panels, they use Steam's readable class names
+(`DialogButton`, `TitleBar`, …), and those touches simply stop if Steam renames them.
+
+| Theme | What it does |
+|---|---|
+| **Deep Space** | Near-black space, a faint starfield, rounded modular panels and a violet-blue accent |
 | **Aurora** | Slow green and violet aurora light drifting across the top |
 | **OLED** | True black surfaces, hairline borders and slightly dimmed artwork |
 | **Synthwave** | A neon sunset glow, a faint horizon grid and cyan focus |
@@ -387,7 +396,7 @@ against, so you get a warning when that changes.
 | Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
 | Manifests, hot reload, theme switching | ✅ End-to-end tests |
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
-| All 20 examples (13 themes, 7 plugins) | ✅ End-to-end test |
+| All 21 examples (14 themes, 7 plugins) | ✅ End-to-end test |
 | CLI and local API | ✅ Integration tests against the real binary |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
 | **A live Steam client** | ⚠️ **Not verified yet.** Steam's UI is Chromium, so the mechanics are the same, but Steam's exact window titles and routes still need confirming on a real install. That is why they're configurable |

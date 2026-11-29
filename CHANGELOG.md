@@ -3,7 +3,38 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.4.0]
+## [0.5.0]
+
+### Added
+
+- **Full themes.** Themes that redesign all of Steam (its layout, buttons and controls,
+  not just colours) are marked `exclusive = true`. Only one is on at a time: turning one
+  on turns the others off, in the app, the CLI and the engine. After a switch the app
+  offers to restart Steam, which is when Steam lays itself out again.
+- **SpaceTheme**, ported: SpaceTheme for Steam by SpaceEnergy (MIT), with its own
+  stylesheets, every option at its default, and its icon font cut from 1.4 MB to 22 KB.
+  `tools/ports/spacetheme.py` refreshes the port when SpaceTheme updates for a new Steam.
+  SpaceTheme's JavaScript extras aren't ported, because they rewrite Steam's React
+  components.
+- **Afterglow** is now a full theme: SpaceTheme's layout with its own warm, violet layer.
+- **Classic XP** is now a full theme in the glossy style of the late-2000s Windows desktop.
+  It has a glass title bar, pill tabs with the current one glowing blue, round glass back
+  and forward buttons, a glass bottom bar, Vista-style buttons, a green Play button and a
+  light content area, with a dark style in Theme Tuner.
+- **Theme stylesheets are bundled** when a theme loads. Relative `@import`s are inlined,
+  and the package's images and fonts become data URLs, so themes can be split across
+  files. Reads never leave the package. A reference to a missing file is reported rather
+  than fatal.
+
+### Fixed
+
+- **FACEIT Stats showed nothing in Steam.** Steam's built-in store and community browser
+  can appear as `webview` targets, which Stellar skipped. Web views now count when they
+  hold a remote page that a package names; the overlay stays refused. FACEIT Stats also
+  now says in the Activity tab when it runs and why it shows no card.
+- The file-watcher test no longer fails on macOS, which can deliver setup events late.
+
+## [0.4.0] (2026-11-29)
 
 ### Added
 

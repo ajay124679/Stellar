@@ -183,6 +183,7 @@ fn load_package(
         .canonicalize()
         .map_err(|e| format!("cannot resolve package directory: {e}"))?;
     let mut files = BTreeMap::new();
+    let mut bundle_warnings = Vec::new();
     let mut total = 0u64;
     for rel in manifest.files() {
         if files.contains_key(rel) {
@@ -206,7 +207,13 @@ fn load_package(
         // Stylesheets are injected as text: pull in their imports, images
         // and fonts now, while their paths still mean something.
         let content = if rel.to_ascii_lowercase().ends_with(".css") {
-            let (css, _) = crate::bundle::bundle_css(&root, rel, &content)?;
+            let b = crate::bundle::bundle_css(&root, rel, &content)?;
+            for m in b.missing {
+                bundle_warnings.push(Warning(format!(
+                    "`{rel}` refers to `{m}`, which isn't in the package"
+                )));
+            }
+            let css = b.css;
             total += css.len() as u64 - len.min(css.len() as u64);
             if total > MAX_PACKAGE {
                 return Err(format!("package files exceed {MAX_PACKAGE} bytes in total"));
@@ -218,7 +225,8 @@ fn load_package(
         files.insert(rel.to_owned(), content);
     }
 
-    let warnings = manifest.warnings(version, profile);
+    let mut warnings = manifest.warnings(version, profile);
+    warnings.extend(bundle_warnings);
     Ok(Package {
         manifest,
         dir: dir.to_path_buf(),

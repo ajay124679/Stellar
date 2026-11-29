@@ -11,7 +11,9 @@
 //!   URL;
 //! * comments are dropped.
 //!
-//! Remote URLs are left alone. Nothing outside the package directory is
+//! Remote URLs are left alone, and so is a reference to a file that doesn't
+//! exist (it's reported, and the browser ignores it, as it would anyway).
+//! Nothing outside the package directory is
 //! ever read (paths are resolved and checked), every file is size-limited,
 //! and import cycles and runaway nesting are refused. This is what lets
 //! larger themes, including ones ported from other theming tools, be split
@@ -26,13 +28,22 @@ const MAX_PART: u64 = 2 * 1024 * 1024;
 pub const MAX_BUNDLE: usize = 12 * 1024 * 1024;
 const MAX_DEPTH: usize = 16;
 
+/// A bundled stylesheet.
+#[derive(Debug)]
+pub struct Bundle {
+    pub css: String,
+    /// Local references to files that don't exist, left as written.
+    pub missing: Vec<String>,
+}
+
 /// Bundle the stylesheet `rel` (already read as `text`) of the package at
-/// `root` (canonical). Returns the bundled CSS and the extra files it read.
-pub fn bundle_css(root: &Path, rel: &str, text: &str) -> Result<(String, Vec<String>), String> {
+/// `root` (canonical).
+pub fn bundle_css(root: &Path, rel: &str, text: &str) -> Result<Bundle, String> {
     let mut b = Bundler {
         root,
         stack: BTreeSet::new(),
         read: Vec::new(),
+        missing: Vec::new(),
     };
     let file = root.join(rel);
     let css = b.bundle(&file, text, 0)?;
@@ -42,7 +53,10 @@ pub fn bundle_css(root: &Path, rel: &str, text: &str) -> Result<(String, Vec<Str
             css.len()
         ));
     }
-    Ok((css, b.read))
+    Ok(Bundle {
+        css,
+        missing: b.missing,
+    })
 }
 
 struct Bundler<'a> {
@@ -50,6 +64,7 @@ struct Bundler<'a> {
     /// Files being bundled right now, for cycle detection.
     stack: BTreeSet<PathBuf>,
     read: Vec<String>,
+    missing: Vec<String>,
 }
 
 impl Bundler<'_> {
@@ -114,7 +129,9 @@ impl Bundler<'_> {
         if !is_local(&target) {
             return Ok(stmt.to_owned());
         }
-        let path = self.resolve(dir, &target)?;
+        let Some(path) = self.resolve(dir, &target)? else {
+            return Ok(stmt.to_owned());
+        };
         if self.stack.contains(&path) {
             return Err(format!("`{target}` imports itself"));
         }
@@ -138,7 +155,9 @@ impl Bundler<'_> {
         let Some(mime) = mime_for(file_part) else {
             return Ok(original.to_owned());
         };
-        let path = self.resolve(dir, file_part)?;
+        let Some(path) = self.resolve(dir, file_part)? else {
+            return Ok(original.to_owned());
+        };
         let len = path
             .metadata()
             .map_err(|e| format!("`{target}`: {e}"))?
@@ -153,15 +172,25 @@ impl Bundler<'_> {
         Ok(format!("url(\"data:{mime};base64,{}\")", base64(&bytes)))
     }
 
-    fn resolve(&self, dir: &Path, target: &str) -> Result<PathBuf, String> {
-        let real = dir
-            .join(target)
-            .canonicalize()
-            .map_err(|e| format!("`{target}`: {e}"))?;
+    /// The package file `target` names, `None` (and noted) if it doesn't
+    /// exist, an error if it would leave the package.
+    fn resolve(&mut self, dir: &Path, target: &str) -> Result<Option<PathBuf>, String> {
+        let joined = dir.join(target);
+        // Refuse escapes even when the target doesn't exist.
+        let lexical = normalize(&joined);
+        if !lexical.starts_with(self.root) {
+            return Err(format!("`{target}` resolves outside the package directory"));
+        }
+        let Ok(real) = joined.canonicalize() else {
+            if !self.missing.iter().any(|m| m == target) {
+                self.missing.push(target.to_owned());
+            }
+            return Ok(None);
+        };
         if !real.starts_with(self.root) {
             return Err(format!("`{target}` resolves outside the package directory"));
         }
-        Ok(real)
+        Ok(Some(real))
     }
 
     fn read_text(&mut self, path: &Path, target: &str) -> Result<String, String> {
@@ -187,6 +216,21 @@ impl Bundler<'_> {
             }
         }
     }
+}
+
+/// `a/b/../c` → `a/c`, without touching the filesystem.
+fn normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// A reference into the package: not a URL with a scheme, not absolute,
@@ -313,6 +357,21 @@ fn base64(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    /// The bundle plus the files it read, for checking what was pulled in.
+    fn bundle_css_with_reads(
+        root: &Path,
+        rel: &str,
+        text: &str,
+    ) -> Result<(String, Vec<String>), String> {
+        let mut b = Bundler {
+            root,
+            stack: BTreeSet::new(),
+            read: Vec::new(),
+            missing: Vec::new(),
+        };
+        b.bundle(&root.join(rel), text, 0).map(|css| (css, b.read))
+    }
+
     fn pkg(files: &[(&str, &[u8])]) -> tempfile::TempDir {
         let d = tempfile::tempdir().unwrap();
         for (path, body) in files {
@@ -326,7 +385,7 @@ mod tests {
     fn run(d: &tempfile::TempDir, rel: &str) -> Result<(String, Vec<String>), String> {
         let root = d.path().canonicalize().unwrap();
         let text = std::fs::read_to_string(root.join(rel)).unwrap();
-        bundle_css(&root, rel, &text)
+        bundle_css_with_reads(&root, rel, &text)
     }
 
     #[test]
@@ -402,8 +461,23 @@ mod tests {
         ]);
         assert!(run(&d, "a.css").unwrap_err().contains("imports itself"));
 
-        let d = pkg(&[("a.css", b".x{background:url(missing.png)}")]);
-        assert!(run(&d, "a.css").is_err());
+        // A missing file is left as written and reported, not fatal.
+        let d = pkg(&[(
+            "a.css",
+            b".x{background:url(missing.png)}\n@import 'gone.css';",
+        )]);
+        let root = d.path().canonicalize().unwrap();
+        let b = bundle_css(
+            &root,
+            "a.css",
+            &std::fs::read_to_string(root.join("a.css")).unwrap(),
+        )
+        .unwrap();
+        assert!(b.css.contains("url(missing.png)") && b.css.contains("@import 'gone.css';"));
+        assert_eq!(b.missing, vec!["missing.png", "gone.css"]);
+        // ...but a missing file outside the package is still an escape.
+        let d = pkg(&[("a.css", b".x{background:url(../../nope.png)}")]);
+        assert!(run(&d, "a.css").unwrap_err().contains("outside"));
     }
 
     #[test]

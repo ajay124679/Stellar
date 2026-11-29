@@ -12,12 +12,12 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **Update notices:** from now on, Stellar tells you when a new version is out and can install it for you (it checks the installer's checksum first). You can turn the check off in System → Updates.
-- **Seven new looks:** Deep Space (inspired by SpaceTheme), Afterglow (inspired by Aika), Classic XP (Steam as it looked on Windows XP in 2004, light or dark), Aurora, OLED, Synthwave and Sakura. Each is adjustable from Theme Tuner (<kbd>Alt</kbd>+<kbd>T</kbd>).
-- **Install Size:** a new plugin that shows, on a game's page, how much space it really takes, with Workshop content and shader cache included. Click it to open the install folder. Inspired by Size on Disk.
-- **FACEIT Stats:** a player's FACEIT CS2 level, Elo, win rate, K/D and recent results on their Steam Community profile, with your own free FACEIT API key.
-- **A read-only `library` permission** for plugins: installed games' sizes, straight from Steam's files on your disk. No servers, no full paths.
-- Everything from before: its own window with a custom title bar, one-click Steam start and restart, live editing, sandboxed plugins, and the [make-your-own guide](https://github.com/ajay124679/Stellar/blob/HEAD/docs/MAKE-AND-SHARE.md). That's 13 themes and 7 plugins in all.
+- **Full themes that redesign all of Steam**, not just its colours. Switch one on in **Library**; the app turns off any other full theme and offers to restart Steam so the new layout loads cleanly.
+  - **SpaceTheme**: SpaceTheme for Steam by SpaceEnergy, ported to Stellar.
+  - **Afterglow**: SpaceTheme's layout in a calm, warm dark with a violet Play button. Inspired by Aika.
+  - **Classic XP**: glossy late-2000s Windows style, with a glass title bar, pill tabs, round glass back and forward buttons and a green Play button, light or dark.
+- **FACEIT Stats now appears on Community profiles inside Steam.** If a card still doesn't show, the Activity tab says why.
+- Everything from before: update notices, 14 themes and 7 plugins, its own window, one-click Steam start and restart, live editing and sandboxed plugins.
 
 See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.
 

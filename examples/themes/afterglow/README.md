@@ -1,0 +1,33 @@
+# Afterglow, on SpaceTheme's layout
+
+`afterglow.css` is this theme's own layer; everything else is SpaceTheme.
+
+[SpaceTheme for Steam](https://github.com/SpaceTheme/Steam) by SpaceEnergy, ported to
+Stellar. SpaceTheme is MIT-licensed (see `LICENSE`); its Fluent icons are MIT, by
+Microsoft (see `LICENSE-3rdParty.md`). Ported from SpaceTheme `a4a32ec 2026-11-26` by
+`tools/ports/spacetheme.py`; the stylesheets are SpaceTheme's own, unchanged.
+
+It's a **full theme**: turning it on turns other full themes off, and Steam looks right
+after a restart (the Stellar app offers one).
+
+## Not ported
+
+* **SpaceTheme's JavaScript**: the grouped collections in the sidebar, the sidebar width
+  sync, the loading screen and the user-panel settings button. They change Steam's own
+  React components, which in Stellar needs a plugin with the sensitive `main-world`
+  permission.
+* **The options menu**: every option is at SpaceTheme's default. Slider values are CSS
+  variables in `options.css`.
+* **The Be Vietnam Pro font**, which SpaceTheme loads from Google Fonts. Stellar themes
+  don't fetch from the internet, so Steam's own font is used.
+* **Store and Community page styling** and **the in-game overlay**: Stellar keeps themes off
+  logged-in web pages unless they ask, and never touches the overlay.
+
+## When Steam updates
+
+SpaceTheme targets Steam's internal class names, which change with Steam updates. When
+SpaceTheme publishes a fix, refresh the port:
+
+```
+python3 tools/ports/spacetheme.py path/to/SpaceTheme-checkout
+```
