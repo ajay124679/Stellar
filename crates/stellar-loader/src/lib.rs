@@ -19,6 +19,7 @@ mod bundle;
 mod compile;
 mod config;
 mod library;
+pub mod millennium;
 mod paths;
 mod watch;
 

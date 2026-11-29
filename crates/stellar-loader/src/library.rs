@@ -12,7 +12,9 @@ use crate::paths::Paths;
 /// Per-file size cap. Real themes are tens of KiB.
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 /// Per-package cap across all files.
-const MAX_PACKAGE: u64 = 8 * 1024 * 1024;
+// Bundled stylesheets count in full (fonts included), and a full theme can
+// have one per window type; each window only receives its own.
+const MAX_PACKAGE: u64 = 32 * 1024 * 1024;
 
 /// A valid package with its files read into memory.
 #[derive(Debug, Clone, Serialize)]
@@ -52,7 +54,10 @@ pub struct Library {
 /// shape Windows' "Extract All" gives a GitHub download: `frost-main/` holding
 /// only `frost-main/` with the `stellar.toml`. Nothing deeper is searched.
 fn package_dir(dir: &std::path::Path) -> Option<PathBuf> {
-    if dir.join(FILE_NAME).is_file() {
+    let is_package = |d: &std::path::Path| {
+        d.join(FILE_NAME).is_file() || d.join(crate::millennium::SKIN).is_file()
+    };
+    if is_package(dir) {
         return Some(dir.to_path_buf());
     }
     let mut subdirs = std::fs::read_dir(dir).ok()?.flatten().filter(|e| {
@@ -62,7 +67,7 @@ fn package_dir(dir: &std::path::Path) -> Option<PathBuf> {
         e.path().is_dir() && !name.starts_with('.') && name != "__MACOSX"
     });
     let only = subdirs.next()?.path();
-    (subdirs.next().is_none() && only.join(FILE_NAME).is_file()).then_some(only)
+    (subdirs.next().is_none() && is_package(&only)).then_some(only)
 }
 
 impl Library {
@@ -189,14 +194,41 @@ impl Library {
     }
 }
 
+/// Whether CSS loads anything from a web address (`url(https://…)` or an
+/// `@import` of one).
+fn fetches_remote(css: &str) -> bool {
+    let lower = css.to_ascii_lowercase();
+    [
+        "url(http",
+        "url(\"http",
+        "url('http",
+        "url(//",
+        "url(\"//",
+        "@import \"http",
+        "@import 'http",
+    ]
+    .iter()
+    .any(|p| lower.contains(p))
+}
+
 fn load_package(
     dir: &Path,
     expected: Kind,
     version: &semver::Version,
     profile: &str,
 ) -> Result<Package, String> {
-    let text = std::fs::read_to_string(dir.join(FILE_NAME))
-        .map_err(|e| format!("cannot read {FILE_NAME}: {e}"))?;
+    // A Millennium theme (skin.json, no stellar.toml) is read as a full theme.
+    let millennium = expected == Kind::Theme
+        && !dir.join(FILE_NAME).is_file()
+        && dir.join(crate::millennium::SKIN).is_file();
+    let (text, mut notes, generated) = if millennium {
+        let c = crate::millennium::manifest_for(dir)?;
+        (c.manifest, c.notes, c.generated)
+    } else {
+        let text = std::fs::read_to_string(dir.join(FILE_NAME))
+            .map_err(|e| format!("cannot read {FILE_NAME}: {e}"))?;
+        (text, Vec::new(), Vec::new())
+    };
     let manifest = Manifest::parse(&text).map_err(|e| e.to_string())?;
     if manifest.kind != expected {
         return Err(format!(
@@ -211,6 +243,9 @@ fn load_package(
     let mut files = BTreeMap::new();
     let mut bundle_warnings = Vec::new();
     let mut total = 0u64;
+    for (name, css) in generated {
+        files.insert(name, css);
+    }
     for rel in manifest.files() {
         if files.contains_key(rel) {
             continue;
@@ -253,6 +288,17 @@ fn load_package(
 
     let mut warnings = manifest.warnings(version, profile);
     warnings.extend(bundle_warnings);
+    warnings.extend(notes.drain(..).map(Warning));
+    // A theme on signed-in web pages is fine as long as its CSS doesn't
+    // fetch from the internet (which could reveal what you browse there).
+    if manifest.kind == Kind::Theme
+        && manifest.reaches_web()
+        && files.values().any(|css| fetches_remote(css))
+    {
+        warnings.push(Warning(
+            "styles Steam's signed-in store and community pages and loads files from the internet there".into(),
+        ));
+    }
     Ok(Package {
         manifest,
         dir: dir.to_path_buf(),

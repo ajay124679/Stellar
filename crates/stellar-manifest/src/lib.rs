@@ -233,6 +233,29 @@ impl Manifest {
     }
 
     /// Non-fatal compatibility notes.
+    /// Whether any block targets Steam's web pages (store, community): the
+    /// `web` kind, or a `url:` naming a Valve site or a web address.
+    pub fn reaches_web(&self) -> bool {
+        self.inject
+            .iter()
+            .flat_map(|b| &b.targets)
+            .any(|t| match t {
+                Target::Kind(k) => k == "web",
+                Target::UrlContains(u) => {
+                    let u = u.to_ascii_lowercase();
+                    [
+                        "steamcommunity.com",
+                        "steampowered.com",
+                        "http://",
+                        "https://",
+                    ]
+                    .iter()
+                    .any(|w| u.contains(w))
+                }
+                _ => false,
+            })
+    }
+
     pub fn warnings(&self, stellar_version: &semver::Version, steam_profile: &str) -> Vec<Warning> {
         let mut w = Vec::new();
         if let Some(req) = &self.compat.stellar
@@ -272,27 +295,9 @@ impl Manifest {
                 "themes run no code; declared permissions have no effect".into(),
             ));
         }
-        if self
-            .inject
-            .iter()
-            .flat_map(|b| &b.targets)
-            .any(|t| match t {
-                Target::Kind(k) => k == "web",
-                // `url:` reaches web pages too; name the Valve sites it matches.
-                Target::UrlContains(u) => {
-                    let u = u.to_ascii_lowercase();
-                    [
-                        "steamcommunity.com",
-                        "steampowered.com",
-                        "http://",
-                        "https://",
-                    ]
-                    .iter()
-                    .any(|w| u.contains(w))
-                }
-                _ => false,
-            })
-        {
+        // Plugins run code there; a theme's CSS can't read the page, so the
+        // loader warns about a theme only if its CSS fetches from the web.
+        if self.kind == Kind::Plugin && self.reaches_web() {
             w.push(Warning(
                 "targets remote web pages (store/community); these carry your Steam login session"
                     .into(),
@@ -489,6 +494,7 @@ js = ["main.js"]
                 .any(|w| w.0.contains("login session"))
         };
         assert!(warns("url:steamcommunity.com/profiles/"));
+        assert!(m("web").reaches_web());
         assert!(warns("url:https://store.steampowered.com/app/"));
         assert!(warns("web"));
         assert!(!warns("url:/routes/library"));

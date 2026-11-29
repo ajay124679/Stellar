@@ -364,3 +364,30 @@ fn a_theme_can_build_on_another() {
             .any(|w| w.0.contains("isn't installed"))
     );
 }
+
+#[test]
+fn a_millennium_theme_folder_loads_as_a_full_theme() {
+    let (_d, paths) = home();
+    let dir = paths.themes().join("Moon-Dust-main");
+    write(&dir.join("main.css"), "@import './parts/a.css';\n.b{}");
+    write(&dir.join("parts/a.css"), ".a{}");
+    write(
+        &dir.join("skin.json"),
+        r#"{"name": "Moon Dust", "author": "someone",
+            "Conditions": {"Radius": {"default": 6, "slider": {"cssVariable": "--md-r", "unit": "px"}}},
+            "Patches": [{"MatchRegexString": "^Steam$", "TargetCss": "main.css", "TargetJs": "x.js"}]}"#,
+    );
+    let lib = Library::scan(&paths, "x");
+    assert!(lib.errors.is_empty(), "{:?}", lib.errors);
+    let p = lib.get("theme:moon-dust").unwrap();
+    assert!(p.manifest.exclusive);
+    assert_eq!(p.files["main.css"], ".a{}\n.b{}");
+    assert!(p.files["millennium-options.css"].contains("--md-r: 6px;"));
+    assert!(
+        p.warnings.iter().any(|w| w.0.contains("1 script ")),
+        "{:?}",
+        p.warnings
+    );
+    // Nothing was written into the theme's folder.
+    assert!(!dir.join("stellar.toml").exists() && !dir.join("millennium-options.css").exists());
+}

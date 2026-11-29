@@ -46,7 +46,7 @@ pub fn bundle_css(root: &Path, rel: &str, text: &str) -> Result<Bundle, String> 
         missing: Vec::new(),
     };
     let file = root.join(rel);
-    let css = b.bundle(&file, text, 0)?;
+    let css = merge_font_faces(&b.bundle(&file, text, 0)?);
     if css.len() > MAX_BUNDLE {
         return Err(format!(
             "`{rel}` bundles to {} bytes; the limit is {MAX_BUNDLE}",
@@ -216,6 +216,167 @@ impl Bundler<'_> {
             }
         }
     }
+}
+
+/// Merge `@font-face` rules that differ only in `font-weight` and point at
+/// the same file. Themes often declare one variable font once per weight;
+/// inlined, that would repeat the whole font each time. One rule with the
+/// weight range covers the same text with one copy.
+fn merge_font_faces(css: &str) -> String {
+    struct Face {
+        start: usize,
+        end: usize,
+        key: Vec<String>,
+        weights: Vec<u32>,
+        has_weight: bool,
+        decls: Vec<String>,
+    }
+    let lower = css.to_ascii_lowercase();
+    let mut faces: Vec<Face> = Vec::new();
+    let mut from = 0;
+    while let Some(at) = lower[from..].find("@font-face") {
+        let start = from + at;
+        let Some(open) = css[start..].find('{').map(|o| start + o) else {
+            break;
+        };
+        // Bodies hold no braces outside strings; skip over strings anyway.
+        let b = css.as_bytes();
+        let mut i = open + 1;
+        while i < b.len() && b[i] != b'}' {
+            if b[i] == b'"' || b[i] == b'\'' {
+                i += string_end(&css[i..]);
+            } else {
+                i += 1;
+            }
+        }
+        let end = (i + 1).min(css.len());
+        let decls = split_decls(&css[open + 1..end.saturating_sub(1)]);
+        let mut key = Vec::new();
+        let mut weights = Vec::new();
+        let mut has_weight = false;
+        for d in &decls {
+            let (name, value) = d.split_once(':').unwrap_or((d, ""));
+            let name = name.trim().to_ascii_lowercase();
+            if name == "font-weight" {
+                has_weight = true;
+                for w in value.split_whitespace() {
+                    weights.push(match w {
+                        "normal" => 400,
+                        "bold" => 700,
+                        n => n.parse().unwrap_or(400),
+                    });
+                }
+            } else {
+                key.push(format!("{name}:{}", value.trim()));
+            }
+        }
+        key.sort();
+        faces.push(Face {
+            start,
+            end,
+            key,
+            weights,
+            has_weight,
+            decls,
+        });
+        from = end;
+    }
+    // Group duplicates under the first of each.
+    let mut keep: Vec<(usize, Vec<u32>)> = Vec::new(); // (face index, weights)
+    let mut drop = vec![false; faces.len()];
+    for (i, f) in faces.iter().enumerate() {
+        let weights = if f.has_weight {
+            f.weights.clone()
+        } else {
+            vec![400]
+        };
+        match keep.iter_mut().find(|(k, _)| faces[*k].key == f.key) {
+            Some((_, w)) => {
+                w.extend(weights);
+                drop[i] = true;
+            }
+            None => keep.push((i, weights)),
+        }
+    }
+    if !drop.contains(&true) {
+        return css.to_owned();
+    }
+    let mut out = String::with_capacity(css.len());
+    let mut last = 0;
+    for (i, f) in faces.iter().enumerate() {
+        out.push_str(&css[last..f.start]);
+        last = f.end;
+        if drop[i] {
+            continue;
+        }
+        let w = &keep
+            .iter()
+            .find(|(k, _)| *k == i)
+            .map(|(_, w)| w.clone())
+            .unwrap_or_default();
+        let merged = keep.iter().any(|(k, _)| *k == i)
+            && faces
+                .iter()
+                .enumerate()
+                .any(|(j, g)| drop[j] && g.key == f.key);
+        if !merged {
+            out.push_str(&css[f.start..f.end]);
+            continue;
+        }
+        let (lo, hi) = (
+            w.iter().min().copied().unwrap_or(400),
+            w.iter().max().copied().unwrap_or(400),
+        );
+        let weight = if lo == hi {
+            lo.to_string()
+        } else {
+            format!("{lo} {hi}")
+        };
+        out.push_str("@font-face {");
+        for d in &f.decls {
+            let name = d
+                .split(':')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            if name != "font-weight" {
+                out.push_str(d.trim());
+                out.push(';');
+            }
+        }
+        out.push_str(&format!("font-weight:{weight};}}"));
+    }
+    out.push_str(&css[last..]);
+    out
+}
+
+/// Split declarations on `;`, outside strings and parentheses.
+fn split_decls(body: &str) -> Vec<String> {
+    let b = body.as_bytes();
+    let (mut out, mut start, mut depth, mut i) = (Vec::new(), 0, 0i32, 0);
+    while i < b.len() {
+        match b[i] {
+            b'"' | b'\'' => {
+                i += string_end(&body[i..]);
+                continue;
+            }
+            b'(' => depth += 1,
+            b')' => depth -= 1,
+            b';' if depth <= 0 => {
+                if !body[start..i].trim().is_empty() {
+                    out.push(body[start..i].to_owned());
+                }
+                start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if !body[start..].trim().is_empty() {
+        out.push(body[start..].to_owned());
+    }
+    out
 }
 
 /// `a/b/../c` → `a/c`, without touching the filesystem.
@@ -488,6 +649,24 @@ mod tests {
         // ...but a missing file outside the package is still an escape.
         let d = pkg(&[("a.css", b".x{background:url(../../nope.png)}")]);
         assert!(run(&d, "a.css").unwrap_err().contains("outside"));
+    }
+
+    #[test]
+    fn merges_one_font_declared_per_weight() {
+        let css = "@font-face{font-family:\"Inter\";src:url(\"data:font/ttf;base64,QUJD\") format(\"truetype\");font-weight:400}\
+                   .a{}\
+                   @font-face{font-family:\"Inter\";src:url(\"data:font/ttf;base64,QUJD\") format(\"truetype\");font-weight:700}\
+                   @font-face{font-family:\"Inter\";src:url(\"data:font/ttf;base64,QUJD\") format(\"truetype\");font-weight:300;font-style:italic}\
+                   @font-face{font-family:\"Mono\";src:url(\"data:font/ttf;base64,WFla\")}";
+        let out = merge_font_faces(css);
+        assert_eq!(out.matches("QUJD").count(), 2, "{out}"); // upright merged; italic kept
+        assert!(out.contains("font-weight:400 700;}"), "{out}");
+        assert!(out.contains(".a{}") && out.contains("font-style:italic") && out.contains("WFla"));
+        // Nothing to merge: unchanged.
+        assert_eq!(
+            merge_font_faces(".a{}@font-face{font-family:x;src:url(y)}"),
+            ".a{}@font-face{font-family:x;src:url(y)}"
+        );
     }
 
     #[test]
