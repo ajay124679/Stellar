@@ -1,0 +1,18 @@
+manifest = 1
+id = "faceit-stats"
+kind = "plugin"
+name = "FACEIT Stats"
+version = "0.3.0"
+authors = ["Stellar contributors"]
+description = "Shows a player's FACEIT CS2 level, Elo, win rate, K/D, headshot rate and recent results on their Steam Community profile. Uses your own free FACEIT API key; talks only to FACEIT's official API. Inspired by alowave's FACEIT stats plugin for Millennium."
+license = "MIT"
+permissions = ["dom-read", "dom-write", "storage", "network"]
+
+[compat]
+stellar = ">=0.4, <1"
+
+# Only Steam Community profile pages, never the in-game overlay (Stellar
+# refuses the overlay outright).
+[[inject]]
+targets = ["url:steamcommunity.com/profiles/", "url:steamcommunity.com/id/"]
+js = ["faceit.js"]

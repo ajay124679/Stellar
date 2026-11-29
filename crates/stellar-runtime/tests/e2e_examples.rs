@@ -509,3 +509,186 @@ const SIGNATURE: &str = r#"(() => {
     titleImage: s('title').backgroundImage,
   };
 })()"#;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn faceit_stats_on_a_community_profile() {
+    use std::sync::{Arc, Mutex};
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    copy_dir(
+        &examples().join("plugins/faceit-stats"),
+        &paths.home.join("plugins/faceit-stats"),
+    );
+    Config {
+        enabled: vec!["plugin:faceit-stats".into()],
+        ..Config::default()
+    }
+    .save(&paths.config_file())
+    .unwrap();
+
+    // FACEIT's API, as the host would see it.
+    type Seen = Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>;
+    let seen: Seen = Arc::default();
+    let log = seen.clone();
+    let http =
+        stellar_runtime::HttpOverride(Arc::new(move |url: &str, headers: &[(String, String)]| {
+            log.lock().unwrap().push((url.to_owned(), headers.to_vec()));
+            let api = "https://open.faceit.com/data/v4/";
+            Ok(match url.strip_prefix(api).unwrap_or(url) {
+                "players?game=cs2&game_player_id=76561198000000001" => (
+                    200,
+                    json!({
+                        "player_id": "f00d-1",
+                        "nickname": "ada_frags",
+                        "country": "gb",
+                        "faceit_url": "https://www.faceit.com/{lang}/players/ada_frags",
+                        "games": { "cs2": { "skill_level": 8, "faceit_elo": 2145 } }
+                    })
+                    .to_string(),
+                ),
+                "players/f00d-1/stats/cs2" => (
+                    200,
+                    json!({ "lifetime": {
+                        "Matches": "1204", "Win Rate %": "54", "Average K/D Ratio": "1.21",
+                        "Average Headshots %": "48", "Recent Results": ["1", "0", "1", "1", "0"],
+                        "segments": "dropped before caching"
+                    }})
+                    .to_string(),
+                ),
+                _ => (404, r#"{"errors":[{"message":"not found"}]}"#.into()),
+            })
+        }));
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+        http: Some(http),
+    })
+    .unwrap();
+
+    // No key yet: the card asks for one, and nothing is requested.
+    let (_a, page) = kit::open_page(
+        &test,
+        &fixtures.url("/steamcommunity.com/profiles/76561198000000001"),
+    )
+    .await;
+    let card =
+        "document.querySelector('.profile_rightcol > [data-stellar-plugin=\"faceit-stats\"]')";
+    let sr = format!("{card}.shadowRoot");
+    kit::eventually(
+        &page,
+        &format!("!!({card} && {sr}.querySelector('input[type=password]'))"),
+        json!(true),
+    )
+    .await;
+    assert!(seen.lock().unwrap().is_empty());
+
+    // A malformed key is refused in the card; a real-looking one is saved and used.
+    let submit = |key: &str| {
+        format!(
+            "(() => {{ const r = {sr}; r.querySelector('input').value = '{key}'; \
+             r.querySelector('form').requestSubmit(); return true; }})()"
+        )
+    };
+    kit::eval(&page, &submit("nope")).await;
+    kit::eventually(
+        &page,
+        &format!("{sr}.querySelector('.err') !== null"),
+        json!(true),
+    )
+    .await;
+    let key = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+    kit::eval(&page, &submit(key)).await;
+    kit::eventually(
+        &page,
+        &format!("{sr}.querySelector('.elo') && {sr}.querySelector('.elo').textContent"),
+        json!("2,145ELO"),
+    )
+    .await;
+    let shown = probe(
+        &page,
+        &format!(
+            "{{ level: {sr}.querySelector('.level').textContent, \
+               nick: {sr}.querySelector('.nick').textContent, \
+               link: {sr}.querySelector('.nick').href, \
+               stats: [...{sr}.querySelectorAll('dd')].map((d) => d.textContent), \
+               recent: [...{sr}.querySelectorAll('.recent b')].map((b) => b.textContent).join('') }}"
+        ),
+    )
+    .await;
+    assert_eq!(
+        shown,
+        json!({
+            "level": "8",
+            "nick": "ada_frags ↗",
+            "link": "https://www.faceit.com/en/players/ada_frags",
+            "stats": ["1,204", "54%", "1.21", "48%"],
+            "recent": "WLWWL",
+        })
+    );
+    kit::pixel(&page, 0, 0, Some("faceit-stats.png")).await;
+
+    // Only FACEIT's API was asked, always with the user's key.
+    {
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        for (url, headers) in seen.iter() {
+            assert!(url.starts_with("https://open.faceit.com/data/v4/"), "{url}");
+            assert!(headers.contains(&("authorization".into(), format!("Bearer {key}"))));
+        }
+    }
+    let stored = std::fs::read_to_string(paths.state().join("storage/faceit-stats.json")).unwrap();
+    assert!(
+        stored.contains(key) && !stored.contains("segments"),
+        "{stored}"
+    );
+
+    // A vanity URL: the SteamID comes from the page; this one has no FACEIT account.
+    let (_b, vanity) = kit::open_page(&test, &fixtures.url("/steamcommunity.com/id/ada")).await;
+    kit::eventually(
+        &vanity,
+        &format!("{sr}.querySelector('.note') && {sr}.querySelector('.note').textContent"),
+        json!("No FACEIT CS2 account is linked to this Steam profile."),
+    )
+    .await;
+    assert!(
+        seen.lock()
+            .unwrap()
+            .iter()
+            .any(|(u, _)| u.ends_with("game_player_id=76561198000000002")),
+        "read from g_rgProfileData"
+    );
+
+    // A profile's sub-page and Steam's own UI get no card.
+    let (_c, games) = kit::open_page(
+        &test,
+        &fixtures.url("/steamcommunity.com/profiles/76561198000000001/games"),
+    )
+    .await;
+    let (_d, library) = kit::open_page(&test, &fixtures.url("/library")).await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    for p in [&games, &library] {
+        assert_eq!(
+            kit::eval(
+                p,
+                "document.querySelectorAll('[data-stellar-plugin]').length"
+            )
+            .await,
+            json!(0)
+        );
+    }
+    host.shutdown().await;
+}

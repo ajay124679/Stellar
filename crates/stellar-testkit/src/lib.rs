@@ -155,6 +155,20 @@ pub struct Fixtures {
     pub origin: String,
 }
 
+/// The parts of a Steam Community profile that plugins look for: the two
+/// columns, and the profile data Steam puts in a script (vanity URLs carry
+/// no SteamID in the path).
+const PROFILE_PAGE: &str = r#"<style>body{background:#1b2838;color:#c6d4df;font:13px Arial,sans-serif}
+.profile_page{display:grid;grid-template-columns:1fr 268px;gap:24px;max-width:960px;margin:0 auto;padding:24px}
+.profile_header{grid-column:1/-1;display:flex;gap:16px;align-items:center;padding:16px;background:#171a21}
+.avatar{width:80px;height:80px;background:linear-gradient(135deg,#66c0f4,#1a44c2)}
+.persona{font-size:24px;color:#fff}.profile_leftcol{background:rgb(0 0 0 / .2);padding:16px;min-height:300px}
+.profile_count_link{padding:6px 0;color:#8f98a0}</style>
+<script>g_rgProfileData = {"url":"https://steamcommunity.com/id/ada/","steamid":"76561198000000002","personaname":"Ada"};</script>
+<div class="profile_page"><div class="profile_header"><div class="avatar"></div><div class="persona">Ada</div></div>
+<div class="profile_leftcol"><h2>Recent Activity</h2><p>Counter-Strike 2 · 41.6 hrs on record</p></div>
+<div class="profile_rightcol"><div class="profile_count_link">Games 128</div><div class="profile_count_link">Friends 42</div></div></div>"#;
+
 impl Fixtures {
     pub async fn start() -> Fixtures {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -173,13 +187,18 @@ impl Fixtures {
                         p if p.starts_with("/bigpicture") => {
                             ("Steam Big Picture Mode", "<div class=\"bp\">BP</div>")
                         }
+                        // A Steam Community profile, as served under its real host
+                        // name in the path so `url:steamcommunity.com/...` targets match.
+                        p if p.starts_with("/steamcommunity.com/") => {
+                            ("Steam Community :: Ada", PROFILE_PAGE)
+                        }
                         _ => (
                             "Steam",
                             "<div class=\"libraryroot\"><h1>Library</h1><button id=\"install\" onclick=\"this.dataset.clicked='yes'\">Install Game</button></div>",
                         ),
                     };
                     let html = format!(
-                        "<!doctype html><html><head><title>{title}</title><style>html,body{{margin:0;height:100%;background:rgb(255,255,255)}}h1{{margin:0}}</style></head><body>{body}</body></html>"
+                        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title><style>html,body{{margin:0;height:100%;background:rgb(255,255,255)}}h1{{margin:0}}</style></head><body>{body}</body></html>"
                     );
                     let resp = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
