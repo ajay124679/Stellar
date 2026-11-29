@@ -14,6 +14,23 @@
  *
  * Tunable: --aurora-glow (0–1, default 0.6), set by Theme Tuner.
  */
+/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+html[data-stellar-themes~="aurora"] {
+  --st-background: 6, 12, 14;
+  --st-color-1: 10, 19, 22;
+  --st-color-2: 15, 28, 32;
+  --st-color-3: 12, 23, 27;
+  --st-color-4: 13, 25, 29;
+  --st-color-5: 28, 48, 52;
+  --st-color-6: 25, 44, 48;
+  --st-accent-1: 127, 220, 196;
+  --st-accent-2: 160, 232, 214;
+  --st-blue: 60, 160, 140;
+  --st-blue-hover: 80, 180, 158;
+  --st-green: 52, 170, 130;
+  --st-green-hover: 70, 188, 148;
+}
+
 html[data-stellar-themes~="aurora"] {
   accent-color: #7fdcc4;
   caret-color: #7fdcc4;

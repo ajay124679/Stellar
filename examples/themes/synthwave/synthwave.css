@@ -19,6 +19,23 @@
  *
  * Tunable: --synthwave-glow (0–1, default 0.5), set by Theme Tuner.
  */
+/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+html[data-stellar-themes~="synthwave"] {
+  --st-background: 14, 6, 24;
+  --st-color-1: 22, 10, 36;
+  --st-color-2: 32, 14, 52;
+  --st-color-3: 26, 11, 42;
+  --st-color-4: 28, 12, 46;
+  --st-color-5: 56, 26, 86;
+  --st-color-6: 50, 22, 78;
+  --st-accent-1: 255, 79, 216;
+  --st-accent-2: 57, 230, 255;
+  --st-blue: 123, 61, 255;
+  --st-blue-hover: 142, 86, 255;
+  --st-green: 230, 60, 190;
+  --st-green-hover: 245, 90, 205;
+}
+
 html[data-stellar-themes~="synthwave"] {
   --sw-pink: #ff4fd8;
   --sw-orange: #ff9a3d;

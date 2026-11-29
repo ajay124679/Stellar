@@ -18,6 +18,23 @@
  * Tunable: --oled-art (0.4–1, default 0.88), artwork brightness, set by
  * Theme Tuner.
  */
+/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+html[data-stellar-themes~="oled"] {
+  --st-background: 0, 0, 0;
+  --st-color-1: 0, 0, 0;
+  --st-color-2: 10, 10, 10;
+  --st-color-3: 4, 4, 4;
+  --st-color-4: 6, 6, 6;
+  --st-color-5: 28, 28, 28;
+  --st-color-6: 22, 22, 22;
+  --st-accent-1: 235, 235, 235;
+  --st-accent-2: 200, 200, 200;
+  --st-blue: 50, 50, 50;
+  --st-blue-hover: 70, 70, 70;
+  --st-green: 30, 120, 70;
+  --st-green-hover: 40, 140, 84;
+}
+
 html[data-stellar-themes~="oled"] {
   --oled-line: rgb(255 255 255 / 0.09);
   --oled-line-strong: rgb(255 255 255 / 0.2);

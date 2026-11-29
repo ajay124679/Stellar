@@ -3,7 +3,31 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.5.0]
+## [0.6.0]
+
+### Changed
+
+- **Every theme is now a full theme** built on SpaceTheme's layout: Glacier, Nebula,
+  Noir, Snowfall, Deep Space, Aurora, OLED, Synthwave, Sakura, Afterglow and Classic XP.
+  Each keeps its own palette and effects on top of the redesigned layout. As full
+  themes, only one is on at a time, and the app offers a Steam restart after a switch.
+- **Classic XP** sits on SpaceTheme's layout too, with its glass chrome, buttons and
+  light/dark modes on top.
+- **Instant** and **System Type** are now add-ons. They aren't looks, so they stack on
+  any full theme.
+- The installer's starter look is SpaceTheme, the Command Palette and the Session Clock.
+- **Stellar reaches every Steam window**, including any Steam reports on its debug port as
+  a `webview` rather than a `page`, so themes apply everywhere Steam draws its interface.
+  The in-game overlay stays off-limits.
+
+### Added
+
+- **`extends` in a theme's manifest.** `extends = "spacetheme"` makes Stellar load that
+  theme's CSS first and this theme's own on top, so full themes share one layout instead
+  of copying it. It's one level deep, and `stellar inspect` warns if the base isn't
+  installed. Afterglow went from a 1 MB copy of SpaceTheme to one stylesheet.
+
+## [0.5.0] (2026-11-29)
 
 ### Added
 

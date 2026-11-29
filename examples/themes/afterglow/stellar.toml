@@ -1,0 +1,18 @@
+manifest = 1
+id = "afterglow"
+kind = "theme"
+name = "Afterglow"
+version = "0.4.0"
+authors = ["Stellar contributors"]
+description = "A calm, warm dark Steam with one violet accent, a violet pill Play button, rounder corners and soft amber light. Inspired by hatewxb's Aika (no Aika code). Glow adjustable with Theme Tuner. A full theme on SpaceTheme's layout: one at a time, best after a Steam restart. Needs the SpaceTheme theme installed (it is by default). The layout uses Steam's internal class names, so a Steam update can break parts until it's refreshed."
+license = "MIT"
+exclusive = true
+extends = "spacetheme"
+
+[compat]
+stellar = ">=0.6, <1"
+steam-profiles = ["steam-react-2023"]
+
+[[inject]]
+targets = ["*"]
+css = ["afterglow.css"]

@@ -312,3 +312,55 @@ fn theme_css_is_bundled_with_its_imports_and_assets() {
         "{css}"
     );
 }
+
+#[test]
+fn a_theme_can_build_on_another() {
+    let (_d, paths) = home();
+    theme(&paths, "layout", r#"["main-window"]"#, ".layout{}");
+    let skin = |id: &str, base: &str| {
+        let dir = paths.themes().join(id);
+        write(
+            &dir.join("stellar.toml"),
+            &format!(
+                "manifest = 1\nid = \"{id}\"\nkind = \"theme\"\nname = \"{id}\"\nversion = \"1.0.0\"\nexclusive = true\nextends = \"{base}\"\n\n[[inject]]\ntargets = [\"*\"]\ncss = [\"skin.css\"]\n"
+            ),
+        );
+        write(&dir.join("skin.css"), &format!(".{id}{{}}"));
+    };
+    skin("ice", "layout");
+    skin("orphan", "nothing-here");
+    let lib = Library::scan(&paths, "x");
+
+    let cfg = Config {
+        enabled: vec!["theme:ice".into()],
+        ..Config::default()
+    };
+    let sets = compile_themes(&lib, &cfg);
+    let ice = sets.iter().find(|s| s.id == "theme:ice").unwrap();
+    let css: Vec<&str> = ice
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Injection::Style { css, .. } => css.lines().last(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        css,
+        vec![".layout{}", ".ice{}"],
+        "the base first, the theme's own last"
+    );
+    assert!(ice.items[0].applies_to(PageKind::MainWindow, "", ""));
+    assert!(
+        !ice.items[0].applies_to(PageKind::FriendsList, "", ""),
+        "base keeps its targets"
+    );
+
+    let orphan = lib.get("theme:orphan").unwrap();
+    assert!(
+        orphan
+            .warnings
+            .iter()
+            .any(|w| w.0.contains("isn't installed"))
+    );
+}

@@ -139,11 +139,23 @@ try {
 
   await page.click('.nav a[data-route="library"]');
   const sw = page.locator('.pkg[data-id="theme:glacier"] .switch');
+  // Glacier is a full theme: switching it either way offers a Steam restart.
+  const later = async () => {
+    await page.waitForSelector('.modal .btn-primary', { timeout: 5000 });
+    const fresh = await page.evaluate(() => ({ title: document.querySelector('#modal-title').textContent, primary: document.querySelector('.modal .btn-primary').textContent }));
+    await page.getByRole('button', { name: 'Later' }).click();
+    await page.waitForFunction(() => document.querySelector('#scrim').hidden);
+    return fresh;
+  };
   await sw.click();
   await page.waitForFunction(() => document.querySelector('.pkg[data-id="theme:glacier"] .switch').getAttribute('aria-checked') === 'false');
+  const off = await later();
   await sw.click();
   await page.waitForFunction(() => document.querySelector('.pkg[data-id="theme:glacier"] .chip[data-state="active"]'));
+  const on = await later();
   check(true, 'theme toggles off and on through the daemon');
+  check(off.title.startsWith('Restart Steam to finish removing') && on.title.startsWith('Restart Steam to finish switching') && on.primary === 'Restart Steam', `full theme: switching offers a restart (${on.title})`);
+  check(await page.locator('.pkg[data-id="theme:glacier"] .chip[data-full]').count() === 1, 'full theme: marked in the Library');
 
   await page.click('.nav a[data-route="trust"]');
   await page.click('[data-view="trust"] .pending-row button');

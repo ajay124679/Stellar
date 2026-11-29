@@ -4,7 +4,7 @@ kind = "theme"
 name = "Instant"
 version = "0.3.0"
 authors = ["Stellar contributors"]
-description = "Makes Steam feel snappier by removing UI transitions and animations everywhere. Also stills other animated themes (that is the point)."
+description = "Makes Steam feel snappier by removing UI transitions and animations everywhere. Also stills other animated themes (that is the point). An add-on: works on top of any full theme."
 license = "MIT"
 
 [compat]

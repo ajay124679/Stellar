@@ -7,7 +7,8 @@ Microsoft (see `LICENSE-3rdParty.md`). Ported from SpaceTheme `a4a32ec 2026-11-2
 `tools/ports/spacetheme.py`; the stylesheets are SpaceTheme's own, unchanged.
 
 It's a **full theme**: turning it on turns other full themes off, and Steam looks right
-after a restart (the Stellar app offers one).
+after a restart (the Stellar app offers one). Stellar's other full themes build on this
+layout with `extends = "spacetheme"`, so keep it installed.
 
 ## Not ported
 

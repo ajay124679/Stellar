@@ -94,6 +94,11 @@ pub struct Manifest {
     /// Steam restart. Themes only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exclusive: bool,
+    /// Build on another installed theme (its id): that theme's CSS is
+    /// injected first, then this one's, which wins ties. Lets full themes
+    /// share one layout instead of copying it. Themes only, one level deep.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extends: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -248,6 +253,14 @@ impl Manifest {
                 "tested on Steam UI profile(s) {}; current is {steam_profile} — selectors may be stale",
                 self.compat.steam_profiles.join(", ")
             )));
+        }
+        if self.extends.is_some() && self.kind != Kind::Theme {
+            w.push(Warning(
+                "`extends` applies to themes only; it has no effect on a plugin".into(),
+            ));
+        }
+        if self.extends.as_deref() == Some(self.id.as_str()) {
+            w.push(Warning("a theme can't extend itself".into()));
         }
         if self.exclusive && self.kind != Kind::Theme {
             w.push(Warning(

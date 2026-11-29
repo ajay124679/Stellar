@@ -118,6 +118,31 @@ exclusive = true   # a full theme: one at a time
 * **Expect upkeep.** Redesigning Steam's layout means targeting its generated class names.
   Say so in your description, and update the theme after Steam updates.
 
+### Building on another theme
+
+A full theme can reuse another theme's layout instead of copying it:
+
+```toml
+exclusive = true
+extends = "spacetheme"   # load SpaceTheme's CSS first, then mine
+```
+
+Stellar injects the base theme's stylesheets (with their own targets) before yours, so
+your rules win ties. That's how Stellar's own themes share SpaceTheme's layout. Each
+theme's own stylesheet mostly sets SpaceTheme's palette variables:
+
+```css
+html[data-stellar-themes~="frost"] {
+  --st-background: 6, 10, 18;      /* r, g, b */
+  --st-color-2: 15, 24, 40;        /* panels and cards */
+  --st-accent-1: 159, 216, 255;    /* links, the current tab */
+  --st-green: 60, 150, 210;        /* the Play button */
+}
+```
+
+It's one level deep: the base can't itself extend another theme. If the base isn't
+installed, `stellar inspect` says so and only your own CSS applies.
+
 ### Porting a Millennium theme
 
 Many Millennium themes are mostly CSS, organised the way Stellar now bundles it.

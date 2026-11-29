@@ -8,6 +8,23 @@
  *
  * Tunable: --nebula-tint (0–0.8, default 0.5), set by the Theme Tuner plugin.
  */
+/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+html[data-stellar-themes~="nebula"] {
+  --st-background: 10, 8, 24;
+  --st-color-1: 17, 14, 38;
+  --st-color-2: 25, 21, 54;
+  --st-color-3: 20, 17, 45;
+  --st-color-4: 22, 18, 48;
+  --st-color-5: 44, 38, 84;
+  --st-color-6: 40, 34, 76;
+  --st-accent-1: 168, 156, 255;
+  --st-accent-2: 138, 124, 240;
+  --st-blue: 91, 124, 250;
+  --st-blue-hover: 112, 142, 252;
+  --st-green: 128, 112, 240;
+  --st-green-hover: 148, 134, 248;
+}
+
 html[data-stellar-themes~="nebula"]::after {
   content: "";
   position: fixed;

@@ -167,8 +167,8 @@ Section "Example themes and plugins" SecExamples
   ; A starter look, on first install only, so a reinstall never re-enables
   ; something you turned off.
   ${If} $FreshConfig == 1
-    DetailPrint "Turning on Glacier, Nebula, Snowfall and the Command Palette..."
-    nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never enable glacier nebula snowfall command-palette session-clock'
+    DetailPrint "Turning on SpaceTheme, the Command Palette and the Session Clock..."
+    nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never enable spacetheme command-palette session-clock'
     Pop $2
   ${EndIf}
 SectionEnd

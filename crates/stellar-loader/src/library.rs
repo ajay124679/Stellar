@@ -110,6 +110,32 @@ impl Library {
                 }
             }
         }
+        // A theme that extends another needs it installed.
+        let missing: Vec<(usize, String)> = lib
+            .packages
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| {
+                let base = p.manifest.extends.as_ref()?;
+                if p.manifest.kind != Kind::Theme {
+                    return None;
+                }
+                match lib.get(&format!("theme:{base}")) {
+                    Some(b) if b.manifest.extends.is_some() => Some((
+                        i,
+                        format!("builds on `{base}`, which itself builds on another theme; only one level is supported, so only this theme's own CSS applies"),
+                    )),
+                    Some(_) => None,
+                    None => Some((
+                        i,
+                        format!("builds on the `{base}` theme, which isn't installed; only this theme's own CSS applies until it is"),
+                    )),
+                }
+            })
+            .collect();
+        for (i, message) in missing {
+            lib.packages[i].warnings.push(Warning(message));
+        }
         lib
     }
 

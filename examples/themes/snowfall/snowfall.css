@@ -11,6 +11,23 @@
  *
  * Tunable: --snowfall-opacity (0–1, default 0.7), set by the Theme Tuner plugin.
  */
+/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+html[data-stellar-themes~="snowfall"] {
+  --st-background: 7, 11, 20;
+  --st-color-1: 11, 17, 30;
+  --st-color-2: 17, 26, 44;
+  --st-color-3: 13, 20, 36;
+  --st-color-4: 14, 22, 39;
+  --st-color-5: 32, 46, 70;
+  --st-color-6: 29, 42, 64;
+  --st-accent-1: 205, 238, 255;
+  --st-accent-2: 159, 216, 255;
+  --st-blue: 70, 140, 200;
+  --st-blue-hover: 96, 160, 214;
+  --st-green: 70, 150, 200;
+  --st-green-hover: 94, 168, 214;
+}
+
 html[data-stellar-themes~="snowfall"] body::before,
 html[data-stellar-themes~="snowfall"] body::after {
   content: "";

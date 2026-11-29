@@ -4,7 +4,7 @@ kind = "theme"
 name = "System Type"
 version = "0.3.0"
 authors = ["Stellar contributors"]
-description = "Sets Steam in your operating system's own interface typeface (Segoe UI, SF Pro, Cantarell…), with crisper rendering. Code and monospace text are left alone."
+description = "Sets Steam in your operating system's own interface typeface (Segoe UI, SF Pro, Cantarell…), with crisper rendering. Code and monospace text are left alone. An add-on: works on top of any full theme."
 license = "MIT"
 
 [compat]

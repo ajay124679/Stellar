@@ -15,6 +15,23 @@
  *
  * Tunable: --sakura-petals (0–1, default 0.85), set by Theme Tuner.
  */
+/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+html[data-stellar-themes~="sakura"] {
+  --st-background: 18, 12, 16;
+  --st-color-1: 26, 18, 23;
+  --st-color-2: 38, 26, 33;
+  --st-color-3: 31, 21, 27;
+  --st-color-4: 33, 23, 29;
+  --st-color-5: 60, 42, 52;
+  --st-color-6: 54, 38, 47;
+  --st-accent-1: 255, 159, 195;
+  --st-accent-2: 255, 200, 220;
+  --st-blue: 214, 100, 150;
+  --st-blue-hover: 230, 120, 166;
+  --st-green: 220, 110, 160;
+  --st-green-hover: 236, 128, 174;
+}
+
 html[data-stellar-themes~="sakura"] {
   accent-color: #ff9fc3;
   caret-color: #ff9fc3;

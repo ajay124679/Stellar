@@ -1,9 +1,9 @@
 //! Every example theme and plugin in a live Chromium standing in for Steam,
 //! driven the way a person would use them.
 //!
-//! The original themes and every plugin run together. The newer themes each
-//! paint a full-window colour layer or particles on the same pseudo-elements
-//! as Nebula and Snowfall, so they're meant to be used one at a time: each is
+//! Themes are full themes, one at a time, built on SpaceTheme's layout; the
+//! add-ons (Instant, System Type) stack on any of them. So one full theme,
+//! both add-ons and every plugin run together, and then each full theme is
 //! switched on alone, checked, and switched off again.
 
 #![allow(clippy::unwrap_used)]
@@ -29,21 +29,32 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
+/// These tests each drive a Chromium and cycle through heavy stylesheets;
+/// run one at a time so a busy machine doesn't starve the others' waits.
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn examples() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
-/// Themes that share a full-window layer, so are tested one at a time.
-const SOLO_THEMES: [&str; 8] = [
+/// The full themes, tested one at a time.
+const SOLO_THEMES: [&str; 12] = [
     "afterglow",
     "aurora",
     "classic-xp",
     "deep-space",
+    "glacier",
+    "nebula",
+    "noir",
     "oled",
     "sakura",
+    "snowfall",
     "spacetheme",
     "synthwave",
 ];
+
+/// What runs together: one full theme, the add-ons, and every plugin.
+const TOGETHER_THEMES: [&str; 3] = ["instant", "snowfall", "system-type"];
 
 /// A Steam install with one game, for Install Size.
 fn fake_steam(root: &Path) {
@@ -76,6 +87,7 @@ async fn probe(page: &stellar_core::cdp::Session, expr: &str) -> Value {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn all_examples_work_together() {
+    let _serial = SERIAL.lock().await;
     let chrome = require_chrome!();
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::new(home.path());
@@ -86,11 +98,11 @@ async fn all_examples_work_together() {
         for e in std::fs::read_dir(examples().join(kind)).unwrap() {
             let dir = e.unwrap().path();
             let id = dir.file_name().unwrap().to_string_lossy().into_owned();
-            if SOLO_THEMES.contains(&id.as_str()) {
-                continue;
-            }
+            // Every package is installed (Snowfall builds on SpaceTheme).
             copy_dir(&dir, &paths.home.join(kind).join(&id));
-            ids.push(format!("{}:{id}", &kind[..kind.len() - 1]));
+            if kind == "plugins" || TOGETHER_THEMES.contains(&id.as_str()) {
+                ids.push(format!("{}:{id}", &kind[..kind.len() - 1]));
+            }
         }
     }
     let steam = tempfile::tempdir().unwrap();
@@ -154,9 +166,15 @@ async fn all_examples_work_together() {
     .unwrap()
     .clone();
     assert!(state.errors.is_empty(), "{:?}", state.errors);
-    assert_eq!(state.packages.len(), ids.len());
-    for p in &state.packages {
+    for id in &ids {
+        let p = state.packages.iter().find(|p| &p.id == id).unwrap();
         assert_eq!(p.state, "active", "{} is {}", p.id, p.state);
+        assert!(
+            p.warnings.is_empty() || p.id == "plugin:faceit-stats",
+            "{}: {:?}",
+            p.id,
+            p.warnings
+        );
     }
     kit::eventually(
         &page,
@@ -171,31 +189,23 @@ async fn all_examples_work_together() {
         "(document.documentElement.dataset.stellarThemes || '').split(' ').sort()",
     )
     .await;
-    assert_eq!(
-        themes,
-        json!([
-            "glacier",
-            "instant",
-            "nebula",
-            "noir",
-            "snowfall",
-            "system-type"
-        ])
-    );
+    assert_eq!(themes, json!(["instant", "snowfall", "system-type"]));
     let look = probe(&page, r#"{
-        nebula: [getComputedStyle(document.documentElement, '::after').mixBlendMode, getComputedStyle(document.documentElement, '::after').opacity],
-        noir: getComputedStyle(document.documentElement, '::before').mixBlendMode,
         snow: [getComputedStyle(document.body, '::before').animationName, getComputedStyle(document.body, '::after').animationName],
         snowStilledByInstant: getComputedStyle(document.body, '::before').animationDuration,
         font: getComputedStyle(document.body).fontFamily.split(',')[0],
+        palette: getComputedStyle(document.documentElement).getPropertyValue('--st-accent-1').trim(),
+        layout: [...document.querySelectorAll('style[data-stellar]')].some((s) => (s.dataset.stellar || s.id).includes('base-')),
     }"#)
     .await;
     assert_eq!(
-        look["nebula"],
-        json!(["soft-light", "0.5"]),
-        "Nebula blends, with Theme Tuner's stored tint"
+        look["layout"], true,
+        "SpaceTheme's layout comes in under Snowfall"
     );
-    assert_eq!(look["noir"], "saturation");
+    assert_eq!(
+        look["palette"], "205, 238, 255",
+        "with Snowfall's palette on top"
+    );
     assert_eq!(
         look["snow"],
         json!(["stellar-snowfall-far", "stellar-snowfall-near"])
@@ -333,7 +343,7 @@ async fn all_examples_work_together() {
         json!("0.5")
     );
     kit::eval(&page, "window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', code: 'KeyT', altKey: true, bubbles: true })); true").await;
-    kit::eventually(&page, "document.querySelector('[data-stellar-plugin=\"theme-tuner\"]').shadowRoot.querySelectorAll('input[type=range]').length", json!(3)).await;
+    kit::eventually(&page, "document.querySelector('[data-stellar-plugin=\"theme-tuner\"]').shadowRoot.querySelectorAll('input[type=range]').length", json!(1)).await;
 
     // No plugin threw.
     let errors: Vec<_> = host
@@ -377,6 +387,7 @@ async fn all_examples_work_together() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
+    let _serial = SERIAL.lock().await;
     let chrome = require_chrome!();
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::new(home.path());
@@ -441,29 +452,70 @@ async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
         let expect = |key: &str, want: Value| {
             assert_eq!(look[key], want, "{id}: {key} in {look:#}");
         };
+        // Every full theme but SpaceTheme itself builds on SpaceTheme's layout.
+        expect("layout", json!(true));
+        let accent = |want: &str| expect("stAccent", json!(want));
         match id {
-            "deep-space" => {
-                expect("after", json!(["screen", "0.6"]));
-                expect("primaryImage", json!(true));
-            }
-            "afterglow" => {
-                // SpaceTheme's layout with Afterglow's palette and warm light on top.
-                expect("after", json!(["screen", "0.7"]));
-                expect("stAccent", json!("180, 155, 255"));
-                expect("stRadius", json!("12px"));
-            }
             "spacetheme" => {
-                expect("stAccent", json!("102, 108, 255"));
+                accent("102, 108, 255");
                 expect("stRadius", json!("8px"));
             }
+            "afterglow" => {
+                accent("180, 155, 255");
+                expect("stRadius", json!("12px"));
+                expect("after", json!(["screen", "0.7"]));
+            }
+            "aurora" => {
+                accent("127, 220, 196");
+                expect("after", json!(["screen", "0.6"]));
+                expect("afterAnimation", json!("stellar-aurora-drift"));
+            }
+            "deep-space" => {
+                accent("143, 124, 255");
+                expect("after", json!(["screen", "0.6"]));
+            }
+            "glacier" => accent("159, 216, 255"),
+            "nebula" => {
+                accent("168, 156, 255");
+                expect("after", json!(["soft-light", "0.5"]));
+            }
+            "noir" => {
+                accent("235, 235, 235");
+                expect("before", json!("saturation"));
+            }
+            "oled" => {
+                accent("235, 235, 235");
+                expect("bodyBg", json!("rgb(0, 0, 0)"));
+                expect("uiBg", json!("rgb(0, 0, 0)"));
+            }
+            "sakura" => {
+                accent("255, 159, 195");
+                expect(
+                    "petals",
+                    json!(["stellar-sakura-far", "stellar-sakura-near"]),
+                );
+            }
+            "snowfall" => {
+                accent("205, 238, 255");
+                expect(
+                    "petals",
+                    json!(["stellar-snowfall-far", "stellar-snowfall-near"]),
+                );
+            }
+            "synthwave" => {
+                accent("255, 79, 216");
+                expect("after", json!(["screen", "0.5"]));
+            }
             "classic-xp" => {
-                // Light: Steam inverted, pictures and the title bar turned back.
+                // Light: Steam inverted, pictures and the glass chrome turned
+                // back; SpaceTheme's palette written pre-inverted.
+                accent("87, 166, 255");
                 expect("font", json!("Segoe UI"));
                 expect("uiFilter", json!("invert(1) hue-rotate(180deg)"));
                 expect("titleFilter", json!("invert(1) hue-rotate(180deg)"));
                 expect("buttonRadius", json!("3px"));
                 expect("buttonColor", json!("rgb(0, 0, 0)")); // an island: true colours
-                // Dark, as Theme Tuner sets it: no inversion, charcoal faces.
+                // Dark, as Theme Tuner sets it: no inversion, navy palette.
                 kit::eval(
                     &page,
                     "document.documentElement.style.setProperty('--classic-xp-dark', '1'); true",
@@ -473,30 +525,12 @@ async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
                 assert_eq!(dark["uiFilter"], json!("none"), "{dark:#}");
                 assert_eq!(dark["titleFilter"], json!("none"));
                 assert_eq!(dark["buttonColor"], json!("rgb(238, 242, 247)"));
+                assert_eq!(dark["stAccent"], json!("120, 186, 255"));
                 kit::eval(
                     &page,
                     "document.documentElement.style.removeProperty('--classic-xp-dark'); true",
                 )
                 .await;
-            }
-            "aurora" => {
-                expect("after", json!(["screen", "0.6"]));
-                expect("afterAnimation", json!("stellar-aurora-drift"));
-            }
-            "oled" => {
-                expect("bodyBg", json!("rgb(0, 0, 0)"));
-                expect("uiBg", json!("rgb(0, 0, 0)"));
-                expect("primaryBg", json!("rgb(242, 242, 242)"));
-            }
-            "synthwave" => {
-                expect("after", json!(["screen", "0.5"]));
-                expect("primaryImage", json!(true));
-            }
-            "sakura" => {
-                expect(
-                    "petals",
-                    json!(["stellar-sakura-far", "stellar-sakura-near"]),
-                );
             }
             other => panic!("no checks for {other}"),
         }
@@ -536,7 +570,9 @@ const SIGNATURE: &str = r#"(() => {
     playStyle: s('play').fontStyle,
     titleImage: s('title').backgroundImage,
     uiFilter: s('ui').filter,
-    stAccent: getComputedStyle(html).getPropertyValue('--st-accent-1').trim() || null,
+    stAccent: getComputedStyle(document.body).getPropertyValue('--st-accent-1').trim() || null,
+    before: getComputedStyle(html, '::before').content === 'none' ? null : getComputedStyle(html, '::before').mixBlendMode,
+    layout: [...document.querySelectorAll('style[data-stellar]')].some((st) => (st.dataset.stellar || st.id).includes('src-css-regular.css')),
     stRadius: getComputedStyle(html).getPropertyValue('--st-border-radius').trim() || null,
     titleFilter: s('title').filter,
   };
@@ -544,6 +580,7 @@ const SIGNATURE: &str = r#"(() => {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn faceit_stats_on_a_community_profile() {
+    let _serial = SERIAL.lock().await;
     use std::sync::{Arc, Mutex};
     let chrome = require_chrome!();
     let home = tempfile::tempdir().unwrap();

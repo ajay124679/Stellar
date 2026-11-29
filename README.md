@@ -63,6 +63,8 @@ Stellar and Steam is exactly as it was.
 <details>
 <summary><b>The looks:</b> Classic XP (light and dark), Deep Space, OLED, Aurora, Synthwave, Sakura, Install Size and FACEIT Stats</summary>
 <br>
+<sub>These show each theme's colours and effects on a test page. In Steam, every theme also brings SpaceTheme's redesigned layout, which needs Steam's real interface to show.</sub>
+<br>
 <table>
   <tr>
     <td width="50%"><img src="docs/media/theme-classic-xp.webp" alt="Classic XP: a dark glass title bar, glossy pill tabs with Library glowing blue, round blue back and forward buttons, a light content area, a green glossy Play button and a glass bottom bar"></td>
@@ -163,40 +165,38 @@ If something doesn't connect, `stellar doctor` checks each step and says which o
 Twenty-one examples, all tested end to end. Only FACEIT Stats uses the network, and none reads
 cookies. Details are in the [catalogue](examples/README.md).
 
-**Themes.** The first six need no Steam class names at all and stack freely.
+**Full themes.** Every theme redesigns all of Steam, its layout, buttons and controls,
+not just its colours. They're built on the [SpaceTheme](https://github.com/SpaceTheme/Steam)
+layout (by SpaceEnergy, MIT, ported), and each has its own palette and effects on top.
+Only one is on at a time: turning one on turns the others off. The app then offers to
+restart Steam, because Steam only lays itself out again on a fresh start. The layout
+reaches Steam's controls through its internal class names, so a Steam update can return
+parts to Steam's look until the theme is refreshed.
 
 | Theme | What it does |
 |---|---|
-| **Glacier** | Frosted scrollbars, icy selection and focus rings, cooler type |
-| **Nebula** | A deep-space violet and blue colour grade over every window |
+| **SpaceTheme** | SpaceTheme itself: a dark, modular redesign with a reshaped sidebar, title bar, library home, game pages and friends list |
+| **Classic XP** | The glossy late-2000s Windows look: a glass title bar, pill tabs with the current one glowing blue, round glass back and forward buttons, a glass bottom bar, Vista-style buttons, a green Play button and a light content area. Light, or dark in Theme Tuner. No Microsoft artwork |
+| **Afterglow** | A calm, warm dark with one violet accent, a violet pill Play button, rounder corners and soft amber light. Inspired by [Aika](https://github.com/hatewxb/Aika) (no Aika code) |
+| **Glacier** | Deep navy panels, ice-blue accents, frosted scrollbars and visible focus rings |
+| **Nebula** | Violet and blue panels with a soft deep-space colour grade over every window |
+| **Deep Space** | Near-black with a faint starfield and a violet-blue accent |
 | **Noir** | Fully monochrome, game art included |
-| **Snowfall** | Two layers of drifting snow. Pure CSS, click-through, stops under reduced motion |
+| **OLED** | True black everywhere, hairline borders and slightly dimmed artwork |
+| **Aurora** | Dark teal with slow green and violet aurora light across the top |
+| **Synthwave** | Deep purple with a neon sunset glow, a faint horizon grid and a hot-pink Play button |
+| **Snowfall** | Icy navy with two layers of drifting snow |
+| **Sakura** | Dusky rose with cherry blossom petals drifting down |
+
+The animated effects (snow, petals, aurora) are pure CSS, click-through, and still when you
+prefer reduced motion.
+
+**Add-ons** work on top of any full theme:
+
+| Add-on | What it does |
+|---|---|
 | **Instant** | Turns off Steam's UI animations so it feels snappier |
 | **System Type** | Uses your operating system's font everywhere |
-
-**Full themes** redesign all of Steam: its layout, buttons and controls, not just its
-colours. Only one is on at a time (turning one on turns the others off), and the app
-offers to restart Steam after you switch, because Steam only lays itself out again on a
-fresh start. They reshape Steam's own controls through its internal class names, so a
-Steam update can return parts to Steam's look until the theme is refreshed.
-
-| Theme | What it does |
-|---|---|
-| **SpaceTheme** | [SpaceTheme](https://github.com/SpaceTheme/Steam) by SpaceEnergy (MIT), ported: a dark, modular redesign with a reshaped sidebar, title bar, library home, game pages and friends list |
-| **Afterglow** | SpaceTheme's layout in a calm, warm dark with one violet accent, a violet pill Play button, rounder corners and soft amber light. Inspired by [Aika](https://github.com/hatewxb/Aika) (no Aika code) |
-| **Classic XP** | Steam in the glossy style of the late-2000s Windows desktop: a glass title bar, pill tabs with the current one glowing blue, round glass back and forward buttons, a glass bottom bar, Vista-style buttons, a green Play button and a light content area. Light, or dark in Theme Tuner. No Microsoft artwork |
-
-**Looks.** Whole-window colour layers and effects: use one at a time, plus any of the six
-themes above. Where they restyle buttons and panels, they use Steam's readable class names
-(`DialogButton`, `TitleBar`, …), and those touches simply stop if Steam renames them.
-
-| Theme | What it does |
-|---|---|
-| **Deep Space** | Near-black space, a faint starfield, rounded modular panels and a violet-blue accent |
-| **Aurora** | Slow green and violet aurora light drifting across the top |
-| **OLED** | True black surfaces, hairline borders and slightly dimmed artwork |
-| **Synthwave** | A neon sunset glow, a faint horizon grid and cyan focus |
-| **Sakura** | Cherry blossom petals drifting down, in pure CSS |
 
 **Plugins**
 

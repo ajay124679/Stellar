@@ -3,10 +3,9 @@
 full theme.
 
     python3 tools/ports/spacetheme.py <SpaceTheme checkout> [out dir]
-    python3 tools/ports/spacetheme.py <SpaceTheme checkout> --variant afterglow
 
-A variant is a full theme of its own built on SpaceTheme's layout: the port,
-plus `tools/ports/variants/<name>.css` layered on top.
+Other full themes build on the port with `extends = "spacetheme"` in their
+stellar.toml, so they share it instead of copying it.
 
 Re-run it after SpaceTheme updates for a new Steam release. It:
 
@@ -34,39 +33,22 @@ ROOT = Path(__file__).resolve().parents[2]
 
 FULL = ("A full theme: one at a time, best after a Steam restart. Uses Steam's internal "
         "class names, so a Steam update can break parts until the port is refreshed.")
-VARIANTS = {
-    None: {
-        "id": "spacetheme",
-        "name": "SpaceTheme",
-        "authors": ["SpaceEnergy (SpaceTheme)", "Stellar contributors (port)"],
-        "description": "SpaceTheme for Steam, ported to Stellar: a dark, modular redesign of the whole "
-                       "client, with a reshaped sidebar, title bar, library home, game pages, buttons and "
-                       "friends list. " + FULL,
-    },
-    "afterglow": {
-        "id": "afterglow",
-        "name": "Afterglow",
-        "authors": ["Stellar contributors", "SpaceEnergy (SpaceTheme layout)"],
-        "description": "A calm, warm dark redesign of the whole client: SpaceTheme's modular layout in "
-                       "warm near-black, with one violet accent, a violet pill Play button, rounder "
-                       "corners and soft amber light. Inspired by hatewxb's Aika (no Aika code). "
-                       "Glow is adjustable with Theme Tuner. " + FULL,
-    },
+META = {
+    "id": "spacetheme",
+    "name": "SpaceTheme",
+    "authors": ["SpaceEnergy (SpaceTheme)", "Stellar contributors (port)"],
+    "description": "SpaceTheme for Steam, ported to Stellar: a dark, modular redesign of the whole "
+                   "client, with a reshaped sidebar, title bar, library home, game pages, buttons and "
+                   "friends list. " + FULL,
 }
+
 
 
 def main() -> None:
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    args = sys.argv[1:]
-    variant = None
-    if "--variant" in args:
-        i = args.index("--variant")
-        variant = args[i + 1]
-        del args[i:i + 2]
-    src = Path(args[0]).resolve()
-    default_out = ROOT / "examples/themes" / (variant or "spacetheme")
-    out = Path(args[1]).resolve() if len(args) > 1 else default_out
+    src = Path(sys.argv[1]).resolve()
+    out = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else ROOT / "examples/themes/spacetheme"
     skin = json.loads((src / "skin.json").read_text(encoding="utf-8-sig"))
     commit = subprocess.run(
         ["git", "-C", str(src), "log", "-1", "--format=%h %cs"], capture_output=True, text=True
@@ -195,13 +177,7 @@ def main() -> None:
         for css in files:
             add(window.get(affects, ["*"]), css)
 
-    if variant:
-        shutil.copy2(ROOT / "tools/ports/variants" / f"{variant}.css", out / f"{variant}.css")
-        # Its own block, last: later blocks win the cascade.
-        order.append(("variant",))
-        blocks[("variant",)] = [f"{variant}.css"]
-
-    meta = VARIANTS.get(variant, VARIANTS[None])
+    meta = META
     version = skin.get("version", "1.0.0")
     toml = [
         "manifest = 1",
@@ -222,23 +198,22 @@ def main() -> None:
     for key in order:
         if not blocks[key]:
             continue
-        targets = ("*",) if key == ("variant",) else key
+        targets = key
         toml += ["", "[[inject]]", "targets = [" + ", ".join(f'"{t}"' for t in targets) + "]",
                  "css = [" + ", ".join(f'"{c}"' for c in blocks[key]) + "]"]
     (out / "stellar.toml").write_text("\n".join(toml) + "\n", encoding="utf-8")
 
-    readme_title = "SpaceTheme for Stellar" if not variant else meta["name"] + ", on SpaceTheme's layout"
-    readme_lead = "" if not variant else "`" + variant + ".css` is this theme's own layer; everything else is SpaceTheme.\n"
-    (out / "README.md").write_text(f"""# {readme_title}
+    (out / "README.md").write_text(f"""# SpaceTheme for Stellar
 
-{readme_lead}
+
 [SpaceTheme for Steam](https://github.com/SpaceTheme/Steam) by SpaceEnergy, ported to
 Stellar. SpaceTheme is MIT-licensed (see `LICENSE`); its Fluent icons are MIT, by
 Microsoft (see `LICENSE-3rdParty.md`). Ported from SpaceTheme `{commit}` by
 `tools/ports/spacetheme.py`; the stylesheets are SpaceTheme's own, unchanged.
 
 It's a **full theme**: turning it on turns other full themes off, and Steam looks right
-after a restart (the Stellar app offers one).
+after a restart (the Stellar app offers one). Stellar's other full themes build on this
+layout with `extends = "spacetheme"`, so keep it installed.
 
 ## Not ported
 

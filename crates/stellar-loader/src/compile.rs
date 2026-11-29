@@ -82,27 +82,43 @@ pub fn compile_themes(lib: &Library, cfg: &Config) -> Vec<InjectionSet> {
     }
 
     for (order, pkg) in themes.into_iter().enumerate() {
-        sets.push(compile_theme(pkg, order));
+        sets.push(compile_theme(pkg, base_of(lib, pkg), order));
     }
     sets
 }
 
-fn compile_theme(pkg: &Package, order: usize) -> InjectionSet {
+/// The theme `pkg` extends, if it's installed and doesn't itself extend
+/// another (one level only, so there are no chains or cycles).
+pub fn base_of<'a>(lib: &'a Library, pkg: &Package) -> Option<&'a Package> {
+    let base = lib.get(&format!("theme:{}", pkg.manifest.extends.as_deref()?))?;
+    (base.manifest.kind == Kind::Theme
+        && base.manifest.extends.is_none()
+        && base.manifest.id != pkg.manifest.id)
+        .then_some(base)
+}
+
+fn compile_theme(pkg: &Package, base: Option<&Package>, order: usize) -> InjectionSet {
     let id = &pkg.manifest.id;
     let mut items = Vec::new();
     let mut matchers = Vec::new();
-    for (bi, block) in pkg.manifest.inject.iter().enumerate() {
-        let m = theme_matcher(&block.targets);
-        matchers.push(m.clone());
-        for file in &block.css {
-            let css = pkg.files.get(file).cloned().unwrap_or_default();
-            // A source comment makes injected styles traceable in DevTools.
-            let css = format!(
-                "/* stellar theme {id} v{} — {file} */\n{css}",
-                pkg.manifest.version
-            );
-            // Each block's CSS applies only where *that* block's targets match.
-            items.push(Injection::style(format!("{order:02}-b{bi}:{file}"), css).only(m.clone()));
+    // The base's CSS first, so this theme's own CSS wins cascade ties.
+    for (layer, source) in base.into_iter().map(|b| ("base-", b)).chain([("", pkg)]) {
+        for (bi, block) in source.manifest.inject.iter().enumerate() {
+            let m = theme_matcher(&block.targets);
+            matchers.push(m.clone());
+            for file in &block.css {
+                let css = source.files.get(file).cloned().unwrap_or_default();
+                // A source comment makes injected styles traceable in DevTools.
+                let css = format!(
+                    "/* stellar theme {} v{} — {file} */\n{css}",
+                    source.manifest.id, source.manifest.version
+                );
+                // Each block's CSS applies only where *that* block's targets match.
+                items.push(
+                    Injection::style(format!("{order:02}-{layer}b{bi}:{file}"), css)
+                        .only(m.clone()),
+                );
+            }
         }
     }
     items.push(Injection::script(

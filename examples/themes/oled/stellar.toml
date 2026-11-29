@@ -2,15 +2,17 @@ manifest = 1
 id = "oled"
 kind = "theme"
 name = "OLED"
-version = "0.3.0"
+version = "0.4.0"
 authors = ["Stellar contributors"]
-description = "True black everywhere Steam paints a background, with hairline borders and slightly dimmed artwork: easy on OLED screens and on your eyes at night. Uses Steam's readable class names: if Steam renames them those surfaces go back to Steam's grey. Artwork brightness is adjustable with Theme Tuner."
+description = "True black everywhere, hairline borders and slightly dimmed artwork: easy on OLED screens and your eyes at night. Artwork brightness adjustable with Theme Tuner. A full theme on SpaceTheme's layout: one at a time, best after a Steam restart. Needs the SpaceTheme theme installed (it is by default). The layout uses Steam's internal class names, so a Steam update can break parts until it's refreshed."
 license = "MIT"
+exclusive = true
+extends = "spacetheme"
 
 [compat]
-stellar = ">=0.3, <1"
+stellar = ">=0.6, <1"
 steam-profiles = ["steam-react-2023"]
 
 [[inject]]
-targets = ["main-window", "friends-list", "menu", "notifications"]
+targets = ["*"]
 css = ["oled.css"]

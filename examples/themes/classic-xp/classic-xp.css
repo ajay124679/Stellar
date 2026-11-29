@@ -8,11 +8,12 @@
  *
  * Everything is CSS: no Microsoft or Valve artwork is included.
  *
- * A full theme: it reshapes Steam's own controls through Steam's internal
- * class names (the title bar, tabs, back and forward buttons, bottom bar
- * and Play button), so only one full theme is on at a time, and a Steam
- * update can rename them. When that happens those pieces fall back to
- * Steam's look; the light content and the readable-name parts keep working.
+ * A full theme built on SpaceTheme's layout (`extends = "spacetheme"`): its
+ * sidebar, cards and game pages, recoloured through SpaceTheme's palette
+ * variables and reshaped with this glass chrome. It reaches Steam's controls
+ * through Steam's internal class names (the title bar, tabs, back and
+ * forward buttons, bottom bar and Play button), so a Steam update can
+ * rename them; those pieces then fall back, and the rest keeps working.
  *
  * ── How the light content works ──────────────────────────────────────────
  * Steam's UI is dark, and most of its panels only have generated class
@@ -55,6 +56,23 @@ html[data-stellar-themes~="classic-xp"] body {
   --xp-field-text: #000;
   --xp-field-edge: #abadb3;
   --xp-track: #e6e6e6;
+  /* SpaceTheme's palette, pre-inverted (shown as the light colours noted). */
+  --st-background: 13, 18, 25;   /* 233 238 245 window */
+  --st-color-1: 6, 9, 13;        /* 244 247 251 */
+  --st-color-2: 0, 0, 0;         /* 255 255 255 cards */
+  --st-color-3: 9, 13, 18;       /* 239 243 248 */
+  --st-color-4: 10, 15, 21;      /* 236 241 247 */
+  --st-color-5: 25, 34, 46;      /* 214 223 235 edges, hover */
+  --st-color-6: 20, 28, 39;      /* 221 229 240 */
+  --st-accent-1: 87, 166, 255;   /* about 31 110 198, links and current tab */
+  --st-accent-2: 29, 131, 233;   /* 51 153 255 */
+  --st-blue: 79, 150, 242;       /* 51 122 214 */
+  --st-blue-hover: 62, 132, 220; /* 70 140 228 */
+  --st-red: 255, 131, 131;       /* about 196 71 71 */
+  --st-red-hover: 255, 112, 112;
+  --st-yellow: 189, 103, 15;     /* 214 128 40 */
+  --st-yellow-hover: 171, 87, 3;
+  --st-border-radius: 4px;
 }
 
 /* Dark: the same glass chrome over Steam's own dark content, no inversion. */
@@ -78,6 +96,21 @@ html[data-stellar-themes~="classic-xp"] body {
     --xp-field-text: #e8ecf3;
     --xp-field-edge: #3d4864;
     --xp-track: #121826;
+    --st-background: 22, 28, 42;
+    --st-color-1: 28, 35, 52;
+    --st-color-2: 34, 43, 63;
+    --st-color-3: 30, 38, 56;
+    --st-color-4: 31, 39, 58;
+    --st-color-5: 52, 64, 90;
+    --st-color-6: 46, 57, 80;
+    --st-accent-1: 120, 186, 255;
+    --st-accent-2: 160, 210, 255;
+    --st-blue: 51, 122, 214;
+    --st-blue-hover: 70, 140, 228;
+    --st-red: 214, 58, 58;
+    --st-red-hover: 228, 80, 80;
+    --st-yellow: 214, 128, 40;
+    --st-yellow-hover: 228, 144, 60;
   }
 }
 
