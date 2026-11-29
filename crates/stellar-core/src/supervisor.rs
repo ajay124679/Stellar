@@ -600,10 +600,10 @@ impl Supervisor {
         info: TargetInfo,
         ua: &str,
     ) {
-        if !info.is_page() {
+        let kind = self.cfg.profile.classify(&info, ua);
+        if !crate::classify::injectable(&info, kind) {
             return;
         }
-        let kind = self.cfg.profile.classify(&info, ua);
         let id = info.target_id.clone();
         match pages.get_mut(&id) {
             Some(p) => {

@@ -34,8 +34,19 @@ function profileSteamId() {
   return abuse && /^\d{17}$/.test(abuse.value) ? abuse.value : null;
 }
 
+// Say what happened in Stellar's Activity tab, so "nothing shows" is never
+// a mystery: either this line is missing (Stellar didn't reach the page) or
+// it explains why there's no card.
+const isProfile = /\/(profiles\/\d{17}|id\/[^/]+)\/?$/.test(location.pathname);
 const steamId = profileSteamId();
-if (steamId) start(steamId);
+if (steamId) {
+  stellar.log.info(`FACEIT Stats: profile ${steamId} on ${location.host}`);
+  start(steamId);
+} else if (isProfile) {
+  stellar.log.warn(`FACEIT Stats: no SteamID found on ${location.pathname}; Steam may have changed its profile page`);
+} else {
+  stellar.log.info(`FACEIT Stats: ${location.pathname} isn't a profile's main page; no card here`);
+}
 
 function start(steamId) {
   // ── Card ────────────────────────────────────────────────────────────────
@@ -94,6 +105,8 @@ function start(steamId) {
   const column = document.querySelector('.profile_rightcol');
   if (column) column.prepend(host);
   else {
+    // Private profiles and Steam layout changes have no right-hand column.
+    stellar.log.info('FACEIT Stats: no right-hand column on this profile; showing the card in the corner');
     host.classList.add('floating');
     document.body.append(host);
   }

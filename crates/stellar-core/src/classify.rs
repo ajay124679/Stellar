@@ -205,6 +205,14 @@ fn has_origin(url: &str, origin: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
 }
 
+/// Whether a target is a page Stellar may work with. Steam's own windows are
+/// `page` targets; its built-in store and community browser can show up as
+/// `webview` targets instead, which count only when they hold a remote web
+/// page (so only packages that name web pages ever reach them).
+pub fn injectable(target: &TargetInfo, kind: PageKind) -> bool {
+    target.is_page() || (target.kind == "webview" && kind == PageKind::Web)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,5 +304,19 @@ mod tests {
         let p = SteamProfile::default();
         let json = serde_json::to_string(&p).unwrap();
         assert_eq!(serde_json::from_str::<SteamProfile>(&json).unwrap(), p);
+    }
+
+    #[test]
+    fn steams_web_views_count_only_for_web_pages() {
+        let mut community = t("Ada", "https://steamcommunity.com/profiles/76561198000000001/");
+        community.kind = "webview".into();
+        assert!(injectable(&community, PageKind::Web));
+        let mut ui = t("", "https://steamloopback.host/index.html");
+        ui.kind = "webview".into();
+        assert!(!injectable(&ui, PageKind::Other));
+        let mut worker = t("", "https://steamcommunity.com/");
+        worker.kind = "service_worker".into();
+        assert!(!injectable(&worker, PageKind::Web));
+        assert!(injectable(&t("Steam", "https://steamloopback.host/index.html"), PageKind::MainWindow));
     }
 }

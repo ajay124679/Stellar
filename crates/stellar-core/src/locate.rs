@@ -248,11 +248,13 @@ pub async fn list_pages(
     let mut pages: Vec<PageInfo> = targets?
         .target_infos
         .into_iter()
-        .filter(|t| t.is_page())
-        .map(|t| PageInfo {
-            kind: profile.classify(&t, &endpoint.user_agent),
-            title: t.title,
-            url: t.url,
+        .filter_map(|t| {
+            let kind = profile.classify(&t, &endpoint.user_agent);
+            crate::classify::injectable(&t, kind).then_some(PageInfo {
+                kind,
+                title: t.title,
+                url: t.url,
+            })
         })
         .collect();
     pages.sort_by(|a, b| (a.kind, &a.title).cmp(&(b.kind, &b.title)));
