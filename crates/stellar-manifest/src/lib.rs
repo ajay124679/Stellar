@@ -253,7 +253,22 @@ impl Manifest {
             .inject
             .iter()
             .flat_map(|b| &b.targets)
-            .any(|t| matches!(t, Target::Kind(k) if k == "web"))
+            .any(|t| match t {
+                Target::Kind(k) => k == "web",
+                // `url:` reaches web pages too; name the Valve sites it matches.
+                Target::UrlContains(u) => {
+                    let u = u.to_ascii_lowercase();
+                    [
+                        "steamcommunity.com",
+                        "steampowered.com",
+                        "http://",
+                        "https://",
+                    ]
+                    .iter()
+                    .any(|w| u.contains(w))
+                }
+                _ => false,
+            })
         {
             w.push(Warning(
                 "targets remote web pages (store/community); these carry your Steam login session"
@@ -433,5 +448,27 @@ js = ["main.js"]
         let v = serde_json::to_value(&m).unwrap();
         assert_eq!(v["inject"][0]["targets"][1], "title:Friends List");
         assert_eq!(v["version"], "1.2.0");
+    }
+
+    #[test]
+    fn url_targets_on_steam_websites_warn_like_web() {
+        let m = |target: &str| {
+            Manifest::parse(&format!(
+                "manifest = 1\nid = \"pp\"\nkind = \"plugin\"\nname = \"P\"\nversion = \"0.1.0\"\n\
+                 [[inject]]\ntargets = [\"{target}\"]\njs = [\"a.js\"]\n"
+            ))
+            .unwrap()
+        };
+        let v = semver::Version::new(0, 4, 0);
+        let warns = |t: &str| {
+            m(t).warnings(&v, "steam-react-2023")
+                .iter()
+                .any(|w| w.0.contains("login session"))
+        };
+        assert!(warns("url:steamcommunity.com/profiles/"));
+        assert!(warns("url:https://store.steampowered.com/app/"));
+        assert!(warns("web"));
+        assert!(!warns("url:/routes/library"));
+        assert!(!warns("main-window"));
     }
 }
