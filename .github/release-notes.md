@@ -12,11 +12,10 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **Every theme now redesigns all of Steam.** Glacier, Nebula, Noir, Snowfall, Deep Space, Aurora, OLED, Synthwave, Sakura, Afterglow and Classic XP are all full themes on SpaceTheme's layout, each with its own colours and effects. Switch one on in **Library**, then let the app restart Steam so the new layout loads cleanly.
-- **Classic XP** gets SpaceTheme's layout under its glass chrome, light or dark.
-- **Themes reach every Steam window**: the main window, friends and chats, settings and other popups, menus, notifications and Big Picture. The in-game overlay stays off-limits.
-- **Instant** and **System Type** are now add-ons that work on top of any theme.
-- Everything from before: update notices, FACEIT Stats, Install Size, 14 themes and 7 plugins, its own window, one-click Steam start and restart, live editing and sandboxed plugins.
+- **Updates now update your themes and plugins.** Earlier installers kept the themes from your first install, so 0.5 and 0.6's new themes never showed up. This one replaces them, and keeps any copy you edited in `%APPDATA%\Stellar\backups`.
+- **Millennium themes work in Stellar.** Download one, such as SpaceTheme or Aika, put its folder in Stellar's `themes` folder (Start menu → Stellar → Themes and plugins folder), and switch it on in **Library**. Its CSS runs; its scripts don't.
+- **Themes reach every part of Steam**: every window, the login window and the Store and Community pages. Each theme also reshapes Steam's title bar, tabs and Play button, and there's a startup screen while Steam loads.
+- Everything from before: update notices, 14 themes and 7 plugins, FACEIT Stats, Install Size, its own window, one-click Steam start and restart, live editing and sandboxed plugins.
 
 See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.
 

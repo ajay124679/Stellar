@@ -143,6 +143,27 @@ html[data-stellar-themes~="frost"] {
 It's one level deep: the base can't itself extend another theme. If the base isn't
 installed, `stellar inspect` says so and only your own CSS applies.
 
+### Millennium themes
+
+Stellar reads a Millennium theme folder as it is. If a folder in `themes/` has a
+`skin.json` and no `stellar.toml`, Stellar builds the manifest in memory:
+
+* **Patches go to Stellar targets.** `^Steam$` becomes `main-window`;
+  `.friendsui-container` becomes `friends-list` and `other`; the sign-in titles become
+  `other`; store and community URL patterns become `url:` targets; `.*` becomes `*`. The
+  in-game overlay is left out.
+* **Options stay at their defaults.** Slider options become CSS variables in a generated
+  `millennium-options.css`.
+* **Colours and web pages come along.** `RootColors` and `Steam-WebKit` (the Store and
+  Community pages) are included.
+* **Scripts don't run.** Stellar themes are CSS only. The Library says how many scripts
+  were left out.
+
+Nothing is written into the folder, so you can keep updating it from its author.
+`stellar add <folder>` installs one the same way. Check the theme's licence before
+sharing a copy of it: using a theme you downloaded is fine, but re-publishing one needs
+its author's permission.
+
 ### Porting a Millennium theme
 
 Many Millennium themes are mostly CSS, organised the way Stellar now bundles it.

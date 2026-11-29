@@ -19,7 +19,7 @@ css = ["src/css/root.css", "options.css", "src/css/regular.css", "src/icons/flue
 
 [[inject]]
 targets = ["main-window"]
-css = ["src/css/libraryroot.custom.css", "src/css/menu.custom.css", "options/general/alwaysShowSidebar.css", "options/library/home/whatsNew/compact.css", "options/library/gamepage/hideIconsInPlayPanel.css"]
+css = ["src/css/libraryroot.custom.css", "src/css/menu.custom.css", "options/general/alwaysShowSidebar.css", "options/library/home/whatsNew/compact.css", "options/library/gamepage/hideIconsInPlayPanel.css", "startup.css"]
 
 [[inject]]
 targets = ["other"]
@@ -36,3 +36,7 @@ css = ["src/css/menu.custom.css"]
 [[inject]]
 targets = ["notifications"]
 css = ["src/css/notifications.custom.css"]
+
+[[inject]]
+targets = ["url:store.steampowered.com", "url:steamcommunity.com", "url:help.steampowered.com", "url:checkout.steampowered.com"]
+css = ["src/css/root.css", "options.css", "src/icons/fluent/fonts.css", "src/css/webkit.css"]

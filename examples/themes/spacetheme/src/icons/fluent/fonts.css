@@ -1,0 +1,8 @@
+@font-face {
+    font-family: "FluentSystemIcons-Filled";
+    src: url("./_font/FluentSystemIcons-Filled.woff2") format("woff2");
+}
+@font-face {
+    font-family: "FluentSystemIcons-Regular";
+    src: url("./_font/FluentSystemIcons-Regular.woff2") format("woff2");
+}

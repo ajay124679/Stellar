@@ -44,6 +44,11 @@ META = {
 
 
 
+# Steam's own web pages, as Stellar targets.
+WEB = ["url:store.steampowered.com", "url:steamcommunity.com", "url:help.steampowered.com",
+       "url:checkout.steampowered.com"]
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -114,6 +119,10 @@ def main() -> None:
         text,
     )
     fluent.write_text(text, encoding="utf-8")
+    # The store and community pages use the icon font too, but not the
+    # rules that swap Steam's own icons: give them just the font faces.
+    faces = re.findall(r"@font-face\s*\{[^}]*\}", text)
+    (out / "src/icons/fluent/fonts.css").write_text("\n".join(faces) + "\n", encoding="utf-8")
 
     # ── Options at their defaults ──
     variables, chosen = [], {}
@@ -166,6 +175,7 @@ def main() -> None:
         if css not in blocks[key] and (out / css).exists():
             blocks[key].append(css)
 
+    shutil.copy2(ROOT / "tools/ports/startup.css", out / "startup.css")
     add(["*"], "src/css/root.css")
     add(["*"], "options.css")
     for patch in skin.get("Patches", []):
@@ -176,6 +186,13 @@ def main() -> None:
     for affects, files in chosen.items():
         for css in files:
             add(window.get(affects, ["*"]), css)
+    # Stellar's own startup screen in the main window.
+    add(["main-window"], "startup.css")
+    # Steam's store and community pages ("Steam-WebKit" in SpaceTheme).
+    webkit = skin.get("Steam-WebKit")
+    if webkit:
+        for css in ["src/css/root.css", "options.css", "src/icons/fluent/fonts.css", webkit.lstrip("./")]:
+            add(WEB, css)
 
     meta = META
     version = skin.get("version", "1.0.0")
@@ -225,8 +242,11 @@ layout with `extends = "spacetheme"`, so keep it installed.
   variables in `options.css`.
 * **The Be Vietnam Pro font**, which SpaceTheme loads from Google Fonts. Stellar themes
   don't fetch from the internet, so Steam's own font is used.
-* **Store and Community page styling** and **the in-game overlay**: Stellar keeps themes off
-  logged-in web pages unless they ask, and never touches the overlay.
+* **The in-game overlay**: Stellar never touches it.
+
+Store and Community pages are styled (SpaceTheme's `webkit.css`). The theme is CSS only and
+loads nothing from the internet there, so it can't read or reveal anything on those pages.
+`startup.css` is Stellar's own: a pure-CSS startup screen for the main window.
 
 ## When Steam updates
 

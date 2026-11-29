@@ -131,3 +131,29 @@ html[data-stellar-themes~="oled"] .LibraryItemBox:hover img,
 html[data-stellar-themes~="oled"] .LibraryItemBox:focus-within img {
   filter: none;
 }
+
+/* ── Steam's own controls: title bar, current tab, Play button ───────────
+   Steam's generated class names (the same ones SpaceTheme's layout uses);
+   a Steam update can rename them, and then these touches simply stop. */
+html[data-stellar-themes~="oled"] { --st-border-radius: 6px; }
+html[data-stellar-themes~="oled"] ._39oUCO1OuizVPwcnnv88no {
+  background: #000; border-bottom: 1px solid rgb(255 255 255 / 0.1) !important;
+}
+html[data-stellar-themes~="oled"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
+  color: #fff !important;
+  text-shadow: none !important;
+  
+}
+html[data-stellar-themes~="oled"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
+  background: #fff !important;
+  box-shadow: none;
+}
+html[data-stellar-themes~="oled"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
+  background: #000; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.85) !important !important;
+  border-radius: 6px !important;
+  color: #fff !important;
+}
+html[data-stellar-themes~="oled"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
+  color: #fff !important;
+  fill: #fff !important;
+}

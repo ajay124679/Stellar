@@ -20,8 +20,11 @@ layout with `extends = "spacetheme"`, so keep it installed.
   variables in `options.css`.
 * **The Be Vietnam Pro font**, which SpaceTheme loads from Google Fonts. Stellar themes
   don't fetch from the internet, so Steam's own font is used.
-* **Store and Community page styling** and **the in-game overlay**: Stellar keeps themes off
-  logged-in web pages unless they ask, and never touches the overlay.
+* **The in-game overlay**: Stellar never touches it.
+
+Store and Community pages are styled (SpaceTheme's `webkit.css`). The theme is CSS only and
+loads nothing from the internet there, so it can't read or reveal anything on those pages.
+`startup.css` is Stellar's own: a pure-CSS startup screen for the main window.
 
 ## When Steam updates
 

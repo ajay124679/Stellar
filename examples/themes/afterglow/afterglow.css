@@ -63,3 +63,20 @@ html::after {
 
 ::selection { background: rgb(180 155 255 / 0.38); color: #fff; }
 :focus-visible { outline: 1px solid rgb(180 155 255) !important; outline-offset: 2px; }
+
+/* ── Steam's own controls: title bar, current tab, Play button ───────────
+   Steam's generated class names (the same ones SpaceTheme's layout uses);
+   a Steam update can rename them, and then these touches simply stop. */
+:root { --st-border-radius: 12px; }
+._39oUCO1OuizVPwcnnv88no {
+  background: linear-gradient(90deg, rgb(255 166 92 / 0.12), rgb(180 155 255 / 0.10)); border-bottom: 1px solid rgb(255 214 190 / 0.12) !important;
+}
+._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
+  color: #e2d8ff !important;
+  text-shadow: 0 0 14px rgb(180 155 255 / 0.6) !important;
+  
+}
+._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
+  background: #e2d8ff !important;
+  box-shadow: 0 0 14px rgb(180 155 255 / 0.6);
+}

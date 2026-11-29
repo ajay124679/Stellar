@@ -114,3 +114,29 @@ html[data-stellar-themes~="synthwave"] .LibraryItemBox:hover,
 html[data-stellar-themes~="synthwave"] .LibraryItemBox:focus-within {
   box-shadow: 0 0 0 1px var(--sw-pink), 0 0 22px rgb(255 79 216 / 0.55);
 }
+
+/* ── Steam's own controls: title bar, current tab, Play button ───────────
+   Steam's generated class names (the same ones SpaceTheme's layout uses);
+   a Steam update can rename them, and then these touches simply stop. */
+html[data-stellar-themes~="synthwave"] { --st-border-radius: 4px; }
+html[data-stellar-themes~="synthwave"] ._39oUCO1OuizVPwcnnv88no {
+  background: linear-gradient(180deg, #2a0f45, #12061f); border-bottom: 2px solid #ff4fd8; box-shadow: 0 2px 18px -4px rgb(255 79 216 / 0.7) !important;
+}
+html[data-stellar-themes~="synthwave"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
+  color: #39e6ff !important;
+  text-shadow: 0 0 10px rgb(57 230 255 / 0.9), 0 0 22px rgb(255 79 216 / 0.6) !important;
+  text-transform: uppercase; letter-spacing: 0.12em;
+}
+html[data-stellar-themes~="synthwave"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
+  background: #39e6ff !important;
+  box-shadow: 0 0 10px rgb(57 230 255 / 0.9), 0 0 22px rgb(255 79 216 / 0.6);
+}
+html[data-stellar-themes~="synthwave"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
+  background: linear-gradient(90deg, #ff4fd8, #ff9a3d) !important;
+  border-radius: 4px !important;
+  color: #fff !important;
+}
+html[data-stellar-themes~="synthwave"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
+  color: #fff !important;
+  fill: #fff !important;
+}

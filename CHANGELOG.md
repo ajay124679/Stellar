@@ -3,7 +3,38 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.6.0]
+## [0.7.0]
+
+### Fixed
+
+- **Updating Stellar now updates its themes and plugins.** The installer used to skip
+  bundled themes and plugins you already had, so an update left the old versions in your
+  Stellar folder. That's why 0.5 and 0.6's new themes never appeared on an existing
+  install. Updates now replace them. A copy that differs, such as one you edited, is
+  kept in `%APPDATA%\Stellar\backups`. (`stellar add --force` does the same.)
+- The Overview's "shaping N of M windows" counts only windows Stellar works in, not
+  Store and Community pages that no theme targets.
+
+### Added
+
+- **Millennium themes work in Stellar.** Put a Millennium theme folder (with its
+  `skin.json`) in Stellar's `themes` folder, or run `stellar add` on it. Stellar reads it
+  as a full theme: each patch goes to the matching Steam windows, every option is at its
+  default, and slider options become CSS variables. Its root colours and Store/Community
+  styling come along. Its scripts don't run, because Stellar themes are CSS only, and the
+  overlay is left out. Nothing is written into the folder. Tested with SpaceTheme and Aika.
+- **Themes style the Store and Community pages** and the login window, as well as
+  every Steam window.
+- **A startup screen** in the main window while Steam builds itself: the theme's
+  background with a spinner, then the interface fades in. It's pure CSS.
+- **Each theme reshapes Steam's own controls**: its title bar, the current-tab
+  indicator, the Play button's shape and colour, and corner rounding.
+- `stellar targets --all` lists every target Steam exposes, including ones Stellar skips,
+  with each one's type. It's for bug reports.
+- Theme stylesheets merge `@font-face` rules that differ only in weight, so a variable
+  font declared once per weight is inlined once.
+
+## [0.6.0] (2026-11-29)
 
 ### Changed
 

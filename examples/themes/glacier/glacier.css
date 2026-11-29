@@ -72,3 +72,29 @@ html[data-stellar-themes~="glacier"] {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── Steam's own controls: title bar, current tab, Play button ───────────
+   Steam's generated class names (the same ones SpaceTheme's layout uses);
+   a Steam update can rename them, and then these touches simply stop. */
+html[data-stellar-themes~="glacier"] { --st-border-radius: 10px; }
+html[data-stellar-themes~="glacier"] ._39oUCO1OuizVPwcnnv88no {
+  background: linear-gradient(180deg, rgb(159 216 255 / 0.10), rgb(6 10 18 / 0.85)); backdrop-filter: blur(14px); border-bottom: 1px solid rgb(159 216 255 / 0.18) !important;
+}
+html[data-stellar-themes~="glacier"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
+  color: #cdeeff !important;
+  text-shadow: 0 0 12px rgb(159 216 255 / 0.55) !important;
+  
+}
+html[data-stellar-themes~="glacier"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
+  background: #cdeeff !important;
+  box-shadow: 0 0 12px rgb(159 216 255 / 0.55);
+}
+html[data-stellar-themes~="glacier"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
+  background: linear-gradient(180deg, #8fd0ff, #3f8fd0) !important;
+  border-radius: 10px !important;
+  color: #04121f !important;
+}
+html[data-stellar-themes~="glacier"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
+  color: #04121f !important;
+  fill: #04121f !important;
+}

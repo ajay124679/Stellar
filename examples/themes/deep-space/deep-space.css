@@ -106,3 +106,29 @@ html[data-stellar-themes~="deep-space"] ::-webkit-scrollbar-thumb {
 }
 html[data-stellar-themes~="deep-space"] ::-webkit-scrollbar-thumb:hover { background-color: rgb(143 124 255 / 0.5); }
 html[data-stellar-themes~="deep-space"] ::-webkit-scrollbar-corner { background: transparent; }
+
+/* ── Steam's own controls: title bar, current tab, Play button ───────────
+   Steam's generated class names (the same ones SpaceTheme's layout uses);
+   a Steam update can rename them, and then these touches simply stop. */
+html[data-stellar-themes~="deep-space"] { --st-border-radius: 12px; }
+html[data-stellar-themes~="deep-space"] ._39oUCO1OuizVPwcnnv88no {
+  background: rgb(5 6 11 / 0.92); border-bottom: 1px solid rgb(143 124 255 / 0.22); box-shadow: 0 1px 24px -8px rgb(143 124 255 / 0.5) !important;
+}
+html[data-stellar-themes~="deep-space"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
+  color: #c9bfff !important;
+  text-shadow: 0 0 14px rgb(143 124 255 / 0.65) !important;
+  
+}
+html[data-stellar-themes~="deep-space"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
+  background: #c9bfff !important;
+  box-shadow: 0 0 14px rgb(143 124 255 / 0.65);
+}
+html[data-stellar-themes~="deep-space"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
+  background: linear-gradient(135deg, #8f7cff, #5f8bff) !important;
+  border-radius: 12px !important;
+  color: #fff !important;
+}
+html[data-stellar-themes~="deep-space"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
+  color: #fff !important;
+  fill: #fff !important;
+}

@@ -53,3 +53,29 @@ html[data-stellar-themes~="noir"] :focus-visible {
   outline: 1px solid #fff !important;
   outline-offset: 2px;
 }
+
+/* ── Steam's own controls: title bar, current tab, Play button ───────────
+   Steam's generated class names (the same ones SpaceTheme's layout uses);
+   a Steam update can rename them, and then these touches simply stop. */
+html[data-stellar-themes~="noir"] { --st-border-radius: 2px; }
+html[data-stellar-themes~="noir"] ._39oUCO1OuizVPwcnnv88no {
+  background: #000; border-bottom: 1px solid rgb(255 255 255 / 0.18) !important;
+}
+html[data-stellar-themes~="noir"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
+  color: #fff !important;
+  text-shadow: none !important;
+  text-transform: uppercase; letter-spacing: 0.08em;
+}
+html[data-stellar-themes~="noir"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
+  background: #fff !important;
+  box-shadow: none;
+}
+html[data-stellar-themes~="noir"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
+  background: #f2f2f2 !important;
+  border-radius: 2px !important;
+  color: #000 !important;
+}
+html[data-stellar-themes~="noir"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
+  color: #000 !important;
+  fill: #000 !important;
+}

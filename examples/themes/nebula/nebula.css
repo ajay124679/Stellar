@@ -55,3 +55,29 @@ html[data-stellar-themes~="nebula"] :focus-visible {
   outline-offset: 2px;
   box-shadow: 0 0 0 4px rgb(138 124 240 / 0.16);
 }
+
+/* ── Steam's own controls: title bar, current tab, Play button ───────────
+   Steam's generated class names (the same ones SpaceTheme's layout uses);
+   a Steam update can rename them, and then these touches simply stop. */
+html[data-stellar-themes~="nebula"] { --st-border-radius: 14px; }
+html[data-stellar-themes~="nebula"] ._39oUCO1OuizVPwcnnv88no {
+  background: linear-gradient(90deg, rgb(91 124 250 / 0.22), rgb(138 124 240 / 0.28)); border-bottom: 1px solid rgb(168 156 255 / 0.2) !important;
+}
+html[data-stellar-themes~="nebula"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
+  color: #d6ceff !important;
+  text-shadow: 0 0 14px rgb(168 156 255 / 0.6) !important;
+  
+}
+html[data-stellar-themes~="nebula"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
+  background: #d6ceff !important;
+  box-shadow: 0 0 14px rgb(168 156 255 / 0.6);
+}
+html[data-stellar-themes~="nebula"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
+  background: linear-gradient(135deg, #a89cff, #5b7cfa) !important;
+  border-radius: 999px !important;
+  color: #fff !important;
+}
+html[data-stellar-themes~="nebula"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
+  color: #fff !important;
+  fill: #fff !important;
+}
