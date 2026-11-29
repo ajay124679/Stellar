@@ -18,6 +18,9 @@ pub enum Permission {
     DomWrite,
     /// Persist small amounts of data through Stellar's host storage.
     Storage,
+    /// Read which games are installed and how much disk space they use,
+    /// from Steam's library files. Read-only.
+    Library,
     /// Make network requests (`fetch`, XHR, WebSocket) from the page.
     Network,
     /// Read `document.cookie` on Steam pages. **Sensitive.**
@@ -39,10 +42,11 @@ pub enum Risk {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 6] = [
+    pub const ALL: [Permission; 7] = [
         Self::DomRead,
         Self::DomWrite,
         Self::Storage,
+        Self::Library,
         Self::Network,
         Self::Cookies,
         Self::MainWorld,
@@ -50,7 +54,7 @@ impl Permission {
 
     pub fn risk(self) -> Risk {
         match self {
-            Self::DomRead | Self::DomWrite | Self::Storage => Risk::Normal,
+            Self::DomRead | Self::DomWrite | Self::Storage | Self::Library => Risk::Normal,
             Self::Network => Risk::Elevated,
             Self::Cookies | Self::MainWorld => Risk::Sensitive,
         }
@@ -61,6 +65,7 @@ impl Permission {
             Self::DomRead => "dom-read",
             Self::DomWrite => "dom-write",
             Self::Storage => "storage",
+            Self::Library => "library",
             Self::Network => "network",
             Self::Cookies => "cookies",
             Self::MainWorld => "main-world",
@@ -73,6 +78,9 @@ impl Permission {
             Self::DomRead => "read what Steam windows display",
             Self::DomWrite => "change what Steam windows display",
             Self::Storage => "save its own settings through Stellar",
+            Self::Library => {
+                "see which games are installed and how much disk space they use (read-only, from Steam's library files)"
+            }
             Self::Network => "send and receive data over the internet from inside Steam",
             Self::Cookies => "read cookies of Steam pages, which can include session credentials",
             Self::MainWorld => {

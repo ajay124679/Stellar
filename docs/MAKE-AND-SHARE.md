@@ -163,6 +163,7 @@ Two rules make a good plugin:
   |---|---|
   | `dom-read`, `dom-write` | Reading and changing the page |
   | `storage` | `stellar.storage` |
+  | `library` | `stellar.steam`: how much disk space installed games use |
   | `network` | Talking to the internet. Users will see this. |
   | `cookies`, `main-world` | **Sensitive.** Blocked until the user approves it. Avoid these unless you truly need them. |
 

@@ -155,7 +155,7 @@ function kv(k, v) {
   return [h('dt', {}, k), h('dd', {}, v)];
 }
 
-const PERMS = ['dom-read', 'dom-write', 'storage', 'network', 'cookies', 'main-world'];
+const PERMS = ['dom-read', 'dom-write', 'storage', 'library', 'network', 'cookies', 'main-world'];
 
 export function trust(root, state, ui) {
   const plugins = state.host.packages.filter((p) => p.kind === 'plugin');

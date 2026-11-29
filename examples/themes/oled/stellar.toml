@@ -1,0 +1,16 @@
+manifest = 1
+id = "oled"
+kind = "theme"
+name = "OLED"
+version = "0.3.0"
+authors = ["Stellar contributors"]
+description = "True black everywhere Steam paints a background, with hairline borders and slightly dimmed artwork: easy on OLED screens and on your eyes at night. Uses Steam's readable class names: if Steam renames them those surfaces go back to Steam's grey. Artwork brightness is adjustable with Theme Tuner."
+license = "MIT"
+
+[compat]
+stellar = ">=0.3, <1"
+steam-profiles = ["steam-react-2023"]
+
+[[inject]]
+targets = ["main-window", "friends-list", "menu", "notifications"]
+css = ["oled.css"]

@@ -1,0 +1,16 @@
+manifest = 1
+id = "afterglow"
+kind = "theme"
+name = "Afterglow"
+version = "0.3.0"
+authors = ["Stellar contributors"]
+description = "A calm, warm dark Steam: soft spots of amber and rose light, rounded corners and one violet accent. Inspired by hatewxb's Aika for Millennium; original CSS. Uses Steam's readable class names: if Steam renames them those touches quietly stop and the warm light remains. Glow is adjustable with Theme Tuner."
+license = "MIT"
+
+[compat]
+stellar = ">=0.3, <1"
+steam-profiles = ["steam-react-2023"]
+
+[[inject]]
+targets = ["main-window", "friends-list", "menu", "notifications"]
+css = ["afterglow.css"]

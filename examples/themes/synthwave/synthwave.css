@@ -1,0 +1,99 @@
+/*
+ * Synthwave: a neon sunset over Steam. A magenta and orange glow, a faint
+ * horizon grid along the bottom, cyan focus and neon buttons.
+ *
+ * The overlay is screen-blended, where black is neutral: so the grid can be
+ * faded out with a plain black-to-transparent gradient above it, and the
+ * whole effect only ever adds light, never hides text.
+ *
+ * Two layers, so it degrades gracefully when Steam changes:
+ *
+ *  1. The window layer (html::after glow and grid, accent, selection, focus,
+ *     scrollbars) needs no Steam class names and always works.
+ *  2. Neon buttons and headings use Steam's readable class names
+ *     (DialogButton, PlayButton, DialogHeader). If Steam renames one, that
+ *     touch quietly stops applying.
+ *
+ * Shares html::after with the other colour-layer themes: with two on, one
+ * layer wins.
+ *
+ * Tunable: --synthwave-glow (0–1, default 0.5), set by Theme Tuner.
+ */
+html[data-stellar-themes~="synthwave"] {
+  --sw-pink: #ff4fd8;
+  --sw-orange: #ff9a3d;
+  --sw-cyan: #39e6ff;
+  --sw-violet: #7b3dff;
+  accent-color: var(--sw-pink);
+  caret-color: var(--sw-cyan);
+  scrollbar-color: rgb(255 79 216 / 0.5) transparent;
+}
+
+html[data-stellar-themes~="synthwave"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483642; /* theme overlays: 2147483640–42; plugin UI sits above */
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: var(--synthwave-glow, 0.5);
+  background:
+    /* the sunset */
+    radial-gradient(60% 45% at 85% -5%, rgb(255 79 216 / 0.55), transparent 70%),
+    radial-gradient(70% 40% at 50% 112%, rgb(255 154 61 / 0.55), transparent 70%),
+    radial-gradient(50% 40% at 0% 30%, rgb(123 61 255 / 0.35), transparent 70%),
+    /* black is neutral in screen mode: this hides the grid above the horizon */
+    linear-gradient(180deg, #000 0%, #000 66%, rgb(0 0 0 / 0) 100%),
+    /* the grid */
+    repeating-linear-gradient(0deg, rgb(255 79 216 / 0.5) 0 1px, transparent 1px 34px),
+    repeating-linear-gradient(90deg, rgb(57 230 255 / 0.35) 0 1px, transparent 1px 64px),
+    #000;
+}
+
+html[data-stellar-themes~="synthwave"] ::selection {
+  background: rgb(255 79 216 / 0.4);
+  color: #fff;
+}
+
+html[data-stellar-themes~="synthwave"] :focus-visible {
+  outline: 1px solid var(--sw-cyan) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgb(57 230 255 / 0.2), 0 0 14px rgb(57 230 255 / 0.5);
+}
+
+html[data-stellar-themes~="synthwave"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-stellar-themes~="synthwave"] ::-webkit-scrollbar-track { background: transparent; }
+html[data-stellar-themes~="synthwave"] ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--sw-pink), var(--sw-violet));
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
+}
+html[data-stellar-themes~="synthwave"] ::-webkit-scrollbar-corner { background: transparent; }
+
+/* ── Neon touches (Steam's readable class names) ─────────────────────── */
+
+html[data-stellar-themes~="synthwave"] .DialogHeader {
+  text-shadow: 0 0 12px rgb(255 79 216 / 0.55);
+}
+
+html[data-stellar-themes~="synthwave"] .DialogButton {
+  border: 1px solid rgb(57 230 255 / 0.35);
+  border-radius: 6px;
+}
+html[data-stellar-themes~="synthwave"] .DialogButton:hover {
+  box-shadow: 0 0 12px rgb(57 230 255 / 0.45);
+}
+html[data-stellar-themes~="synthwave"] .DialogButton.Primary,
+html[data-stellar-themes~="synthwave"] .PlayButton {
+  background: linear-gradient(90deg, var(--sw-pink), var(--sw-orange));
+  border-color: transparent;
+  border-radius: 6px;
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  box-shadow: 0 0 18px rgb(255 79 216 / 0.55);
+}
+html[data-stellar-themes~="synthwave"] .LibraryItemBox:hover,
+html[data-stellar-themes~="synthwave"] .LibraryItemBox:focus-within {
+  box-shadow: 0 0 0 1px var(--sw-pink), 0 0 22px rgb(255 79 216 / 0.55);
+}

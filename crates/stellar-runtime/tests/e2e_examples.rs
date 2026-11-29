@@ -1,5 +1,10 @@
-//! Every example theme and plugin, enabled together, in a live Chromium
-//! standing in for Steam, then driven the way a person would use them.
+//! Every example theme and plugin in a live Chromium standing in for Steam,
+//! driven the way a person would use them.
+//!
+//! The original themes and every plugin run together. The newer themes each
+//! paint a full-window colour layer or particles on the same pseudo-elements
+//! as Nebula and Snowfall, so they're meant to be used one at a time: each is
+//! switched on alone, checked, and switched off again.
 
 #![allow(clippy::unwrap_used)]
 
@@ -24,6 +29,40 @@ fn examples() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
+/// Themes that share a full-window layer, so are tested one at a time.
+const SOLO_THEMES: [&str; 7] = [
+    "afterglow",
+    "aurora",
+    "classic-xp",
+    "deep-space",
+    "oled",
+    "sakura",
+    "synthwave",
+];
+
+/// A Steam install with one game, for Install Size.
+fn fake_steam(root: &Path) {
+    let apps = root.join("steamapps");
+    std::fs::create_dir_all(apps.join("common/Counter-Strike Global Offensive")).unwrap();
+    std::fs::write(
+        apps.join("appmanifest_730.acf"),
+        r#""AppState"
+{
+    "appid"       "730"
+    "name"        "Counter-Strike 2"
+    "installdir"  "Counter-Strike Global Offensive"
+    "SizeOnDisk"  "37580963840"
+}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(apps.join("workshop")).unwrap();
+    std::fs::write(
+        apps.join("workshop/appworkshop_730.acf"),
+        r#""AppWorkshop" { "appid" "730" "SizeOnDisk" "1073741824" }"#,
+    )
+    .unwrap();
+}
+
 /// Evaluate in the page's main world and parse a JSON string result.
 async fn probe(page: &stellar_core::cdp::Session, expr: &str) -> Value {
     let v = kit::eval(page, &format!("JSON.stringify(({expr}))")).await;
@@ -42,10 +81,15 @@ async fn all_examples_work_together() {
         for e in std::fs::read_dir(examples().join(kind)).unwrap() {
             let dir = e.unwrap().path();
             let id = dir.file_name().unwrap().to_string_lossy().into_owned();
+            if SOLO_THEMES.contains(&id.as_str()) {
+                continue;
+            }
             copy_dir(&dir, &paths.home.join(kind).join(&id));
             ids.push(format!("{}:{id}", &kind[..kind.len() - 1]));
         }
     }
+    let steam = tempfile::tempdir().unwrap();
+    fake_steam(steam.path());
     let cfg = Config {
         enabled: ids.clone(),
         design_tokens: true,
@@ -89,6 +133,7 @@ async fn all_examples_work_together() {
         },
         watch: false,
         debounce: Duration::from_millis(100),
+        steam_root: Some(steam.path().to_path_buf()),
     })
     .unwrap();
 
@@ -110,7 +155,7 @@ async fn all_examples_work_together() {
     kit::eventually(
         &page,
         "document.querySelectorAll('[data-stellar-plugin]').length",
-        json!(5),
+        json!(6),
     )
     .await;
 
@@ -223,11 +268,40 @@ async fn all_examples_work_together() {
         serde_json::from_str(&std::fs::read_to_string(storage.join("field-notes.json")).unwrap())
             .unwrap();
     assert_eq!(saved["notes:general"], "Remember the cake");
+    // Install Size is hidden in the library and shows on an installed game's page.
+    let size = "document.querySelector('[data-stellar-plugin=\"install-size\"]')";
+    assert_eq!(
+        kit::eval(&page, &format!("{size}.hidden")).await,
+        json!(true)
+    );
     kit::eval(&page, "history.pushState({}, '', '/library/app/730'); true").await;
     let editor = format!(
         "[{notes}.querySelector('.title').textContent, {notes}.querySelector('textarea').value, {notes}.querySelector('textarea').readOnly]"
     );
     kit::eventually(&page, &editor, json!(["App 730", "", false])).await;
+    kit::eventually(&page, &format!("{size}.hidden"), json!(false)).await;
+    let chip = probe(
+        &page,
+        &format!(
+            "{{ total: {size}.shadowRoot.querySelector('.total').textContent, \
+               rows: [...{size}.shadowRoot.querySelectorAll('dt, dd')].map((e) => e.textContent), \
+               title: {size}.shadowRoot.querySelector('h2').textContent, \
+               top: {size}.getBoundingClientRect().top }}"
+        ),
+    )
+    .await;
+    assert_eq!(
+        chip,
+        json!({
+            "total": "36.0 GB",
+            "rows": ["Game", "35.0 GB", "Workshop", "1.0 GB"],
+            "title": "Counter-Strike 2",
+            "top": 96,
+        }),
+        "Steam's size plus Workshop, from the library files"
+    );
+    kit::eval(&page, "history.pushState({}, '', '/library/app/440'); true").await;
+    kit::eventually(&page, &format!("{size}.hidden"), json!(true)).await; // not installed
     kit::eval(&page, "history.pushState({}, '', '/library'); true").await;
     kit::eventually(
         &page,
@@ -235,6 +309,10 @@ async fn all_examples_work_together() {
         json!(["General", "Remember the cake", false]),
     )
     .await;
+    assert_eq!(
+        kit::eval(&page, &format!("{size}.hidden")).await,
+        json!(true)
+    );
 
     // ── Break Reminder: due almost immediately with the seeded interval ──
     kit::eventually(&page, "document.querySelector('[data-stellar-plugin=\"break-reminder\"]').shadowRoot.querySelector('.toast').classList.contains('show')", json!(true)).await;
@@ -290,3 +368,142 @@ async fn all_examples_work_together() {
     assert_ne!(after["font"], "system-ui");
     host.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    for id in SOLO_THEMES {
+        copy_dir(
+            &examples().join("themes").join(id),
+            &paths.home.join("themes").join(id),
+        );
+    }
+    Config::default().save(&paths.config_file()).unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, page) = kit::open_page(&test, &fixtures.url("/library")).await;
+    // Stand-ins for the Steam components the themes style by their readable
+    // class names (the real ones carry generated classes alongside).
+    kit::eval(
+        &page,
+        r#"document.body.insertAdjacentHTML('beforeend', `
+          <div class="DesktopUI _3xKZ1" id="ui">
+            <div class="TitleBar _9aZq" id="title"></div>
+            <button class="DialogButton _1fRl" id="btn">Settings</button>
+            <button class="DialogButton Primary _1fRl" id="primary">OK</button>
+            <button class="PlayButton _2hYt" id="play">Play</button>
+          </div>`); true"#,
+    )
+    .await;
+    let before = probe(&page, SIGNATURE).await;
+
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+    })
+    .unwrap();
+
+    for id in SOLO_THEMES {
+        Config {
+            enabled: vec![format!("theme:{id}")],
+            ..Config::default()
+        }
+        .save(&paths.config_file())
+        .unwrap();
+        host.reload();
+        kit::eventually(
+            &page,
+            "document.documentElement.dataset.stellarThemes || ''",
+            json!(id),
+        )
+        .await;
+        let look = probe(&page, SIGNATURE).await;
+        let expect = |key: &str, want: Value| {
+            assert_eq!(look[key], want, "{id}: {key} in {look:#}");
+        };
+        match id {
+            "deep-space" => {
+                expect("after", json!(["screen", "0.6"]));
+                expect("primaryImage", json!(true));
+            }
+            "afterglow" => {
+                expect("after", json!(["screen", "0.7"]));
+                expect("buttonRadius", json!("999px"));
+            }
+            "classic-xp" => {
+                expect("after", json!(["soft-light", "0.35"]));
+                expect("font", json!("Tahoma"));
+                expect("playStyle", json!("italic"));
+                expect("buttonColor", json!("rgb(0, 0, 0)"));
+            }
+            "aurora" => {
+                expect("after", json!(["screen", "0.6"]));
+                expect("afterAnimation", json!("stellar-aurora-drift"));
+            }
+            "oled" => {
+                expect("bodyBg", json!("rgb(0, 0, 0)"));
+                expect("uiBg", json!("rgb(0, 0, 0)"));
+                expect("primaryBg", json!("rgb(242, 242, 242)"));
+            }
+            "synthwave" => {
+                expect("after", json!(["screen", "0.5"]));
+                expect("primaryImage", json!(true));
+            }
+            "sakura" => {
+                expect(
+                    "petals",
+                    json!(["stellar-sakura-far", "stellar-sakura-near"]),
+                );
+            }
+            other => panic!("no checks for {other}"),
+        }
+        assert_ne!(look, before, "{id} changed nothing");
+    }
+
+    // Off again: back exactly to how the page looked before any theme.
+    Config::default().save(&paths.config_file()).unwrap();
+    host.reload();
+    kit::eventually(
+        &page,
+        "document.querySelectorAll('style[data-stellar]').length",
+        json!(0),
+    )
+    .await;
+    assert_eq!(probe(&page, SIGNATURE).await, before);
+    host.shutdown().await;
+}
+
+/// The computed styles the solo themes change.
+const SIGNATURE: &str = r#"(() => {
+  const html = document.documentElement;
+  const after = getComputedStyle(html, '::after');
+  const s = (id) => getComputedStyle(document.getElementById(id));
+  return {
+    after: after.content === 'none' ? null : [after.mixBlendMode, after.opacity],
+    afterAnimation: after.content === 'none' ? null : after.animationName,
+    petals: getComputedStyle(document.body, '::before').content === 'none' ? null
+      : [getComputedStyle(document.body, '::before').animationName, getComputedStyle(document.body, '::after').animationName],
+    font: getComputedStyle(document.body).fontFamily.split(',')[0].replaceAll('"', ''),
+    bodyBg: getComputedStyle(document.body).backgroundColor,
+    uiBg: s('ui').backgroundColor,
+    buttonRadius: s('btn').borderTopLeftRadius,
+    buttonColor: s('btn').color,
+    primaryBg: s('primary').backgroundColor,
+    primaryImage: s('primary').backgroundImage.includes('gradient'),
+    playStyle: s('play').fontStyle,
+    titleImage: s('title').backgroundImage,
+  };
+})()"#;

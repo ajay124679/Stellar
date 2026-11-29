@@ -1,0 +1,116 @@
+/*
+ * OLED: true black wherever Steam paints a background, hairline borders so
+ * edges stay visible, and slightly dimmed artwork. Pixels that are off cost
+ * nothing on an OLED screen and are easy on the eyes at night.
+ *
+ * Unlike the colour-layer themes, there's no overlay: an overlay can darken
+ * the screen but can't make grey become black without darkening text too.
+ * So this theme sets backgrounds directly, which means:
+ *
+ *  1. The window layer (body background, selection, focus, scrollbars)
+ *     needs no Steam class names and always works.
+ *  2. The surfaces use Steam's readable class names (DesktopUI, DialogBody,
+ *     TitleBar, SuperNav, PlayBar, ModalDialogPopup, …), never generated ones. If
+ *     Steam renames one, that surface goes back to Steam's grey and nothing
+ *     breaks. Some of Steam's panels only have generated class names and so
+ *     stay grey: that's deliberate.
+ *
+ * Tunable: --oled-art (0.4–1, default 0.88), artwork brightness, set by
+ * Theme Tuner.
+ */
+html[data-stellar-themes~="oled"] {
+  --oled-line: rgb(255 255 255 / 0.09);
+  --oled-line-strong: rgb(255 255 255 / 0.2);
+  --oled-text: #f2f2f2;
+  --oled-accent: #e8e8e8;
+  accent-color: var(--oled-accent);
+  caret-color: #fff;
+  scrollbar-color: rgb(255 255 255 / 0.2) #000;
+  background: #000;
+}
+
+/* ── 1. Window layer ─────────────────────────────────────────────────── */
+
+html[data-stellar-themes~="oled"] body {
+  background: #000;
+  color: var(--oled-text);
+}
+
+html[data-stellar-themes~="oled"] ::selection {
+  background: rgb(255 255 255 / 0.22);
+  color: #fff;
+}
+
+html[data-stellar-themes~="oled"] :focus-visible {
+  outline: 1px solid #fff !important;
+  outline-offset: 2px;
+}
+
+html[data-stellar-themes~="oled"] ::-webkit-scrollbar { width: 8px; height: 8px; }
+html[data-stellar-themes~="oled"] ::-webkit-scrollbar-track { background: #000; }
+html[data-stellar-themes~="oled"] ::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.16);
+  border-radius: 8px;
+}
+html[data-stellar-themes~="oled"] ::-webkit-scrollbar-thumb:hover { background: rgb(255 255 255 / 0.3); }
+html[data-stellar-themes~="oled"] ::-webkit-scrollbar-corner { background: #000; }
+
+/* ── 2. Surfaces (Steam's readable class names) ──────────────────────── */
+
+html[data-stellar-themes~="oled"] .DesktopUI,
+html[data-stellar-themes~="oled"] .DialogBody,
+html[data-stellar-themes~="oled"] .PagedSettingsDialog,
+html[data-stellar-themes~="oled"] .ModalDialogPopup .DialogContent,
+html[data-stellar-themes~="oled"] .ContextMenuPosition > *,
+html[data-stellar-themes~="oled"] .AppDetailsSectionContainer,
+html[data-stellar-themes~="oled"] .DialogControlsSection,
+html[data-stellar-themes~="oled"] .PlayBar {
+  background: #000 !important;
+}
+
+html[data-stellar-themes~="oled"] .TitleBar,
+html[data-stellar-themes~="oled"] .SuperNav {
+  background: #000 !important;
+  border-bottom: 1px solid var(--oled-line);
+}
+html[data-stellar-themes~="oled"] .BottomBar {
+  background: #000 !important;
+  border-top: 1px solid var(--oled-line);
+}
+
+html[data-stellar-themes~="oled"] .ModalDialogPopup .DialogContent,
+html[data-stellar-themes~="oled"] .ContextMenuPosition > *,
+html[data-stellar-themes~="oled"] .AppDetailsSectionContainer {
+  border: 1px solid var(--oled-line);
+}
+
+html[data-stellar-themes~="oled"] .DialogButton {
+  background: #000;
+  border: 1px solid var(--oled-line-strong);
+  color: var(--oled-text);
+}
+html[data-stellar-themes~="oled"] .DialogButton:hover {
+  background: #111;
+  border-color: rgb(255 255 255 / 0.35);
+}
+html[data-stellar-themes~="oled"] .DialogButton.Primary,
+html[data-stellar-themes~="oled"] .PlayButton {
+  background: #f2f2f2;
+  border-color: #f2f2f2;
+  color: #000;
+}
+
+html[data-stellar-themes~="oled"] .DialogTextInputBase {
+  background: #000;
+  border: 1px solid var(--oled-line-strong);
+  color: var(--oled-text);
+}
+
+/* Artwork, a little dimmer: bright tiles on black are the harshest thing on screen. */
+html[data-stellar-themes~="oled"] .LibraryItemBox img {
+  filter: brightness(var(--oled-art, 0.88));
+}
+html[data-stellar-themes~="oled"] .LibraryItemBox:hover img,
+html[data-stellar-themes~="oled"] .LibraryItemBox:focus-within img {
+  filter: none;
+}

@@ -1,0 +1,16 @@
+manifest = 1
+id = "sakura"
+kind = "theme"
+name = "Sakura"
+version = "0.3.0"
+authors = ["Stellar contributors"]
+description = "Cherry blossom petals drifting down over Steam, with a soft pink accent, in pure CSS. GPU-composited, click-through, and still when you prefer reduced motion. Petal density is adjustable with Theme Tuner."
+license = "MIT"
+
+[compat]
+stellar = ">=0.3, <1"
+steam-profiles = ["steam-react-2023"]
+
+[[inject]]
+targets = ["main-window", "friends-list", "menu", "notifications"]
+css = ["sakura.css"]

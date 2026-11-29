@@ -2,13 +2,13 @@ manifest = 1
 id = "noir"
 kind = "theme"
 name = "Noir"
-version = "0.1.0"
+version = "0.3.0"
 authors = ["Stellar contributors"]
 description = "Monochrome Steam. Everything, artwork included, rendered in black, white and silver, with white focus rings. Strength is adjustable with Theme Tuner."
 license = "MIT"
 
 [compat]
-stellar = ">=0.2, <1"
+stellar = ">=0.3, <1"
 steam-profiles = ["steam-react-2023"]
 
 [[inject]]

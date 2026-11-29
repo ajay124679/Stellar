@@ -2,13 +2,13 @@ manifest = 1
 id = "glacier"
 kind = "theme"
 name = "Glacier"
-version = "0.1.0"
+version = "0.3.0"
 authors = ["Stellar contributors"]
 description = "Frosted scrollbars, icy selection and focus rings, cooler type. Uses only selectors that survive Steam UI updates."
 license = "MIT"
 
 [compat]
-stellar = ">=0.2, <1"
+stellar = ">=0.3, <1"
 steam-profiles = ["steam-react-2023"]
 
 # Everything here is structural (elements, pseudo-elements, :focus-visible);

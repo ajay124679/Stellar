@@ -8,7 +8,13 @@
 const CONTROLS = [
   { theme: 'nebula', prop: '--nebula-tint', label: 'Nebula tint', min: 0, max: 0.8, step: 0.01, value: 0.5, fmt: (v) => `${Math.round(v * 100)}%` },
   { theme: 'noir', prop: '--noir-strength', label: 'Noir strength', min: 0, max: 1, step: 0.01, value: 1, fmt: (v) => `${Math.round(v * 100)}%` },
-  { theme: 'snowfall', prop: '--snowfall-opacity', label: 'Snow density', min: 0, max: 1, step: 0.01, value: 0.7, fmt: (v) => (v < 0.02 ? 'off' : `${Math.round(v * 100)}%`) },
+  { theme: 'snowfall', prop: '--snowfall-opacity', label: 'Snow density', min: 0, max: 1, step: 0.01, value: 0.7, fmt: (v) => (v < 0.02 ? 'off' : `${Math.round(v * 100)}%`) },  { theme: 'deep-space', prop: '--deep-space-stars', label: 'Star brightness', min: 0, max: 1, step: 0.01, value: 0.6, fmt: (v) => `${Math.round(v * 100)}%` },
+  { theme: 'afterglow', prop: '--afterglow-light', label: 'Afterglow light', min: 0, max: 1, step: 0.01, value: 0.7, fmt: (v) => `${Math.round(v * 100)}%` },
+  { theme: 'classic-xp', prop: '--classic-xp-tint', label: 'XP blue tint', min: 0, max: 1, step: 0.01, value: 0.35, fmt: (v) => `${Math.round(v * 100)}%` },
+  { theme: 'aurora', prop: '--aurora-glow', label: 'Aurora glow', min: 0, max: 1, step: 0.01, value: 0.6, fmt: (v) => `${Math.round(v * 100)}%` },
+  { theme: 'oled', prop: '--oled-art', label: 'Artwork brightness', min: 0.4, max: 1, step: 0.01, value: 0.88, fmt: (v) => `${Math.round(v * 100)}%` },
+  { theme: 'synthwave', prop: '--synthwave-glow', label: 'Neon glow', min: 0, max: 1, step: 0.01, value: 0.5, fmt: (v) => `${Math.round(v * 100)}%` },
+  { theme: 'sakura', prop: '--sakura-petals', label: 'Petal density', min: 0, max: 1, step: 0.01, value: 0.85, fmt: (v) => (v < 0.02 ? 'off' : `${Math.round(v * 100)}%`) },
 ];
 
 const html = document.documentElement;
@@ -57,7 +63,7 @@ function render() {
   if (!ctls.length) {
     const p = document.createElement('div');
     p.className = 'empty';
-    p.textContent = 'Enable Nebula, Noir or Snowfall to tune them here.';
+    p.textContent = 'Enable a tunable theme (Nebula, Noir, Snowfall, Deep Space, Afterglow, Classic XP, Aurora, OLED, Synthwave or Sakura) to tune it here.';
     body.append(p);
     return;
   }

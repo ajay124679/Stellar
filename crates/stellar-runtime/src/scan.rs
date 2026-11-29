@@ -117,6 +117,12 @@ const RULES: &[Rule] = &[
         note: "host-backed storage",
     },
     Rule {
+        needle: "stellar.steam",
+        api: "stellar.steam",
+        needs: Some(Permission::Library),
+        note: "read-only Steam library sizes",
+    },
+    Rule {
         needle: ".innerHTML",
         api: "innerHTML",
         needs: Some(Permission::DomWrite),

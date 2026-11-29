@@ -60,6 +60,33 @@ Stellar and Steam is exactly as it was.
   </tr>
 </table>
 
+<details>
+<summary><b>The looks:</b> Deep Space, Afterglow, Classic XP, Aurora, OLED, Synthwave, Sakura, and Install Size</summary>
+<br>
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/theme-deep-space.webp" alt="Deep Space: near-black with faint stars, rounded outlined panels and violet gradient buttons"></td>
+    <td width="50%"><img src="docs/media/theme-afterglow.webp" alt="Afterglow: warm dark with amber light in the corner and violet pill buttons"></td>
+  </tr>
+  <tr><td align="center"><sub><b>Deep Space</b></sub></td><td align="center"><sub><b>Afterglow</b></sub></td></tr>
+  <tr>
+    <td><img src="docs/media/theme-classic-xp.webp" alt="Classic XP: a glossy blue title bar, navy toolbar, beige Manage button and green italic Play button"></td>
+    <td><img src="docs/media/theme-oled.webp" alt="OLED: true black surfaces with hairline borders and a white Play button"></td>
+  </tr>
+  <tr><td align="center"><sub><b>Classic XP</b></sub></td><td align="center"><sub><b>OLED</b></sub></td></tr>
+  <tr>
+    <td><img src="docs/media/theme-aurora.webp" alt="Aurora: green and violet light along the top of the window"></td>
+    <td><img src="docs/media/theme-synthwave.webp" alt="Synthwave: a magenta glow, pink-to-orange Play button and a faint grid along the bottom"></td>
+  </tr>
+  <tr><td align="center"><sub><b>Aurora</b></sub></td><td align="center"><sub><b>Synthwave</b></sub></td></tr>
+  <tr>
+    <td><img src="docs/media/theme-sakura.webp" alt="Sakura: pink petals drifting over the library"></td>
+    <td><img src="docs/media/example-install-size.webp" alt="Install Size: a 53.1 GB chip on a game banner, with a breakdown of game, DLC, Workshop and shader cache"></td>
+  </tr>
+  <tr><td align="center"><sub><b>Sakura</b></sub></td><td align="center"><sub><b>Install Size</b> on Deep Space</sub></td></tr>
+</table>
+</details>
+
 <sub>Screenshots are of a Steam-like test page in Chromium, the same engine Steam's UI
 runs on. See <a href="#status">Status</a>.</sub>
 
@@ -129,11 +156,10 @@ If something doesn't connect, `stellar doctor` checks each step and says which o
 
 ## What's included
 
-Eleven examples, all tested together. None of them depends on Steam's internal class
-names, so Steam updates shouldn't break them. None needs network or cookie access.
-Details are in the [catalogue](examples/README.md).
+Nineteen examples, all tested end to end. None needs network or cookie access. Details are
+in the [catalogue](examples/README.md).
 
-**Themes** stack, so combine them freely.
+**Themes.** The first six need no Steam class names at all and stack freely.
 
 | Theme | What it does |
 |---|---|
@@ -144,13 +170,28 @@ Details are in the [catalogue](examples/README.md).
 | **Instant** | Turns off Steam's UI animations so it feels snappier |
 | **System Type** | Uses your operating system's font everywhere |
 
+**Looks.** Whole-window styles: use one at a time, plus any of the six above. Where they
+restyle buttons and panels, they use Steam's readable class names (`DialogButton`,
+`TitleBar`, …), never generated ones, and those touches simply stop if Steam renames them.
+
+| Theme | What it does |
+|---|---|
+| **Deep Space** | Near-black space, a faint starfield, rounded modular panels and a violet-blue accent. Inspired by [SpaceTheme](https://github.com/SpaceTheme/Steam) |
+| **Afterglow** | A calm, warm dark: soft amber and rose light, rounded corners, one violet accent. Inspired by [Aika](https://github.com/hatewxb/Aika) |
+| **Classic XP** | Tahoma, glossy blue title bars, a green Play button and blue scrollbars, kept readable on Steam's dark UI. No Microsoft artwork |
+| **Aurora** | Slow green and violet aurora light drifting across the top |
+| **OLED** | True black surfaces, hairline borders and slightly dimmed artwork |
+| **Synthwave** | A neon sunset glow, a faint horizon grid and cyan focus |
+| **Sakura** | Cherry blossom petals drifting down, in pure CSS |
+
 **Plugins**
 
 | Plugin | Shortcut | What it does |
 |---|---|---|
 | **Command Palette** | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> | Fuzzy-search every button, tab and link in the window, then press Enter. Remembers your picks |
 | **Field Notes** | <kbd>Alt</kbd>+<kbd>N</kbd> | A notes panel that saves as you type, with separate notes for each game |
-| **Theme Tuner** | <kbd>Alt</kbd>+<kbd>T</kbd> | Live sliders for Nebula's tint, Noir's strength and snow density |
+| **Install Size** | none | On a game's page: how much space it really takes (game, DLC, Workshop, shader cache) and which drive. Click to open the folder. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) |
+| **Theme Tuner** | <kbd>Alt</kbd>+<kbd>T</kbd> | Live sliders for every adjustable theme: tints, glows, stars, petals and snow |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
 | **Session Clock** | none | The time, and how long Steam has been open. Click to switch 12/24h |
 
@@ -217,6 +258,7 @@ what it needs in its manifest. Everything is enforced at runtime:
 |---|---|---|
 | `dom-read`, `dom-write` | normal | Read and change Steam's page |
 | `storage` | normal | `stellar.storage` |
+| `library` | normal | `stellar.steam`: installed games' sizes, read-only from Steam's library files |
 | `network` | elevated | `fetch` and friends (blocked otherwise) |
 | `cookies` | **sensitive** | `document.cookie`. **Blocked until you run `stellar grant`** |
 | `main-world` | **sensitive** | Run alongside Steam's own JavaScript. **Blocked until granted** |
@@ -333,7 +375,7 @@ against, so you get a warning when that changes.
 | Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
 | Manifests, hot reload, theme switching | ✅ End-to-end tests |
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
-| All 11 examples running together | ✅ End-to-end test |
+| All 19 examples (13 themes, 6 plugins) | ✅ End-to-end test |
 | CLI and local API | ✅ Integration tests against the real binary |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
 | **A live Steam client** | ⚠️ **Not verified yet.** Steam's UI is Chromium, so the mechanics are the same, but Steam's exact window titles and routes still need confirming on a real install. That is why they're configurable |

@@ -2,14 +2,14 @@ manifest = 1
 id = "session-clock"
 kind = "plugin"
 name = "Session Clock"
-version = "0.1.0"
+version = "0.3.0"
 authors = ["Stellar contributors"]
 description = "A quiet clock in the library corner showing the time and how long Steam has been open. Click to switch 12/24h; the choice is remembered."
 license = "MIT"
 permissions = ["dom-write", "storage"]
 
 [compat]
-stellar = ">=0.2, <1"
+stellar = ">=0.3, <1"
 
 [[inject]]
 targets = ["main-window"]

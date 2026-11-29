@@ -1,0 +1,16 @@
+manifest = 1
+id = "synthwave"
+kind = "theme"
+name = "Synthwave"
+version = "0.3.0"
+authors = ["Stellar contributors"]
+description = "A neon sunset over Steam: a magenta-to-orange glow, a faint horizon grid along the bottom, and cyan focus. Pure CSS and click-through. Glow is adjustable with Theme Tuner."
+license = "MIT"
+
+[compat]
+stellar = ">=0.3, <1"
+steam-profiles = ["steam-react-2023"]
+
+[[inject]]
+targets = ["main-window", "friends-list", "menu", "notifications"]
+css = ["synthwave.css"]

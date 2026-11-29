@@ -8,6 +8,7 @@
 //! ```
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -34,6 +35,9 @@ pub struct HostConfig {
     /// Watch the home directory for changes (hot reload).
     pub watch: bool,
     pub debounce: Duration,
+    /// Steam's install folder, for plugins with the `library` permission.
+    /// `None` finds it the way `stellar launch` does.
+    pub steam_root: Option<PathBuf>,
 }
 
 impl HostConfig {
@@ -44,6 +48,7 @@ impl HostConfig {
             routes: RouteTable::default(),
             watch: true,
             debounce: Duration::from_millis(150),
+            steam_root: None,
         }
     }
 }
@@ -480,7 +485,13 @@ impl Loop {
                     return;
                 };
                 let perms = self.plugin_perms.get(&qid).cloned().unwrap_or_default();
-                let out = bridge::handle(&short, &perms, &payload, &mut self.storage);
+                let out = bridge::handle(
+                    &short,
+                    &perms,
+                    &payload,
+                    &mut self.storage,
+                    self.cfg.steam_root.as_deref(),
+                );
                 if let Some(l) = out.log {
                     self.log(&qid, &l.level, l.message);
                 }

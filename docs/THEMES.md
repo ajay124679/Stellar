@@ -79,7 +79,17 @@ Themes cannot ship JavaScript. For behaviour, write a plugin.
   pseudo-element with a z-index between `2147483640` and `2147483642`. Plugin UIs sit
   above that range, so your overlay never covers a plugin's panel. The examples use
   `html::before` (Noir), `html::after` (Nebula) and `body::before/::after` (Snowfall), so
-  they can coexist.
+  they can coexist. Those are the only three slots that don't depend on Steam's markup, so
+  whole-window looks share them: Deep Space, Afterglow, Classic XP, Aurora and Synthwave
+  reuse `html::after`, and Sakura reuses Snowfall's. Two themes on the same slot don't
+  break anything, but only one of them shows, so say in your description which slot you
+  use.
+* **Readable class names are the middle ground.** Steam also carries plain-English class
+  names such as `DialogButton`, `TitleBar`, `PlayButton` and `LibraryItemBox` alongside
+  its generated ones. They've been stable for years and community themes rely on them,
+  but they're still internal. Put anything that needs them in a separate section of your
+  stylesheet, so that if one is renamed the theme loses that touch and keeps the rest.
+  The looks in `examples/themes` are written this way.
 * **Make it tunable.** Read strengths from custom properties with a default
   (`opacity: var(--nebula-tint, 0.5)`). A plugin like Theme Tuner can then adjust the
   theme live, and the theme stays pure CSS.

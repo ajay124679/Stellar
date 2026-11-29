@@ -1,0 +1,16 @@
+manifest = 1
+id = "classic-xp"
+kind = "theme"
+name = "Classic XP"
+version = "0.3.0"
+authors = ["Stellar contributors"]
+description = "Early-2000s desktop nostalgia: Tahoma type, glossy blue title bars, green go buttons, blue scrollbars and dotted focus rings, kept readable on Steam's dark interface. Inspired by the Windows XP look; no Microsoft artwork. Uses Steam's readable class names: if Steam renames them those parts quietly stop. Blue tint is adjustable with Theme Tuner."
+license = "MIT"
+
+[compat]
+stellar = ">=0.3, <1"
+steam-profiles = ["steam-react-2023"]
+
+[[inject]]
+targets = ["main-window", "friends-list", "menu", "notifications"]
+css = ["classic-xp.css"]

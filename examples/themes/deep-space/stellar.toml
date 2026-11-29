@@ -1,0 +1,16 @@
+manifest = 1
+id = "deep-space"
+kind = "theme"
+name = "Deep Space"
+version = "0.3.0"
+authors = ["Stellar contributors"]
+description = "Near-black space with a faint starfield, modular rounded panels and a violet-blue accent. Inspired by SpaceTheme for Millennium (MIT); original CSS. Uses Steam's readable class names (DialogButton, TitleBar, LibraryItemBox…): if Steam renames them those touches quietly stop and the starfield and colours remain. Star brightness is adjustable with Theme Tuner."
+license = "MIT"
+
+[compat]
+stellar = ">=0.3, <1"
+steam-profiles = ["steam-react-2023"]
+
+[[inject]]
+targets = ["main-window", "friends-list", "menu", "notifications"]
+css = ["deep-space.css"]

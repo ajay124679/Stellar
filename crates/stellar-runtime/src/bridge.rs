@@ -6,10 +6,13 @@
 //! Every operation is checked against the plugin's declared permissions
 //! here, in Rust, regardless of what the in-page SDK allowed.
 
+use std::path::Path;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 use stellar_manifest::Permission;
 
+use crate::library::{self, SteamLibrary};
 use crate::storage::PluginStorage;
 
 #[derive(Debug, Deserialize)]
@@ -39,6 +42,7 @@ pub(crate) fn handle(
     permissions: &[Permission],
     payload: &str,
     storage: &mut PluginStorage,
+    steam_root: Option<&Path>,
 ) -> Outcome {
     let call: Call = match serde_json::from_str(payload) {
         Ok(c) => c,
@@ -109,11 +113,48 @@ pub(crate) fn handle(
                 .map(|()| Value::Null)
                 .map_err(|e| e.to_string())
         }),
+        op @ ("steam.appSize" | "steam.openInstallFolder") => {
+            need(Permission::Library).and_then(|()| {
+                let lib = match steam_root {
+                    Some(root) => Some(SteamLibrary::from_root(root)),
+                    None => library::cached(),
+                };
+                steam_op(op, &call.args, lib.as_ref())
+            })
+        }
         other => Err(format!("unknown host operation \"{other}\"")),
     };
     Outcome {
         reply: Some((call.id, result)),
         log: None,
+    }
+}
+
+/// The read-only library operations, against `lib` (`None` when Steam's
+/// library folders couldn't be found on this machine).
+fn steam_op(op: &str, args: &Value, lib: Option<&SteamLibrary>) -> Result<Value, String> {
+    let app_id = match args.get("appId") {
+        Some(Value::Number(n)) => n.as_u64(),
+        Some(Value::String(s)) => s.trim().parse().ok(),
+        _ => None,
+    }
+    .and_then(|n| u32::try_from(n).ok())
+    .filter(|n| *n > 0)
+    .ok_or_else(|| format!("\"{op}\" needs a numeric appId"))?;
+    let Some(lib) = lib else {
+        return Ok(Value::Null);
+    };
+    match op {
+        "steam.appSize" => Ok(lib
+            .app_size(app_id)
+            .map(|size| serde_json::to_value(size).unwrap_or(Value::Null))
+            .unwrap_or(Value::Null)),
+        _ => match lib.install_dir(app_id) {
+            Some(dir) => library::open_folder(&dir)
+                .map(|()| Value::Bool(true))
+                .map_err(|e| format!("could not open the folder: {e}")),
+            None => Ok(Value::Bool(false)),
+        },
     }
 }
 
@@ -139,6 +180,7 @@ mod tests {
             &[],
             r#"{"id":1,"op":"storage.set","args":{"key":"k","value":1}}"#,
             &mut st,
+            None,
         );
         let (id, res) = out.reply.unwrap();
         assert_eq!(id, 1);
@@ -149,6 +191,7 @@ mod tests {
             &[Permission::Storage],
             r#"{"id":2,"op":"storage.set","args":{"key":"k","value":[1,2]}}"#,
             &mut st,
+            None,
         );
         assert!(out.reply.unwrap().1.is_ok());
         let out = handle(
@@ -156,6 +199,7 @@ mod tests {
             &[Permission::Storage],
             r#"{"id":3,"op":"storage.get","args":{"key":"k"}}"#,
             &mut st,
+            None,
         );
         assert_eq!(out.reply.unwrap().1.unwrap(), json!([1, 2]));
     }
@@ -169,6 +213,7 @@ mod tests {
             &[],
             r#"{"id":0,"op":"log","args":{"level":"warn","message":"hi"}}"#,
             &mut st,
+            None,
         );
         assert!(out.reply.is_none());
         assert_eq!(
@@ -178,7 +223,13 @@ mod tests {
                 message: "hi".into()
             }
         );
-        let out = handle("x", &[], r#"{"id":4,"op":"fs.read","args":{}}"#, &mut st);
+        let out = handle(
+            "x",
+            &[],
+            r#"{"id":4,"op":"fs.read","args":{}}"#,
+            &mut st,
+            None,
+        );
         assert!(
             out.reply
                 .unwrap()
@@ -186,7 +237,69 @@ mod tests {
                 .unwrap_err()
                 .contains("unknown host operation")
         );
-        assert!(handle("x", &[], "not json", &mut st).reply.is_none());
+        assert!(handle("x", &[], "not json", &mut st, None).reply.is_none());
+    }
+
+    #[test]
+    fn library_requires_permission_and_a_real_app_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut st = PluginStorage::new(dir.path());
+        let out = handle(
+            "x",
+            &[Permission::DomWrite],
+            r#"{"id":1,"op":"steam.appSize","args":{"appId":620}}"#,
+            &mut st,
+            None,
+        );
+        assert!(
+            out.reply
+                .unwrap()
+                .1
+                .unwrap_err()
+                .contains("\"library\" permission")
+        );
+
+        for bad in [
+            json!({}),
+            json!({"appId": "../620"}),
+            json!({"appId": -1}),
+            json!({"appId": 0}),
+        ] {
+            assert!(steam_op("steam.appSize", &bad, None).is_err(), "{bad}");
+        }
+        // Steam not found: an answer, not an error.
+        assert_eq!(
+            steam_op("steam.appSize", &json!({"appId": "620"}), None),
+            Ok(Value::Null)
+        );
+    }
+
+    #[test]
+    fn library_reports_sizes_from_steams_files() {
+        let root = tempfile::tempdir().unwrap();
+        let apps = root.path().join("steamapps");
+        std::fs::create_dir_all(apps.join("common/Portal 2")).unwrap();
+        std::fs::write(
+            apps.join("appmanifest_620.acf"),
+            r#""AppState" { "appid" "620" "name" "Portal 2" "installdir" "Portal 2" "SizeOnDisk" "1000" }"#,
+        )
+        .unwrap();
+        let lib = SteamLibrary::from_root(root.path());
+        let size = steam_op("steam.appSize", &json!({"appId": 620}), Some(&lib)).unwrap();
+        assert_eq!(size["name"], "Portal 2");
+        assert_eq!(size["totalBytes"], 1000);
+        assert_eq!(
+            steam_op("steam.appSize", &json!({"appId": 400}), Some(&lib)),
+            Ok(Value::Null)
+        );
+        assert_eq!(
+            steam_op(
+                "steam.openInstallFolder",
+                &json!({"appId": 400}),
+                Some(&lib)
+            ),
+            Ok(Value::Bool(false))
+        );
     }
 
     #[test]

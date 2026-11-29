@@ -16,6 +16,7 @@
 mod bridge;
 mod compile;
 mod host;
+mod library;
 pub mod scan;
 mod storage;
 

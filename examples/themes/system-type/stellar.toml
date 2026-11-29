@@ -2,13 +2,13 @@ manifest = 1
 id = "system-type"
 kind = "theme"
 name = "System Type"
-version = "0.1.0"
+version = "0.3.0"
 authors = ["Stellar contributors"]
 description = "Sets Steam in your operating system's own interface typeface (Segoe UI, SF Pro, Cantarell…), with crisper rendering. Code and monospace text are left alone."
 license = "MIT"
 
 [compat]
-stellar = ">=0.2, <1"
+stellar = ">=0.3, <1"
 steam-profiles = ["steam-react-2023"]
 
 [[inject]]

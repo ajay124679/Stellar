@@ -164,6 +164,14 @@ const sdk = Object.freeze({
     remove: (key) => send('storage.remove', { key: String(key) }),
     keys: () => send('storage.keys', {}),
   }),
+  /** Read-only facts from Steam's library files (needs "library"). */
+  steam: Object.freeze({
+    appSize: (appId) => send('steam.appSize', { appId: Number(appId) }),
+    /** Opens the game's folder; only in response to a click or key press. */
+    openInstallFolder: (appId) => (navigator.userActivation && !navigator.userActivation.isActive)
+      ? Promise.reject(new Error(tag + ' openInstallFolder needs a click or key press'))
+      : send('steam.openInstallFolder', { appId: Number(appId) }),
+  }),
   log: Object.freeze({
     info: (...a) => notify('log', { level: 'info', message: a.map(String).join(' ') }),
     warn: (...a) => notify('log', { level: 'warn', message: a.map(String).join(' ') }),

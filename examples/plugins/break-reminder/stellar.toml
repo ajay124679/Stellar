@@ -2,14 +2,14 @@ manifest = 1
 id = "break-reminder"
 kind = "plugin"
 name = "Break Reminder"
-version = "0.1.0"
+version = "0.3.0"
 authors = ["Stellar contributors"]
 description = "A gentle nudge after you've been in Steam for a while (every 60 minutes by default). Snooze it, or click the interval to cycle 30, 45, 60 or 90 minutes."
 license = "MIT"
 permissions = ["dom-write", "storage"]
 
 [compat]
-stellar = ">=0.2, <1"
+stellar = ">=0.3, <1"
 
 [[inject]]
 targets = ["main-window"]

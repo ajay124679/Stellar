@@ -52,12 +52,24 @@ await stellar.storage.set(key, jsonValue)
 await stellar.storage.remove(key)
 await stellar.storage.keys()
 
+await stellar.steam.appSize(appId)              // installed size, or null (needs "library")
+  // → { appId, name, folder, drive, totalBytes, gameBytes, dlcBytes,
+  //     workshopBytes, shaderCacheBytes }
+await stellar.steam.openInstallFolder(appId)    // only from a click or key press; true if opened
+
 stellar.log.info(…); stellar.log.warn(…); stellar.log.error(…)   // → `stellar run` and the panel
 ```
 
 Every `on*` returns an unsubscribe function. Handlers registered after the page has loaded
 still receive the current page once, so plugins behave the same whether they load before
 or after Steam.
+
+**`stellar.steam` is read-only and local.** It reads the files Steam keeps on disk
+(`libraryfolders.vdf`, each game's `appmanifest_<id>.acf`, Workshop manifests, and the
+shader cache folder) and never talks to Steam or Valve's servers. It gives you sizes, a
+drive letter and a folder *name*, never a full path, since paths can contain the user's
+name. `totalBytes` is Steam's own size plus Workshop content and shader cache, which Steam
+doesn't count.
 
 **Clean up in `onUnload`.** Remove every element you added and stop every timer. On a hot
 update Stellar unloads the old instance before running the new one, so a plugin that
@@ -94,6 +106,7 @@ routes are not a stable API. **(unverified on Steam)**
 | `dom-read` | normal | Disclosure only (reading can't be blocked in-page) |
 | `dom-write` | normal | `appendChild`, `innerHTML =`, `setAttribute`, … throw |
 | `storage` | normal | `stellar.storage` rejects, in the page *and* in the host |
+| `library` | normal | `stellar.steam` rejects, in the page *and* in the host |
 | `network` | elevated | `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon` throw |
 | `cookies` | **sensitive** | `document.cookie` throws |
 | `main-world` | **sensitive** | The plugin runs isolated (the default) |
