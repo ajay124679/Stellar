@@ -41,6 +41,9 @@ pub struct SupervisorConfig {
     /// Safety-net resync of all targets. Catches title changes that some
     /// CEF builds never announce, and anything lost to event lag.
     pub resync_interval: Duration,
+    /// Files Stellar answers requests for itself, in every attached page
+    /// (Millennium themes' `https://millennium.host/…` addresses).
+    pub assets: Option<crate::assets::Assets>,
 }
 
 impl Default for SupervisorConfig {
@@ -53,6 +56,7 @@ impl Default for SupervisorConfig {
             backoff_max: Duration::from_secs(10),
             unload_timeout: Duration::from_secs(3),
             resync_interval: Duration::from_secs(5),
+            assets: None,
         }
     }
 }
@@ -495,6 +499,30 @@ impl Supervisor {
                     }
                 }
             }
+            Event::RequestPaused {
+                request_id,
+                url,
+                method,
+                headers,
+            } => {
+                // Only pages we enabled `Fetch` on pause requests, and only
+                // for the asset source's own addresses.
+                let session = from
+                    .as_ref()
+                    .and_then(|id| pages.get(id))
+                    .and_then(|p| p.session.clone());
+                tracing::debug!(%url, ?from, has_session = session.is_some(), "theme file requested");
+                if let (Some(sid), Some(source)) = (session, self.cfg.assets.clone()) {
+                    tokio::spawn(crate::assets::answer(
+                        conn.session(sid),
+                        source,
+                        request_id,
+                        url,
+                        method,
+                        headers,
+                    ));
+                }
+            }
             Event::BindingCalled {
                 name,
                 payload,
@@ -670,6 +698,11 @@ impl Supervisor {
             p.kind,
             Arc::clone(&self.desired),
             report_tx.clone(),
+            self.cfg
+                .assets
+                .as_ref()
+                .map(|a| a.0.patterns())
+                .unwrap_or_default(),
         ));
     }
 

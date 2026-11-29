@@ -20,6 +20,7 @@ mod library;
 mod net;
 pub mod scan;
 mod storage;
+mod theme_files;
 
 pub use compile::{
     BindingTokens, PluginPlan, PluginStatus, RouteTable, compile_plugins, plugin_world,

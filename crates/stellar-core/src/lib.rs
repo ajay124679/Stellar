@@ -14,6 +14,7 @@
 //! * loaders / plugin runtime / CLI / GUI — produce injection sets and read
 //!   [`Status`]; they never touch CDP sessions directly.
 
+pub mod assets;
 mod backoff;
 pub mod classify;
 mod error;
@@ -23,6 +24,7 @@ mod page;
 mod status;
 mod supervisor;
 
+pub use assets::{Asset, AssetSource, Assets};
 pub use backoff::Backoff;
 pub use classify::{PageKind, Pattern, Rule, SteamProfile};
 pub use error::CoreError;

@@ -116,3 +116,224 @@ async fn a_millennium_theme_runs_its_scripts_once_allowed() {
     );
     host.shutdown().await;
 }
+
+/// Evaluate a promise-returning expression, polling until it gives `want`.
+async fn eventually_async(
+    session: &stellar_core::cdp::Session,
+    expr: &str,
+    want: serde_json::Value,
+) {
+    let mut last = serde_json::Value::Null;
+    for _ in 0..100 {
+        let r = session
+            .call_raw(
+                "Runtime.evaluate",
+                json!({ "expression": expr, "awaitPromise": true, "returnByValue": true }),
+            )
+            .await
+            .unwrap();
+        last = r["result"]["value"].clone();
+        if last == want {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("`{expr}` gave {last}, wanted {want}");
+}
+
+/// What Steam does with a dialog: the main window opens an `about:blank`
+/// popup and renders into it. Returns a session on the popup.
+async fn open_popup(
+    test: &stellar_core::cdp::Connection,
+    main: &stellar_core::cdp::Session,
+    title: &str,
+    body: &str,
+) -> stellar_core::cdp::Session {
+    let js = format!(
+        "(() => {{ const w = window.open('about:blank', '_blank', 'width=400,height=300'); w.document.title = {t}; w.document.body.innerHTML = {b}; return !!w; }})()",
+        t = serde_json::to_string(title).unwrap(),
+        b = serde_json::to_string(body).unwrap()
+    );
+    let r = main
+        .call_raw(
+            "Runtime.evaluate",
+            json!({ "expression": js, "userGesture": true, "returnByValue": true }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r["result"]["value"], json!(true), "popup blocked: {r}");
+    for _ in 0..100 {
+        let t = test
+            .call(&stellar_core::cdp::commands::target::GetTargets {})
+            .await
+            .unwrap();
+        if let Some(info) = t.target_infos.iter().find(|t| t.title == title) {
+            return test.attach(&info.target_id).await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("no popup titled {title}");
+}
+
+/// A 1×1 PNG.
+const DOT: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+    0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0,
+    0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+    0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn millennium_patches_link_files_into_the_windows_they_match() {
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+
+    // Patches by window title, and by a selector the window's page contains,
+    // as Aika has them; a stylesheet with an @import and an image.
+    let dir = paths.themes().join("Moon-Dust-main");
+    write(
+        &dir.join("skin.json"),
+        r#"{"name": "Moon Dust", "author": "someone",
+            "Patches": [
+              {"MatchRegexString": "^Steam$", "TargetCss": "main.css"},
+              {"MatchRegexString": ".ModalDialogPopup", "TargetCss": "dialog.css"}
+            ]}"#,
+    );
+    write(
+        &dir.join("main.css"),
+        "@import './parts/colors.css';\nhtml { --moon-main: 1; }\n.libraryroot { background-image: url('img/dot.png'); }",
+    );
+    write(&dir.join("parts/colors.css"), "html { --moon-colors: 1; }");
+    write(&dir.join("dialog.css"), "html { --moon-dialog: 1; }");
+    std::fs::create_dir_all(dir.join("img")).unwrap();
+    std::fs::write(dir.join("img/dot.png"), DOT).unwrap();
+    // Design tokens on, as in a real install: their <style> keeps itself
+    // last in <head> too, and the two must settle rather than leapfrog
+    // (they once froze the window in an endless loop).
+    Config {
+        enabled: vec!["theme:moon-dust".into()],
+        design_tokens: true,
+        ..Config::default()
+    }
+    .save(&paths.config_file())
+    .unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, main) = kit::open_page(&test, &fixtures.url("/library")).await;
+
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+        http: None,
+    })
+    .unwrap();
+
+    let var = |name: &str| {
+        format!(
+            "getComputedStyle(document.documentElement).getPropertyValue('--moon-{name}').trim()"
+        )
+    };
+    // The main window ("Steam") links main.css, whose @import loads too.
+    kit::eventually(&main, &var("main"), json!("1")).await;
+    kit::eventually(&main, &var("colors"), json!("1")).await;
+    // Settled: the tokens and the link both stay, after Steam's own styles,
+    // and a stylesheet Steam adds later is followed by them again.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        kit::eval(&main, "document.head.lastElementChild.hasAttribute('data-stellar') && !!document.querySelector('style[data-stellar=\"stellar:tokens/tokens\"]')").await,
+        json!(true)
+    );
+    kit::eval(&main, "document.head.appendChild(Object.assign(document.createElement('style'), { textContent: 'html { --steam-late: 1 }' })); true").await;
+    kit::eventually(
+        &main,
+        "(() => { const kids = [...document.head.children]; const steam = kids.findIndex((e) => e.textContent.includes('--steam-late')); return kids.slice(steam + 1).filter((e) => e.hasAttribute('data-stellar')).length; })()",
+        json!(2),
+    )
+    .await;
+    let links = kit::eval(
+        &main,
+        "[...document.querySelectorAll('link[data-stellar-millennium]')].map((l) => l.href)",
+    )
+    .await;
+    let links = links.as_array().unwrap();
+    assert_eq!(links.len(), 1, "{links:?}");
+    let href = links[0].as_str().unwrap();
+    assert!(
+        href.starts_with("https://millennium.host/v1/themes/Moon-Dust-main/~r")
+            && href.ends_with("/main.css"),
+        "{href}"
+    );
+    // No megabytes of inline CSS: the theme's files come by URL.
+    assert_eq!(
+        kit::eval(&main, "[...document.querySelectorAll('style[data-stellar]')].filter((s) => s.textContent.includes('moon-main')).length").await,
+        json!(0)
+    );
+    // Its image resolves against the stylesheet's own address, and that
+    // address answers with the image. (Requests Stellar answers itself don't
+    // show in the page's resource timing, so decode it to be sure.)
+    eventually_async(
+        &main,
+        "(async () => { const m = /url\\(\"(.+)\"\\)/.exec(getComputedStyle(document.querySelector('.libraryroot')).backgroundImage); if (!m || !m[1].startsWith('https://millennium.host/v1/themes/Moon-Dust-main/~r')) return 'bad url ' + (m && m[1]); const img = new Image(); img.src = m[1]; await img.decode(); return img.naturalWidth + 'x' + img.naturalHeight; })()",
+        json!("1x1"),
+    )
+    .await;
+    // The dialog patch didn't apply: this window has no .ModalDialogPopup.
+    assert_eq!(kit::eval(&main, &var("dialog")).await, json!(""));
+
+    // A dialog popup, as Steam opens one, gets dialog.css, and not main.css.
+    let dialog = open_popup(
+        &test,
+        &main,
+        "Properties",
+        "<div class=\"ModalDialogPopup\"><p>Settings</p></div>",
+    )
+    .await;
+    kit::eventually(&dialog, &var("dialog"), json!("1")).await;
+    assert_eq!(kit::eval(&dialog, &var("main")).await, json!(""));
+    // A popup without the selector gets neither.
+    let plain = open_popup(&test, &main, "Some Popup", "<div class=\"other\">Hi</div>").await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(kit::eval(&plain, &var("dialog")).await, json!(""));
+    assert_eq!(kit::eval(&plain, &var("main")).await, json!(""));
+    // Content arriving later still counts, as with Steam rendering a dialog.
+    kit::eval(
+        &plain,
+        "document.body.insertAdjacentHTML('beforeend', '<div class=\"ModalDialogPopup\"></div>'); true",
+    )
+    .await;
+    kit::eventually(&plain, &var("dialog"), json!("1")).await;
+
+    // The theme's own name works as its address too (themes refer to their
+    // files that way), and other folders aren't served.
+    eventually_async(
+        &main,
+        "(async () => [(await fetch('https://millennium.host/v1/themes/Moon%20Dust/dialog.css')).status, (await fetch('https://millennium.host/v1/themes/Elsewhere/dialog.css')).status].join())()",
+        json!("200,404"),
+    )
+    .await;
+
+    // Off: the links go.
+    Config::default().save(&paths.config_file()).unwrap();
+    host.reload();
+    kit::eventually(
+        &main,
+        "document.querySelectorAll('link[data-stellar-millennium]').length",
+        json!(0),
+    )
+    .await;
+    kit::eventually(&main, &var("main"), json!("")).await;
+    host.shutdown().await;
+}

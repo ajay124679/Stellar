@@ -3,7 +3,26 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.1]
+## [1.0.2]
+
+### Fixed
+
+- **Millennium themes are much lighter, and apply where Millennium applies them.** Stellar
+  used to copy a Millennium theme's CSS into every Steam window, fonts and images
+  included: Aika came to 4 to 11 MB of CSS per window, parsed again for every menu and
+  dialog that opened, which slowed Steam down. Now Stellar answers the address Millennium
+  serves themes from (`https://millennium.host/v1/themes/…`) itself, and each window links
+  the files by URL, so the browser loads each once and caches it. Each window now carries
+  about 6 KB of Stellar's own CSS instead.
+- Patches now match windows as Millennium matches them: by window title or address, or by
+  a selector the window contains (`.ModalDialogPopup`, `.ContextMenuPopup`,
+  `.friendsui-container`), checked again as content arrives. Before, those became broad
+  window kinds, so some windows got the wrong stylesheets (the sign-in CSS on every
+  popup) and others missed theirs.
+- Millennium themes' scripts load as ordinary ES modules from the same address, so
+  anything that refers to the theme's own files by URL works, as under Millennium.
+
+## [1.0.1] (2026-11-29)
 
 ### Added
 

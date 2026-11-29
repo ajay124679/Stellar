@@ -63,6 +63,14 @@ pub enum Event {
     InspectorDetached {
         reason: String,
     },
+    /// A request matching a `Fetch.enable` pattern is waiting for an answer.
+    RequestPaused {
+        request_id: String,
+        url: String,
+        method: String,
+        /// Request headers, names as sent (case varies).
+        headers: Vec<(String, String)>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -139,6 +147,20 @@ struct Binding {
     name: String,
     payload: String,
     execution_context_id: i64,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Paused {
+    request_id: String,
+    request: PausedRequest,
+}
+#[derive(Deserialize)]
+struct PausedRequest {
+    url: String,
+    #[serde(default)]
+    method: String,
+    #[serde(default)]
+    headers: serde_json::Map<String, Value>,
 }
 #[derive(Deserialize)]
 struct InspDetached {
@@ -232,6 +254,20 @@ impl RawEvent {
             "Inspector.detached" => Event::InspectorDetached {
                 reason: p::<InspDetached>(self)?.reason,
             },
+            "Fetch.requestPaused" => {
+                let r = p::<Paused>(self)?;
+                Event::RequestPaused {
+                    request_id: r.request_id,
+                    url: r.request.url,
+                    method: r.request.method,
+                    headers: r
+                        .request
+                        .headers
+                        .into_iter()
+                        .filter_map(|(k, v)| v.as_str().map(|v| (k, v.to_owned())))
+                        .collect(),
+                }
+            }
             _ => return None,
         })
     }
@@ -248,6 +284,29 @@ mod tests {
             session_id: None,
             params,
         }
+    }
+
+    #[test]
+    fn decodes_a_paused_request() {
+        let e = raw(
+            "Fetch.requestPaused",
+            json!({"requestId":"interception-1","frameId":"F","resourceType":"Stylesheet",
+                   "request":{"url":"https://millennium.host/v1/themes/Aika/main.css","method":"GET",
+                              "headers":{"If-None-Match":"\"abc\"","Accept":"text/css"}}}),
+        );
+        let Some(Event::RequestPaused {
+            request_id,
+            url,
+            method,
+            headers,
+        }) = e.decode()
+        else {
+            panic!("not decoded");
+        };
+        assert_eq!(request_id, "interception-1");
+        assert_eq!(url, "https://millennium.host/v1/themes/Aika/main.css");
+        assert_eq!(method, "GET");
+        assert!(headers.contains(&("If-None-Match".into(), "\"abc\"".into())));
     }
 
     #[test]

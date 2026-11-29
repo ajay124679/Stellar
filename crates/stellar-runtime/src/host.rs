@@ -61,7 +61,10 @@ impl HostConfig {
 }
 
 fn has_theme_scripts(p: &stellar_loader::Package) -> bool {
-    p.manifest.kind == Kind::Theme && !p.scripts.is_empty()
+    p.manifest.kind == Kind::Theme
+        && p.millennium
+            .as_ref()
+            .is_some_and(stellar_loader::MillenniumTheme::has_scripts)
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -160,13 +163,20 @@ impl Host {
         } else {
             None
         };
-        let supervisor = Supervisor::spawn(cfg.supervisor.clone());
+        // Millennium themes' files, answered at the address Millennium uses.
+        let theme_files = Arc::new(crate::theme_files::ThemeFiles::default());
+        let mut sup_cfg = cfg.supervisor.clone();
+        if sup_cfg.assets.is_none() {
+            sup_cfg.assets = Some(stellar_core::Assets(theme_files.clone()));
+        }
+        let supervisor = Supervisor::spawn(sup_cfg);
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
         let (state_tx, state_rx) = watch::channel(HostState::default());
         let lp = Loop {
             storage: PluginStorage::new(cfg.paths.state().join("storage")),
             net_slots: Arc::new(tokio::sync::Semaphore::new(6)),
             profile: cfg.supervisor.profile.name.clone(),
+            theme_files,
             cfg,
             sup: supervisor.clone(),
             state_tx,
@@ -250,6 +260,8 @@ impl Host {
 struct Loop {
     cfg: HostConfig,
     sup: SupervisorHandle,
+    /// Millennium themes' files, served to Steam's windows.
+    theme_files: Arc<crate::theme_files::ThemeFiles>,
     state_tx: watch::Sender<HostState>,
     storage: PluginStorage,
     /// Network requests in flight for plugins, across all of them.
@@ -353,6 +365,8 @@ impl Loop {
             Err(e) => (self.last_config.clone(), Some(e.to_string())),
         };
 
+        // Serve the enabled themes' files before any window links them.
+        self.theme_files.update(&lib, &cfg);
         self.sup.set_layer("themes", compile_themes(&lib, &cfg));
         let plan = compile_plugins(&lib, &cfg, &self.cfg.routes, &mut self.tokens);
         self.sup.set_layer("plugins", plan.sets);

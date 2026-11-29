@@ -25,7 +25,7 @@ mod watch;
 
 pub use compile::{THEME_EVENT, TOKENS_SET_ID, compile_themes, theme_matcher};
 pub use config::{Config, ConfigError};
-pub use library::{Library, LoadError, Package, ScriptBlock};
+pub use library::{Library, LoadError, MillenniumTheme, Package};
 pub use paths::Paths;
 pub use watch::{Watcher, watch};
 

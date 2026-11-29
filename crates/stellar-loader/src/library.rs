@@ -25,21 +25,37 @@ pub struct Package {
     #[serde(skip)]
     pub files: BTreeMap<String, String>,
     pub warnings: Vec<Warning>,
-    /// A Millennium theme's scripts: which windows run which entry modules.
-    /// They run in Steam's own JavaScript, only once `main-world` is granted.
+    /// Set for a Millennium theme: what Steam's windows load from
+    /// `https://millennium.host/v1/themes/<folder>/`.
     #[serde(skip)]
-    pub scripts: Vec<ScriptBlock>,
-    /// Every JavaScript module of such a theme, by path (`js/main.js`), so
-    /// the entries' imports resolve.
-    #[serde(skip)]
-    pub modules: BTreeMap<String, String>,
+    pub millennium: Option<MillenniumTheme>,
 }
 
-/// Entry modules for some Steam windows.
+/// A Millennium theme as Steam's windows load it, by URL.
 #[derive(Debug, Clone)]
-pub struct ScriptBlock {
-    pub targets: Vec<stellar_manifest::Target>,
-    pub entries: Vec<String>,
+pub struct MillenniumTheme {
+    /// Its folder's name: the `<folder>` in its address.
+    pub folder: String,
+    /// Its `skin.json` name, also answered at `…/themes/<name>/` because
+    /// themes refer to their own files by it (a downloaded folder is often
+    /// called `<name>-main`).
+    pub name: String,
+    /// The folder, resolved.
+    pub root: PathBuf,
+    pub patches: Vec<crate::millennium::Patch>,
+    /// Files made by Stellar rather than read from the folder.
+    pub generated: BTreeMap<String, String>,
+    /// Changes whenever a file in the folder does: windows load the theme
+    /// from `…/<folder>/~r<rev>/`, so browsers can cache it for good and
+    /// still see edits.
+    pub rev: String,
+}
+
+impl MillenniumTheme {
+    /// Whether any patch has scripts.
+    pub fn has_scripts(&self) -> bool {
+        self.patches.iter().any(|p| !p.js.is_empty())
+    }
 }
 
 impl Package {
@@ -209,49 +225,6 @@ impl Library {
     }
 }
 
-/// Every `.js` file of a theme with scripts, by forward-slash path. Hidden
-/// folders, `node_modules` and anything big are skipped.
-fn read_modules(root: &Path) -> Result<BTreeMap<String, String>, String> {
-    const MAX_MODULES: u64 = 16 * 1024 * 1024;
-    let mut out = BTreeMap::new();
-    let mut total = 0u64;
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_dir() {
-                if !name.starts_with('.') && name != "node_modules" {
-                    stack.push(entry.path());
-                }
-            } else if kind.is_file() && name.ends_with(".js") {
-                let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                if len > MAX_FILE {
-                    continue;
-                }
-                total += len;
-                if total > MAX_MODULES {
-                    return Err(format!("its scripts exceed {MAX_MODULES} bytes in total"));
-                }
-                let rel = entry
-                    .path()
-                    .strip_prefix(root)
-                    .map(|p| p.to_string_lossy().replace('\\', "/"))
-                    .unwrap_or(name);
-                if let Ok(text) = std::fs::read_to_string(entry.path()) {
-                    out.insert(rel, text.trim_start_matches('\u{feff}').to_owned());
-                }
-            }
-        }
-    }
-    Ok(out)
-}
-
 /// Whether CSS loads anything from a web address (`url(https://…)` or an
 /// `@import` of one).
 fn fetches_remote(css: &str) -> bool {
@@ -269,6 +242,50 @@ fn fetches_remote(css: &str) -> bool {
     .any(|p| lower.contains(p))
 }
 
+/// A short fingerprint of a folder's files (names, sizes and modification
+/// times) and of `generated`, so it changes when anything in it does.
+fn folder_rev(root: &Path, generated: &[(String, String)]) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    generated.hash(&mut h);
+    let mut stack = vec![root.to_path_buf()];
+    let mut seen = 0usize;
+    let mut entries: Vec<(String, u64, u128)> = Vec::new();
+    while let Some(dir) = stack.pop() {
+        let Ok(list) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in list.flatten() {
+            seen += 1;
+            if seen > 50_000 {
+                break;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Ok(meta) = e.metadata() else { continue };
+            if meta.is_dir() {
+                if !name.starts_with('.') && name != "node_modules" {
+                    stack.push(e.path());
+                }
+            } else {
+                let rel = e
+                    .path()
+                    .strip_prefix(root)
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or(name);
+                let modified = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_nanos());
+                entries.push((rel, meta.len(), modified));
+            }
+        }
+    }
+    entries.sort();
+    entries.hash(&mut h);
+    format!("{:08x}", h.finish() as u32)
+}
+
 fn load_package(
     dir: &Path,
     expected: Kind,
@@ -279,13 +296,13 @@ fn load_package(
     let millennium = expected == Kind::Theme
         && !dir.join(FILE_NAME).is_file()
         && dir.join(crate::millennium::SKIN).is_file();
-    let (text, mut notes, generated, script_blocks) = if millennium {
+    let (text, mut notes, generated, patches) = if millennium {
         let c = crate::millennium::manifest_for(dir)?;
-        (c.manifest, c.notes, c.generated, c.scripts)
+        (c.manifest, c.notes, c.generated, Some(c.patches))
     } else {
         let text = std::fs::read_to_string(dir.join(FILE_NAME))
             .map_err(|e| format!("cannot read {FILE_NAME}: {e}"))?;
-        (text, Vec::new(), Vec::new(), Vec::new())
+        (text, Vec::new(), Vec::new(), None)
     };
     let manifest = Manifest::parse(&text).map_err(|e| e.to_string())?;
     if manifest.kind != expected {
@@ -301,10 +318,22 @@ fn load_package(
     let mut files = BTreeMap::new();
     let mut bundle_warnings = Vec::new();
     let mut total = 0u64;
-    for (name, css) in generated {
-        files.insert(name, css);
+    for (name, css) in &generated {
+        files.insert(name.clone(), css.clone());
     }
-    for rel in manifest.files() {
+    // A Millennium theme's windows load its files by URL, straight from the
+    // folder. Only Steam's web pages get CSS inline, so only that is read now.
+    let wanted: Vec<&str> = if millennium {
+        manifest
+            .inject
+            .iter()
+            .filter(|b| crate::compile::web_only(&b.targets))
+            .flat_map(|b| b.css.iter().map(String::as_str))
+            .collect()
+    } else {
+        manifest.files().collect()
+    };
+    for rel in wanted {
         if files.contains_key(rel) {
             continue;
         }
@@ -352,18 +381,17 @@ fn load_package(
     warnings.extend(bundle_warnings);
     warnings.extend(notes.drain(..).map(Warning));
 
-    let mut scripts = Vec::new();
-    let mut modules = BTreeMap::new();
-    if !script_blocks.is_empty() {
-        modules = read_modules(&root)?;
-        for (targets, entries) in script_blocks {
-            let targets = targets
-                .iter()
-                .filter_map(|t| t.parse::<stellar_manifest::Target>().ok())
-                .collect();
-            scripts.push(ScriptBlock { targets, entries });
-        }
-    }
+    let millennium = patches.map(|patches| MillenniumTheme {
+        folder: root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        name: manifest.name.clone(),
+        root: root.clone(),
+        patches,
+        rev: folder_rev(&root, &generated),
+        generated: generated.into_iter().collect(),
+    });
     // A theme on signed-in web pages is fine as long as its CSS doesn't
     // fetch from the internet (which could reveal what you browse there).
     if manifest.kind == Kind::Theme
@@ -375,8 +403,7 @@ fn load_package(
         ));
     }
     Ok(Package {
-        scripts,
-        modules,
+        millennium,
         manifest,
         dir: dir.to_path_buf(),
         files,

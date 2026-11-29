@@ -381,8 +381,63 @@ fn a_millennium_theme_folder_loads_as_a_full_theme() {
     assert!(lib.errors.is_empty(), "{:?}", lib.errors);
     let p = lib.get("theme:moon-dust").unwrap();
     assert!(p.manifest.exclusive);
-    assert_eq!(p.files["main.css"], ".a{}\n.b{}");
-    assert!(p.files["millennium-options.css"].contains("--md-r: 6px;"));
+    // Steam's windows load it by URL, as under Millennium: nothing is read
+    // or bundled up front, and its patches are kept as written.
+    let m = p.millennium.as_ref().unwrap();
+    assert_eq!(m.folder, "Moon-Dust-main");
+    assert_eq!(m.name, "Moon Dust");
+    assert!(!p.files.contains_key("main.css"));
+    assert!(m.generated["millennium-options.css"].contains("--md-r: 6px;"));
+    let patterns: Vec<(&str, &[String])> = m
+        .patches
+        .iter()
+        .map(|p| (p.pattern.as_str(), p.css.as_slice()))
+        .collect();
+    assert_eq!(
+        patterns,
+        vec![
+            (".*", &["millennium-options.css".to_owned()][..]),
+            ("^Steam$", &["main.css".to_owned()][..]),
+        ]
+    );
+    // The loader links each file from the theme's own address.
+    let sets = compile_themes(
+        &lib,
+        &Config {
+            enabled: vec!["theme:moon-dust".into()],
+            ..Config::default()
+        },
+    );
+    let set = sets.iter().find(|s| s.id == "theme:moon-dust").unwrap();
+    let loader = set
+        .items
+        .iter()
+        .find_map(|i| match i {
+            Injection::Script { key, source, .. } if key.ends_with("millennium-css") => {
+                Some(source)
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert!(loader.contains(&format!(
+        "https://millennium.host/v1/themes/Moon-Dust-main/~r{}/",
+        m.rev
+    )));
+    assert!(loader.contains(r#""p":"^Steam$""#) && loader.contains(r#""f":["main.css"]"#));
+    // A file changing gives a new revision, so browsers see the edit.
+    let before = m.rev.clone();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    write(&dir.join("parts/a.css"), ".a{color:red}");
+    let lib = Library::scan(&paths, "x");
+    assert_ne!(
+        lib.get("theme:moon-dust")
+            .unwrap()
+            .millennium
+            .as_ref()
+            .unwrap()
+            .rev,
+        before
+    );
     assert!(
         p.warnings
             .iter()

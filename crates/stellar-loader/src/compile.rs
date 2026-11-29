@@ -28,6 +28,25 @@ pub const THEME_EVENT: &str = "stellar:themechange";
 /// Set id for the shared design tokens.
 pub const TOKENS_SET_ID: &str = "stellar:tokens";
 
+/// True when every target is a web page address (`url:`): blocks Stellar
+/// injects as inline CSS even for a Millennium theme.
+pub fn web_only(targets: &[Target]) -> bool {
+    !targets.is_empty() && targets.iter().all(|t| matches!(t, Target::UrlContains(_)))
+}
+
+/// Steam's own client windows (everything a Millennium patch can name,
+/// except web pages and the overlay).
+fn client_windows() -> TargetMatcher {
+    TargetMatcher::Kinds(vec![
+        PageKind::MainWindow,
+        PageKind::FriendsList,
+        PageKind::BigPicture,
+        PageKind::Menu,
+        PageKind::Notifications,
+        PageKind::Other,
+    ])
+}
+
 /// Convert manifest targets to a core matcher.
 pub fn theme_matcher(targets: &[Target]) -> TargetMatcher {
     let ms: Vec<TargetMatcher> = targets
@@ -83,27 +102,12 @@ pub fn compile_themes(lib: &Library, cfg: &Config) -> Vec<InjectionSet> {
 
     for (order, pkg) in themes.into_iter().enumerate() {
         let mut set = compile_theme(pkg, base_of(lib, pkg), order);
-        // A Millennium theme's scripts: only once the user has allowed them.
-        let allowed = cfg
-            .granted(&pkg.qualified_id())
-            .contains(&stellar_manifest::Permission::MainWorld);
-        if allowed {
-            for (bi, block) in pkg.scripts.iter().enumerate() {
-                let m = theme_matcher(&block.targets);
-                set.items.push(
-                    Injection::script(
-                        format!("{order:02}-js{bi}"),
-                        module_loader_js(&pkg.manifest.id, bi, &pkg.modules, &block.entries),
-                        World::Main,
-                    )
-                    .only(m.clone()),
-                );
-                if let TargetMatcher::AnyOf(ms) = &mut set.matcher {
-                    ms.push(m);
-                } else {
-                    set.matcher = TargetMatcher::AnyOf(vec![set.matcher.clone(), m]);
-                }
-            }
+        if let Some(m) = &pkg.millennium {
+            // Its scripts: only once the user has allowed them.
+            let allowed = cfg
+                .granted(&pkg.qualified_id())
+                .contains(&stellar_manifest::Permission::MainWorld);
+            add_millennium(&mut set, pkg, m, order, allowed);
         }
         sets.push(set);
     }
@@ -127,6 +131,11 @@ fn compile_theme(pkg: &Package, base: Option<&Package>, order: usize) -> Injecti
     // The base's CSS first, so this theme's own CSS wins cascade ties.
     for (layer, source) in base.into_iter().map(|b| ("base-", b)).chain([("", pkg)]) {
         for (bi, block) in source.manifest.inject.iter().enumerate() {
+            // A Millennium theme's windows link its files themselves
+            // (`add_millennium`); only web pages take its CSS inline.
+            if source.millennium.is_some() && !web_only(&block.targets) {
+                continue;
+            }
             let m = theme_matcher(&block.targets);
             matchers.push(m.clone());
             for file in &block.css {
@@ -161,54 +170,210 @@ fn compile_theme(pkg: &Package, base: Option<&Package>, order: usize) -> Injecti
     }
 }
 
-/// Run a Millennium theme's entry modules in the page's own world. Each
-/// module becomes a `blob:` module whose relative imports point at the
-/// others' blobs, so ES modules, imports between them and top-level `await`
-/// work as they do in Millennium. Runs once per window and block.
-pub fn module_loader_js(
+/// Add a Millennium theme's patches to its set, as Millennium applies them.
+///
+/// Every Steam window gets a small loader. It links the stylesheets of each
+/// patch whose pattern matches the window (by title, address or a selector
+/// its page contains, checked again as the window changes) from the theme's
+/// `https://millennium.host/v1/themes/<folder>/` address, which Stellar
+/// answers. So each file is fetched once and cached by the browser, as under
+/// Millennium, instead of being copied into every window. Scripts load the
+/// same way, as ES modules in the page's own world, once `allowed`.
+fn add_millennium(
+    set: &mut InjectionSet,
+    pkg: &Package,
+    m: &crate::library::MillenniumTheme,
+    order: usize,
+    allowed: bool,
+) {
+    let base = format!(
+        "{}{}/~r{}/",
+        crate::millennium::HOST,
+        encode_segment(&m.folder),
+        m.rev
+    );
+    let css: Vec<_> = m
+        .patches
+        .iter()
+        .filter(|p| !p.css.is_empty())
+        .map(|p| (p.pattern.as_str(), p.css.as_slice()))
+        .collect();
+    let clients = client_windows();
+    let mut matchers = vec![set.matcher.clone(), clients.clone()];
+    if !css.is_empty() {
+        set.items.push(
+            Injection::script(
+                format!("{order:02}-millennium-css"),
+                patch_loader_js(&pkg.manifest.id, &base, &css, false),
+                World::Isolated("stellar".into()),
+            )
+            .only(clients.clone()),
+        );
+        // Turning the theme off takes its links out again.
+        let remove = unlink_js(&pkg.manifest.id);
+        set.teardown = Some(match set.teardown.take() {
+            Some((w, js)) => (w, format!("{js}\n{remove}")),
+            None => (World::Isolated("stellar".into()), remove),
+        });
+    }
+    let js: Vec<_> = m
+        .patches
+        .iter()
+        .filter(|p| !p.js.is_empty())
+        .map(|p| (p.pattern.as_str(), p.js.as_slice()))
+        .collect();
+    if allowed && !js.is_empty() {
+        // Scripts may also be for Steam's web pages (a pattern on their URL).
+        let web: Vec<TargetMatcher> = pkg
+            .manifest
+            .inject
+            .iter()
+            .filter(|b| web_only(&b.targets))
+            .map(|b| theme_matcher(&b.targets))
+            .collect();
+        let mut reach = vec![clients];
+        reach.extend(web);
+        let reach = TargetMatcher::AnyOf(reach);
+        set.items.push(
+            Injection::script(
+                format!("{order:02}-millennium-js"),
+                patch_loader_js(&pkg.manifest.id, &base, &js, true),
+                World::Main,
+            )
+            .only(reach.clone()),
+        );
+        matchers.push(reach);
+    }
+    set.matcher = TargetMatcher::AnyOf(matchers);
+}
+
+/// One path segment, percent-encoded for a URL.
+fn encode_segment(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// The in-window loader for a theme's patches: `scripts` false links
+/// stylesheets (isolated world), true imports entry modules (page world).
+///
+/// A patch applies when its pattern, as a regular expression, matches the
+/// window's title or address, or, as a CSS selector, matches something in
+/// its page. Windows are checked when the loader starts and again (at most
+/// every 150 ms) as they change, until every patch has applied. Each file is
+/// added once per window. Stylesheets are kept after Steam's own (other
+/// Stellar elements may follow them), so Steam's later stylesheets don't
+/// out-rank them.
+pub fn patch_loader_js(
     theme: &str,
-    block: usize,
-    modules: &std::collections::BTreeMap<String, String>,
-    entries: &[String],
+    base: &str,
+    patches: &[(&str, &[String])],
+    scripts: bool,
 ) -> String {
     let json = |v: serde_json::Value| v.to_string();
+    let patches: Vec<serde_json::Value> = patches
+        .iter()
+        .map(|(p, files)| serde_json::json!({ "p": p, "f": files }))
+        .collect();
     format!(
         r#"(() => {{
-  const THEME = {theme}, BLOCK = {block}, SOURCES = {sources}, ENTRIES = {entries};
-  const done = (window.__stellarThemeScripts ||= new Set());
-  if (done.has(THEME + '#' + BLOCK)) return;
-  done.add(THEME + '#' + BLOCK);
-  const urls = new Map(), busy = new Set();
-  const resolve = (from, spec) => {{
-    const parts = from.split('/').slice(0, -1);
-    for (const p of spec.split('/')) {{ if (p === '..') parts.pop(); else if (p !== '.' && p !== '') parts.push(p); }}
-    return parts.join('/');
+  const THEME = {theme}, BASE = {base}, PATCHES = {patches}, SCRIPTS = {scripts};
+  const reg = (window.__stellarMillennium ||= {{}});
+  const KEY = THEME + (SCRIPTS ? ':js' : ':css');
+  const old = reg[KEY];
+  if (old && old.base === BASE) {{ old.check(); return; }}
+  if (old) old.stop();
+  const added = new Set(), pending = PATCHES.map((_, i) => i), links = [];
+  const url = (file) => BASE + file.split('/').map(encodeURIComponent).join('/');
+  const matches = (pattern) => {{
+    try {{ const re = new RegExp(pattern); if (re.test(document.title) || re.test(location.href)) return true; }} catch (_) {{}}
+    try {{ if (document.querySelector(pattern)) return true; }} catch (_) {{}}
+    return false;
   }};
-  const urlFor = (path) => {{
-    if (urls.has(path)) return urls.get(path);
-    if (!(path in SOURCES) || busy.has(path)) return null;
-    busy.add(path);
-    const src = SOURCES[path].replace(/(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(\.{{1,2}}\/[^"']+)\2/g, (m, pre, q, spec) => {{
-      const url = urlFor(resolve(path, spec));
-      return url ? pre + q + url + q : m;
-    }});
-    busy.delete(path);
-    const url = URL.createObjectURL(new Blob([src + '\n//# sourceURL=stellar-theme/' + THEME + '/' + path], {{ type: 'text/javascript' }}));
-    urls.set(path, url);
-    return url;
+  // After every element that isn't Stellar's: other Stellar styles keep
+  // themselves last the same way, and each lets the other's stay there.
+  const ours = (el) => el.hasAttribute('data-stellar');
+  const last = () => {{
+    const head = document.head;
+    if (!head || !links.length) return;
+    const kids = [...head.children];
+    let foreign = -1;
+    kids.forEach((el, i) => {{ if (!ours(el)) foreign = i; }});
+    if (links.every((el) => el.parentNode === head && kids.indexOf(el) > foreign)) return;
+    for (const el of links) head.appendChild(el);
   }};
-  const run = () => {{
-    for (const entry of ENTRIES) {{
-      const url = urlFor(entry);
-      if (url) import(url).catch((e) => console.error('[stellar] ' + THEME + ': ' + entry, e));
+  const add = (file) => {{
+    if (SCRIPTS) {{
+      import(url(file)).catch((e) => console.error('[stellar] ' + THEME + ': ' + file, e));
+      return;
+    }}
+    const el = document.createElement('link');
+    el.rel = 'stylesheet';
+    el.href = url(file);
+    el.setAttribute('data-stellar-millennium', THEME);
+    el.setAttribute('data-stellar', 'millennium/' + THEME + '/' + file);
+    links.push(el);
+    (document.head || document.documentElement).appendChild(el);
+  }};
+  let watcher = null, headWatcher = null, timer = 0;
+  const check = () => {{
+    if (!document.documentElement) return;
+    for (const i of pending.slice()) {{
+      if (!matches(PATCHES[i].p)) continue;
+      pending.splice(pending.indexOf(i), 1);
+      for (const f of PATCHES[i].f) if (!added.has(f)) {{ added.add(f); add(f); }}
+    }}
+    last();
+    if (!pending.length && watcher) {{ watcher.disconnect(); watcher = null; }}
+    if (!SCRIPTS && links.length && !headWatcher && document.head) {{
+      headWatcher = new MutationObserver(last);
+      headWatcher.observe(document.head, {{ childList: true }});
     }}
   }};
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, {{ once: true }});
-  else run();
+  const soon = () => {{ if (!timer) timer = setTimeout(() => {{ timer = 0; check(); }}, 150); }};
+  const start = () => {{
+    check();
+    if (pending.length && !watcher) {{
+      watcher = new MutationObserver(soon);
+      watcher.observe(document, {{ subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] }});
+    }}
+  }};
+  reg[KEY] = {{
+    base: BASE,
+    check,
+    stop() {{
+      if (watcher) watcher.disconnect();
+      if (headWatcher) headWatcher.disconnect();
+      clearTimeout(timer);
+      for (const el of links) el.remove();
+      delete reg[KEY];
+    }},
+  }};
+  if (document.documentElement) start();
+  else document.addEventListener('readystatechange', start, {{ once: true }});
 }})();"#,
         theme = json(theme.into()),
-        sources = json(serde_json::json!(modules)),
-        entries = json(serde_json::json!(entries)),
+        base = json(base.into()),
+        patches = json(serde_json::Value::Array(patches)),
+        scripts = scripts,
+    )
+}
+
+/// Takes a Millennium theme's linked stylesheets out of a window.
+fn unlink_js(theme: &str) -> String {
+    let theme = serde_json::to_string(theme).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        r#"    {{
+      const KEY = {theme} + ':css', reg = window.__stellarMillennium;
+      if (reg && reg[KEY]) reg[KEY].stop();
+      for (const el of document.querySelectorAll('link[data-stellar-millennium]')) if (el.getAttribute('data-stellar-millennium') === {theme}) el.remove();
+    }}"#
     )
 }
 

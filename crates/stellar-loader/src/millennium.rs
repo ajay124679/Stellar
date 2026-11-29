@@ -5,12 +5,18 @@
 //! When Stellar finds such a folder in `themes/` without a `stellar.toml`,
 //! it reads `skin.json` and builds the manifest in memory:
 //!
-//! * each patch's window pattern becomes Stellar targets (the in-game
-//!   overlay is left out: Stellar never touches it);
+//! * its patches are kept as Millennium wrote them ([`Patch`]): Steam's
+//!   windows link the files of every patch whose pattern matches them, from
+//!   `https://millennium.host/v1/themes/<folder>/`, the address Millennium
+//!   serves themes at (Stellar answers it; see `stellar_core::assets`). The
+//!   in-game overlay is left out: Stellar never touches it;
 //! * every option is at its default; slider options become CSS variables;
 //! * `RootColors` and `Steam-WebKit` (store and community pages) are kept;
-//! * scripts aren't run (Stellar themes are CSS only), and the Library says
-//!   how many were left out.
+//! * scripts run only once the user allows them (`main-world`).
+//!
+//! The generated manifest's `[[inject]]` blocks describe the same patches in
+//! Stellar's terms. Only the blocks for Steam's web pages are injected from
+//! it (as inline CSS); the rest is for the Library and `stellar inspect`.
 //!
 //! Nothing is written into the theme's folder, and nothing of it is
 //! redistributed: this only reads a theme the user downloaded themselves.
@@ -33,6 +39,21 @@ const WEB: [&str; 4] = [
 /// The name of the generated stylesheet holding slider options.
 pub const OPTIONS_CSS: &str = "millennium-options.css";
 
+/// Where Millennium serves themes from; Stellar answers the same address.
+pub const HOST: &str = "https://millennium.host/v1/themes/";
+
+/// One of a theme's patches, as Millennium applies it: in every window
+/// whose title or address matches `pattern` as a regular expression, or
+/// whose page contains `pattern` as a CSS selector.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Patch {
+    pub pattern: String,
+    /// Stylesheets, relative to the theme's folder.
+    pub css: Vec<String>,
+    /// Entry modules, relative to the theme's folder.
+    pub js: Vec<String>,
+}
+
 /// A Millennium theme, as Stellar reads it.
 #[derive(Debug)]
 pub struct Converted {
@@ -42,9 +63,9 @@ pub struct Converted {
     pub notes: Vec<String>,
     /// Stylesheets made here rather than read from the folder.
     pub generated: Vec<(String, String)>,
-    /// The theme's scripts: (targets, entry modules), in patch order. They
-    /// run only once the user grants the theme `main-world`.
-    pub scripts: Vec<(Vec<String>, Vec<String>)>,
+    /// Its patches, in the order Millennium applies them. Scripts run only
+    /// once the user grants the theme `main-world`.
+    pub patches: Vec<Patch>,
 }
 
 /// Read the Millennium theme in `dir`.
@@ -82,6 +103,42 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
     };
     let mut scripts = 0usize;
     let mut overlay = 0usize;
+    // The same patches, unmapped, for windows to match themselves.
+    let mut patches: Vec<Patch> = Vec::new();
+    let mut patch = |pattern: &str, css: Option<&str>, js: Option<&str>| {
+        let css: Vec<String> = css
+            .map(|c| c.trim_start_matches("./").to_owned())
+            .filter(|c| exists(c))
+            .into_iter()
+            .collect();
+        let js: Vec<String> = js
+            .map(|j| j.trim_start_matches("./").to_owned())
+            .filter(|j| j.ends_with(".js") && dir.join(j).is_file())
+            .into_iter()
+            .collect();
+        if css.is_empty() && js.is_empty() {
+            return;
+        }
+        match patches.iter_mut().find(|p| p.pattern == pattern) {
+            Some(p) => {
+                for c in css {
+                    if !p.css.contains(&c) {
+                        p.css.push(c);
+                    }
+                }
+                for j in js {
+                    if !p.js.contains(&j) {
+                        p.js.push(j);
+                    }
+                }
+            }
+            None => patches.push(Patch {
+                pattern: pattern.to_owned(),
+                css,
+                js,
+            }),
+        }
+    };
 
     let webkit = skin["Steam-WebKit"]
         .as_str()
@@ -112,21 +169,29 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
         firsts.push(OPTIONS_CSS.to_owned());
     }
     for css in &firsts {
+        patch(".*", Some(css), None);
         add(vec!["*".into()], css);
         if webkit.is_some() {
             add(web(), css);
         }
     }
-    for patch in skin["Patches"].as_array().into_iter().flatten() {
-        let pattern = patch["MatchRegexString"].as_str().unwrap_or(".*");
+    for entry in skin["Patches"].as_array().into_iter().flatten() {
+        let pattern = entry["MatchRegexString"].as_str().unwrap_or(".*");
         let targets = targets_for(pattern);
-        if let Some(js) = patch["TargetJs"].as_str() {
+        if targets.is_some() {
+            patch(
+                pattern,
+                entry["TargetCss"].as_str(),
+                entry["TargetJs"].as_str(),
+            );
+        }
+        if let Some(js) = entry["TargetJs"].as_str() {
             scripts += 1;
             if let Some(t) = &targets {
                 add_js(t.clone(), js);
             }
         }
-        let Some(css) = patch["TargetCss"].as_str() else {
+        let Some(css) = entry["TargetCss"].as_str() else {
             continue;
         };
         match targets {
@@ -168,6 +233,13 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
                     scripts += 1;
                 }
                 for pattern in &affects {
+                    if targets_for(pattern).is_some() {
+                        if key == "TargetJs" {
+                            patch(pattern, None, Some(&src));
+                        } else {
+                            patch(pattern, Some(&src), None);
+                        }
+                    }
                     match targets_for(pattern) {
                         Some(t) if key == "TargetJs" => add_js(t, &src),
                         Some(t) => add(t, &src),
@@ -267,7 +339,7 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
         manifest: toml,
         notes,
         generated,
-        scripts: script_blocks,
+        patches,
     })
 }
 
@@ -473,7 +545,7 @@ mod tests {
                 .any(|n| n.contains("3 of its scripts can't run")),
             "{notes:?}"
         );
-        assert!(c.scripts.is_empty() && m.permissions.is_empty());
+        assert!(c.patches.iter().all(|p| p.js.is_empty()) && m.permissions.is_empty());
         assert!(notes.iter().any(|n| n.contains("overlay")));
         assert_eq!(
             c.generated,

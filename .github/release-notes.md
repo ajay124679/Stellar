@@ -12,8 +12,9 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **Open themes folder** in the Library. It opens Stellar's themes folder in Explorer: drag a theme folder in, a Stellar or a Millennium one, and it shows up in the Library straight away, ready to switch on. **Open plugins folder** does the same for plugins.
-- Everything from 1.0: Stellar runs in the background and can start when you sign in, *Steam starts ready* means Steam never needs restarting for Stellar, Millennium themes work (scripts included), and there are 13 themes and 7 plugins with live editing and sandboxed plugins.
+- **Millennium themes like Aika are much lighter.** Stellar used to copy a theme's whole CSS, fonts included, into every Steam window: several megabytes per window, again for every menu and dialog, which slowed Steam down. Now Stellar answers the same address Millennium serves themes from, and windows link the files, so each loads once and is cached. Restart Steam once after updating.
+- **Patches apply where Millennium applies them**: by window title, or by what a window contains (dialogs, menus, the friends list), so the right files reach the right windows.
+- Everything from 1.0: Open themes folder in the Library, Stellar running in the background and starting when you sign in, *Steam starts ready*, Millennium themes with their scripts, and 13 themes and 7 plugins.
 
 See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.
 

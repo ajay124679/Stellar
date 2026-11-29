@@ -148,10 +148,18 @@ installed, `stellar inspect` says so and only your own CSS applies.
 Stellar reads a Millennium theme folder as it is. If a folder in `themes/` has a
 `skin.json` and no `stellar.toml`, Stellar builds the manifest in memory:
 
-* **Patches go to Stellar targets.** `^Steam$` becomes `main-window`;
-  `.friendsui-container` becomes `friends-list` and `other`; the sign-in titles become
-  `other`; store and community URL patterns become `url:` targets; `.*` becomes `*`. The
-  in-game overlay is left out.
+* **Patches apply the way Millennium applies them.** Each Steam window checks every
+  patch: a pattern matching the window's title or address as a regular expression, or
+  naming a CSS selector its page contains (`.ModalDialogPopup`, `.ContextMenuPopup`), gets
+  that patch's files, and windows are checked again as their content arrives. The in-game
+  overlay is left out.
+* **Files load by URL, as under Millennium.** Stellar answers
+  `https://millennium.host/v1/themes/<folder>/…` (the address Millennium serves themes
+  from) for the themes you have on, straight from their folder, over the debug connection;
+  nothing listens on the network. Windows link stylesheets, fonts and images from there,
+  so each file loads once and is cached, instead of being copied into every window, and
+  `@import`s and relative URLs work unchanged. A theme's own name works as `<folder>` too.
+  Store and Community pages still get the theme's `Steam-WebKit` CSS inline.
 * **Options stay at their defaults.** Slider options become CSS variables in a generated
   `millennium-options.css`.
 * **Colours and web pages come along.** `RootColors` and `Steam-WebKit` (the Store and

@@ -120,6 +120,7 @@ impl PageWorker {
         kind: PageKind,
         desired: Desired,
         report: mpsc::UnboundedSender<Report>,
+        fetch_patterns: Vec<String>,
     ) -> mpsc::UnboundedSender<PageCmd> {
         let (tx, mut rx) = mpsc::unbounded_channel();
         tokio::spawn(async move {
@@ -146,7 +147,7 @@ impl PageWorker {
                 runtime_enabled: false,
             };
 
-            let exit_error = match w.run(desired, &mut rx).await {
+            let exit_error = match w.run(desired, &mut rx, fetch_patterns).await {
                 Ok(()) => None,
                 Err(e) if e.is_target_gone() || e.is_disconnect() => None,
                 Err(e) => Some(e.to_string()),
@@ -163,8 +164,24 @@ impl PageWorker {
         &mut self,
         desired: Desired,
         rx: &mut mpsc::UnboundedReceiver<PageCmd>,
+        fetch_patterns: Vec<String>,
     ) -> Result<(), CdpError> {
         self.session.call(&page::Enable {}).await?;
+        // Before anything is injected, so the first request for a served
+        // file is already ours to answer.
+        if !fetch_patterns.is_empty() {
+            use stellar_cdp::commands::fetch::{Enable, RequestPattern};
+            let patterns = fetch_patterns
+                .into_iter()
+                .map(RequestPattern::before_sending)
+                .collect();
+            if let Err(e) = self.session.call(&Enable { patterns }).await {
+                if e.is_target_gone() || e.is_disconnect() {
+                    return Err(e);
+                }
+                tracing::warn!(%e, "this Steam build won't let Stellar serve theme files");
+            }
+        }
         // The page may have finished loading before we subscribed, in which
         // case no load event will ever tell us its real title.
         let fresh = self
