@@ -1,0 +1,39 @@
+name: Bug report
+description: Something in Stellar doesn't work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Don't paste cookies, tokens or anything from your Steam
+        login.** Stellar's own output never contains them, but check before you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `stellar doctor`
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Stellar version or commit
+      placeholder: "0.1.0, or the output of git rev-parse --short HEAD"
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, macOS, Linux, Steam Deck]
+    validations:
+      required: true
+  - type: textarea
+    id: packages
+    attributes:
+      label: Enabled themes and plugins
+      description: Output of `stellar list`, if relevant.
+      render: text

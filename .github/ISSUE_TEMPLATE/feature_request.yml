@@ -1,0 +1,21 @@
+name: Idea or request
+description: A theme, plugin or feature you'd like to see.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Stellar customises the Steam client's interface. It won't take on anything that
+        touches Valve's servers, the store, market, trading, achievements, matchmaking,
+        the in-game overlay, or anything anti-cheat-adjacent, or that reads credentials.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should it do, and where in Steam?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it would help

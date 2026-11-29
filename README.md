@@ -1,139 +1,338 @@
-# Stellar
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hero.webp">
+  <img src="docs/media/hero-animated.webp" alt="Stellar: themes and plugins for Steam, injected live. An ASCII galaxy turns behind the wordmark.">
+</picture>
 
-**Runtime theming and plugins for the Steam client, written in Rust.** Stellar talks to
-Steam's embedded Chromium over the DevTools protocol and injects your CSS and JavaScript
-live. It never modifies a single Steam file, so Steam updates can't break your install.
-Close Stellar and Steam is exactly as it was.
+<p align="center">
+  <a href="https://github.com/ajay124679/Stellar/actions/workflows/ci.yml"><img src="https://github.com/ajay124679/Stellar/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/rust-1.88%2B-0b1122?logo=rust&logoColor=cdeeff&labelColor=04060d" alt="Rust 1.88 or newer">
+  <img src="https://img.shields.io/badge/platforms-Windows%20·%20macOS%20·%20Linux-0b1122?labelColor=04060d" alt="Windows, macOS and Linux">
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-0b1122?labelColor=04060d" alt="MIT or Apache-2.0"></a>
+</p>
 
-![The Stellar control panel: connection status, open Steam windows, and the ASCII galaxy](docs/media/panel-overview.webp)
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#whats-included">What's included</a> ·
+  <a href="#make-a-theme-in-a-minute">Make a theme</a> ·
+  <a href="#write-a-plugin">Write a plugin</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#safety">Safety</a> ·
+  <a href="#faq">FAQ</a>
+</p>
 
-> An independent project. It follows the same idea as [Millennium](https://github.com/SteamClientHomebrew/Millennium)
-> (customising Steam's CEF UI at runtime), but its code, architecture and formats are its own.
+**Stellar restyles and extends the Steam client while it runs.** It connects to Steam's
+built-in Chromium through the DevTools protocol and injects your CSS and JavaScript into
+its windows: the library, friends list, Big Picture and menus. Nothing on disk changes,
+so a Steam update can't break your install and there is nothing to uninstall. Quit
+Stellar and Steam is exactly as it was.
 
-## What it does
+* **Live.** Save a theme file and every open Steam window updates in place. No restart,
+  no flash.
+* **Sandboxed.** Every plugin runs in its own isolated JavaScript world. Plugins can't see
+  Steam's code, each other, or your cookies unless you explicitly grant it.
+* **Stubborn.** It finds Steam, waits for it, follows windows as they open and navigate,
+  and picks up again after Steam restarts.
 
-* **Themes.** Plain CSS, scoped to the Steam windows you choose (library, friends list,
-  Big Picture, menus…). Save the file and Steam updates instantly. No restart.
-* **Plugins.** JavaScript with lifecycle hooks (`onLibraryLoad`, `onGamePageLoad`,
-  `onNavigate`, `onUnload`) and host-backed storage. Each plugin runs **in its own isolated
-  JavaScript world**, invisible to Steam's code and to other plugins.
-* **A permission model you can read.** Plugins declare what they touch. Anything that can
-  reach cookies or Steam's internals stays **blocked until you grant it**.
-  `stellar inspect` shows which APIs the code really uses.
-* **Robust connection.** Finds Steam, waits for it, verifies it is really Steam, follows
-  its windows as they open, close and navigate, and survives Steam restarts.
-* **A CLI and an optional control panel.** Everything works from the terminal. The panel
-  (`stellar run --panel`) adds a live dashboard in the "snow over deep space" visual
-  identity, including an animated ASCII galaxy.
+> [!NOTE]
+> Stellar is an independent project built from scratch in Rust. It shares
+> [Millennium](https://github.com/SteamClientHomebrew/Millennium)'s idea (customising
+> Steam's UI at runtime) but none of its code or formats.
 
-### What it deliberately doesn't do
+## See it
 
-* Write to Steam's install directory (not even the debug marker file).
-* Touch Valve's servers, the store, market, trading, achievements, matchmaking, or
-  anything anti-cheat-adjacent. **The in-game overlay is never attached to.**
-* Read or expose credentials, auth tokens or cookies on Stellar's behalf.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/example-plain.webp" alt="A Steam-like library page with no theme"></td>
+    <td width="50%"><img src="docs/media/example-nebula-snowfall.webp" alt="The same page with the Nebula, Snowfall and Glacier themes: a deep violet-blue grade with drifting snow"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Before</sub></td>
+    <td align="center"><sub><b>Nebula + Snowfall + Glacier</b> and the Session Clock</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/example-command-palette.webp" alt="The Command Palette open over a blurred library, matching 'col' to Collections"></td>
+    <td><img src="docs/media/example-notes-tuner.webp" alt="The Field Notes panel holding a note, and the Theme Tuner with sliders for Nebula tint and snow density"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Command Palette</b>: <kbd>Ctrl</kbd>+<kbd>K</kbd>, type, Enter</sub></td>
+    <td align="center"><sub><b>Field Notes</b> and the <b>Theme Tuner</b></sub></td>
+  </tr>
+</table>
 
-## Quick start
+<sub>Screenshots are of a Steam-like test page in Chromium, the same engine Steam's UI
+runs on. See <a href="#status">Status</a>.</sub>
+
+## Install
+
+You need [Rust](https://rustup.rs) 1.88 or newer, and Steam.
 
 ```bash
-cargo install --path crates/stellar-cli
+git clone https://github.com/ajay124679/Stellar.git
 ```
 
-Quit Steam completely, then start it with debugging enabled:
+```bash
+cd Stellar && cargo install --path crates/stellar-cli
+```
+
+**1. Start Steam with debugging on.** Quit Steam completely first (from the tray icon,
+not just the window). Then run:
 
 ```bash
 stellar launch
 ```
 
-`stellar launch` runs `steam -cef-enable-debugging`. Next, install the example theme and
-plugin, enable them, and start Stellar:
+That starts Steam with the `-cef-enable-debugging` launch flag. You can also add the flag
+yourself:
+
+| OS | Command |
+|---|---|
+| Windows | `"C:\Program Files (x86)\Steam\steam.exe" -cef-enable-debugging` |
+| macOS | `open -a Steam --args -cef-enable-debugging` |
+| Linux | `steam -cef-enable-debugging` |
+
+**2. Add the examples** and turn some on:
 
 ```bash
 for d in examples/themes/* examples/plugins/*; do stellar add "$d"; done
 ```
 
 ```bash
-stellar enable nebula snowfall command-palette field-notes theme-tuner
+stellar enable nebula snowfall glacier command-palette field-notes theme-tuner
 ```
+
+**3. Run Stellar.** `--panel --open` also opens the control panel in your browser:
 
 ```bash
 stellar run --panel --open
 ```
 
-Ctrl-C removes everything Stellar injected. To see what's going on at any point:
+Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop, and everything Stellar injected is removed.
+If something doesn't connect, `stellar doctor` checks each step and says which one failed.
+
+## What's included
+
+Eleven examples, all tested together. None of them depends on Steam's internal class
+names, so Steam updates shouldn't break them. None needs network or cookie access.
+Details are in the [catalogue](examples/README.md).
+
+**Themes** stack, so combine them freely.
+
+| Theme | What it does |
+|---|---|
+| **Glacier** | Frosted scrollbars, icy selection and focus rings, cooler type |
+| **Nebula** | A deep-space violet and blue colour grade over every window |
+| **Noir** | Fully monochrome, game art included |
+| **Snowfall** | Two layers of drifting snow. Pure CSS, click-through, stops under reduced motion |
+| **Instant** | Turns off Steam's UI animations so it feels snappier |
+| **System Type** | Uses your operating system's font everywhere |
+
+**Plugins**
+
+| Plugin | Shortcut | What it does |
+|---|---|---|
+| **Command Palette** | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> | Fuzzy-search every button, tab and link in the window, then press Enter. Remembers your picks |
+| **Field Notes** | <kbd>Alt</kbd>+<kbd>N</kbd> | A notes panel that saves as you type, with separate notes for each game |
+| **Theme Tuner** | <kbd>Alt</kbd>+<kbd>T</kbd> | Live sliders for Nebula's tint, Noir's strength and snow density |
+| **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
+| **Session Clock** | none | The time, and how long Steam has been open. Click to switch 12/24h |
+
+## Make a theme in a minute
 
 ```bash
-stellar doctor
+stellar new theme frost
 ```
+
+That creates `frost/stellar.toml` and `frost/theme.css` in your Stellar folder:
+
+| OS | Stellar folder |
+|---|---|
+| Windows | `%APPDATA%\Stellar` |
+| macOS | `~/Library/Application Support/Stellar` |
+| Linux | `~/.config/stellar` (or `$XDG_CONFIG_HOME/stellar`) |
+
+Set `STELLAR_HOME` to use a different folder. Enable the theme, keep `stellar run`
+running, and edit the CSS. Each save shows up in Steam immediately:
+
+```bash
+stellar enable frost
+```
+
+```css
+/* frost/theme.css */
+html[data-stellar-themes~="frost"] body {
+  background: linear-gradient(180deg, #070b17, #0b1122);
+}
+::selection { background: rgb(159 216 255 / 0.3); }
+```
+
+`stellar.toml` decides which windows the CSS goes into (`main-window`, `friends-list`,
+`big-picture` and so on). The [theme guide](docs/THEMES.md) covers targeting, design
+tokens, layering effects, and writing CSS that survives Steam updates.
+
+## Write a plugin
+
+```bash
+stellar new plugin hello
+```
+
+Plugins are plain JavaScript with a small SDK:
+
+```js
+stellar.onGamePageLoad(async ({ appId }) => {
+  const visits = ((await stellar.storage.get(`visits:${appId}`)) || 0) + 1;
+  await stellar.storage.set(`visits:${appId}`, visits);
+  stellar.log.info(`game ${appId}, visit #${visits}`);
+});
+
+stellar.onUnload(() => { /* remove anything you added */ });
+```
+
+Hooks: `onLibraryLoad`, `onGamePageLoad`, `onNavigate`, `onUnload`. `storage` keeps up to
+1 MiB of JSON per plugin, and `log` goes to the terminal and the panel. A plugin declares
+what it needs in its manifest. Everything is enforced at runtime:
+
+| Permission | Risk | Gives |
+|---|---|---|
+| `dom-read`, `dom-write` | normal | Read and change Steam's page |
+| `storage` | normal | `stellar.storage` |
+| `network` | elevated | `fetch` and friends (blocked otherwise) |
+| `cookies` | **sensitive** | `document.cookie`. **Blocked until you run `stellar grant`** |
+| `main-world` | **sensitive** | Run alongside Steam's own JavaScript. **Blocked until granted** |
+
+`stellar inspect <id>` lists the APIs the code actually uses, alongside what it declares.
+The full reference is the [plugin guide](docs/PLUGINS.md).
+
+## The control panel
+
+<table>
+  <tr>
+    <td width="72%"><img src="docs/media/panel-overview.webp" alt="The control panel overview: connection status, open Steam windows and a blocked plugin, with the ASCII galaxy"></td>
+    <td width="28%"><img src="docs/media/panel-phone.webp" alt="The control panel at phone width"></td>
+  </tr>
+</table>
+
+`stellar run --panel` serves a dashboard on `127.0.0.1`. It shows each Steam window
+Stellar is attached to and what's applied there, and lets you turn packages on and off,
+review permission requests and watch the live log. Its background is an ASCII galaxy,
+modelled in Python and rendered on a canvas, plus snow. The panel is optional; the CLI
+does everything:
 
 | Command | |
 |---|---|
-| `stellar status` | Connection, open Steam windows, installed packages |
+| `stellar status` | Connection, Steam windows and installed packages |
+| `stellar list` · `inspect <id>` | Packages, permissions and a review of their code |
+| `stellar enable` · `disable <ids…>` | Saved to `config.toml` and applied live |
+| `stellar grant` · `revoke <id> <perm>` | Sensitive permissions. Granting asks you to confirm |
+| `stellar run [--panel]` | Inject, hot-reload, and clean up on exit |
+| `stellar add <dir>` · `new theme\|plugin <id>` | Install or create a package |
 | `stellar targets` | Every Steam page and how Stellar classifies it |
-| `stellar list` / `inspect <id>` | Packages, states, permissions, code review |
-| `stellar enable` / `disable <id>` | Persisted in `config.toml`. A running Stellar applies it live |
-| `stellar grant` / `revoke <id> <perm>` | Sensitive permissions. Grant requires a typed confirmation |
-| `stellar run [--panel]` | The daemon: inject, hot-reload, clean unload on exit |
-| `stellar inject-css '<css>'` | The proof of concept: one rule, live, until Ctrl-C |
-| `stellar add <dir>` | Validate a package folder and install it |
-| `stellar new theme\|plugin <id>` | Scaffold a package |
-| `stellar launch` / `doctor` | Start Steam with debugging / diagnose every step |
-
-**Included examples** ([catalogue](examples/README.md)):
-
-* **Themes:** Glacier, Nebula (a deep-space colour grade), Noir (monochrome), Snowfall
-  (pure-CSS snow), Instant (no UI animation), System Type (your OS font).
-* **Plugins:** Command Palette (`Ctrl+K` to search and activate anything), Field Notes
-  (`Alt+N`, per-game notes), Break Reminder, Theme Tuner (`Alt+T`, live sliders for the
-  themes), Session Clock.
-
-Writing your own: **[themes](docs/THEMES.md)** · **[plugins](docs/PLUGINS.md)**.
+| `stellar inject-css '<css>'` | Quick experiments: one rule, live, until Ctrl-C |
+| `stellar launch` · `doctor` | Start Steam with debugging, or diagnose the connection |
 
 ## How it works
 
+```mermaid
+flowchart LR
+  subgraph you[" Your files "]
+    T[themes/*.css]
+    P[plugins/*.js]
+  end
+  subgraph stellar[" stellar run "]
+    L["loader<br/>watch · validate · compile"]
+    R["runtime<br/>permissions · storage · SDK"]
+    C["core<br/>desired state → every window"]
+  end
+  subgraph steam[" Steam client (CEF) "]
+    W["Library<br/>Friends list<br/>Big Picture<br/>Menus"]
+  end
+  T --> L --> C
+  P --> R --> C
+  C == "DevTools protocol<br/>127.0.0.1 only" ==> W
 ```
- stellar-discovery   find Steam's processes and debug-port candidates (OS only, no network)
- stellar-cdp         minimal typed Chrome DevTools Protocol client, one socket, flattened sessions
- stellar-core        verify it's Steam, supervise the connection, classify windows,
-                     reconcile every page against the desired set of injections
- stellar-manifest    the stellar.toml format
- stellar-loader      scan themes/ and plugins/, watch for changes, compile themes
- stellar-runtime     plugin SDK, isolated worlds, permission guards, host storage, the Host
- stellar-cli         the `stellar` binary, local API and the embedded control panel
-```
 
-Callers never manage pages or reloads. They declare *what* should be injected, and the
-core keeps every Steam window in sync with that declaration. This one mechanism covers
-first connect, reconnects, new windows, hot reload, theme switching and unloading.
+You never manage pages or reloads. The loader and runtime declare *what* should be
+injected, and the core keeps every Steam window in line with that declaration. The same
+mechanism covers first connect, new windows, navigation, hot reload, Steam restarts and
+clean unloading.
 
-* [Architecture](docs/ARCHITECTURE.md): discovery, the connection model, the fragility
-  strategy, security, testing
-* [ADR-0001](docs/adr/0001-cdp-client.md): a minimal CDP client rather than chromiumoxide
-  or headless_chrome (measured: 53 vs 151 vs 113 crates)
-* [ADR-0003](docs/adr/0003-plugin-runtime.md): sandboxed JS plugins with capabilities
-  provided by Rust (the central decision)
-* [ADR-0004](docs/adr/0004-control-surface.md): CLI first, with an opt-in local panel
-* [ADR-0005](docs/adr/0005-ascii-galaxy.md): the galaxy is authored in Python and
-  rendered in the browser
+| Crate | Job |
+|---|---|
+| `stellar-discovery` | Find Steam's process and debug port (OS only, no network) |
+| `stellar-cdp` | A minimal, typed DevTools client: one socket, flattened sessions |
+| `stellar-core` | Verify it's really Steam, classify windows, reconcile injections |
+| `stellar-manifest` | The `stellar.toml` format and permissions |
+| `stellar-loader` | Scan, watch and compile themes |
+| `stellar-runtime` | Plugin sandbox, SDK, guards and storage |
+| `stellar-cli` | The `stellar` binary, local API and embedded panel |
 
-### Steam updates
+Read more: [architecture](docs/ARCHITECTURE.md) and the decision records:
+[a minimal CDP client](docs/adr/0001-cdp-client.md) (53 crates, against 151 for
+chromiumoxide), [sandboxed JS plugins](docs/adr/0003-plugin-runtime.md),
+[CLI first](docs/adr/0004-control-surface.md) and
+[the galaxy](docs/adr/0005-ascii-galaxy.md).
 
-Steam's window titles, routes and CSS class names aren't stable APIs. Stellar treats
-them as **data**. The page-classification rules can be overridden with
-`<home>/steam-profile.toml` with no rebuild. Unrecognised windows degrade to `other`
-instead of failing, and packages declare the Steam UI profile they were tested on, so
-users get a warning when it changes.
+## Safety
+
+Stellar sticks to the look and feel of the Steam client, and these limits are built in:
+
+* **No files changed.** It never writes to Steam's install folder, not even the debug
+  marker file.
+* **No Valve systems.** It never touches Valve's servers, the store, market, trading,
+  achievements or matchmaking, or anything near anti-cheat. **It never attaches to the
+  in-game overlay**, and plugins never run on web pages.
+* **No credentials.** Stellar never reads your login, tokens or cookies, and a plugin can
+  only reach cookies if you grant it the `cookies` permission yourself.
+* **Local only.** It connects only to a debug endpoint on your own machine that proves it
+  is Steam. The panel's API binds to `127.0.0.1` behind a per-run token, with protection
+  against DNS rebinding and cross-site requests.
+
+> [!WARNING]
+> While Steam's debug port is open, **any program on your computer** can control Steam's
+> UI through it. That is how Chromium's debug port works, not something Stellar adds.
+> Only use it on a machine you trust, and close Steam normally when you're done.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+### When Steam updates
+
+Steam's window titles, routes and class names aren't a stable API, so Stellar treats them
+as data, not code. You can override how windows are recognised in
+`<stellar folder>/steam-profile.toml` without rebuilding. Windows it doesn't recognise
+become `other` rather than causing errors. Packages record which Steam UI they were tested
+against, so you get a warning when that changes.
 
 ## Status
 
 | | |
 |---|---|
-| Connection core, injection, reload/restart handling | ✅ Tested end to end against a real Chromium standing in for Steam's CEF |
-| Manifests, loader, hot reload, theme switching | ✅ Tested end to end |
-| Plugin runtime, SDK, permissions, grants | ✅ Tested end to end (guards are mutation-tested) |
-| CLI, daemon, local API | ✅ Integration-tested with the real binary |
-| Control panel | ✅ Playwright: routes, toggles, grant flow, phone layout, reduced motion, console |
-| **On a live Steam client** | ⚠️ Not yet verified. The CEF mechanics are identical to Chromium's, but Steam's exact window titles and routes need confirming on a real install; they are configurable for exactly this reason |
+| Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
+| Manifests, hot reload, theme switching | ✅ End-to-end tests |
+| Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
+| All 11 examples running together | ✅ End-to-end test |
+| CLI and local API | ✅ Integration tests against the real binary |
+| Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
+| **A live Steam client** | ⚠️ **Not verified yet.** Steam's UI is Chromium, so the mechanics are the same, but Steam's exact window titles and routes still need confirming on a real install. That is why they're configurable |
+
+If you try it on a real Steam client, a report of what `stellar targets` prints would
+help a lot.
+
+## FAQ
+
+**Can this get me banned?** Stellar only changes the Steam client's own interface. It
+never touches games, the in-game overlay, or Valve's servers, and that is the same
+territory as other long-standing Steam UI mods. Valve doesn't publish rules on client
+modding, though, so no one can promise anything. Use your own judgement.
+
+**Does it work alongside Millennium?** Both use the same debug port, so they can connect
+at the same time. That combination hasn't been tested, and two sets of themes on the
+same window may clash.
+
+**How do I remove it?** Stop `stellar run`. Next time, start Steam normally, without the
+flag. There is nothing to restore. To remove Stellar itself, run
+`cargo uninstall stellar-cli` and delete your Stellar folder.
+
+**Why Rust?** One small binary with no runtime to install, and a type-checked DevTools
+client. Plugins are still plain JavaScript.
 
 ## Development
 
@@ -141,40 +340,37 @@ users get a warning when it changes.
 cargo test --workspace
 ```
 
-The end-to-end tests launch headless Chromium. They look for Playwright's browser,
-`chromium`, or `google-chrome`, or you can set `STELLAR_TEST_CHROME`. Screenshots land in
-`artifacts/`. To run the control panel checks (Node with Playwright required):
+The end-to-end tests launch headless Chromium. They find Playwright's browser,
+`chromium` or `google-chrome`, or you can point `STELLAR_TEST_CHROME` at a browser.
+Without one, they skip themselves. More checks:
 
 ```bash
 cargo build -p stellar-cli && node tools/ui-check/panel-check.mjs
 ```
 
-The galaxy tool (Python ≥ 3.10, NumPy, Pygame) opens a live preview, or exports the
-model for the panel with `--export panel/data/galaxy.sgal`:
-
 ```bash
 python tools/galaxy/galaxy.py
 ```
 
-The visual identity, including palette roles, type, motion and rules, is in
-[`design/DESIGN.md`](design/DESIGN.md), and the tokens are in
-[`design/tokens.css`](design/tokens.css).
+```bash
+node tools/readme-media/render.mjs
+```
 
-<p align="center"><img src="docs/media/galaxy-pygame.webp" width="640" alt="The ASCII galaxy rendered by the Python reference renderer"></p>
-
-## Security notes
-
-Enabling Steam's debug port lets **any local program** control Steam's UI. That is a
-property of CEF, not of Stellar, so only enable it on a machine you trust. Stellar
-connects only to loopback endpoints that prove they are Steam. Its own API binds to
-`127.0.0.1` behind a per-run token, with DNS-rebinding and cross-origin protections. See
-[Architecture § Security](docs/ARCHITECTURE.md#6-security-model-summary).
+The first command runs the control panel checks (needs Node and Playwright). The second
+opens the galaxy preview (needs Python 3.10+, NumPy and Pygame); add
+`--export panel/data/galaxy.sgal` to export the model. The third regenerates this page's
+banner (needs ffmpeg). The visual identity is documented in
+[design/DESIGN.md](design/DESIGN.md), and contribution guidelines are in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
-Vendored panel assets keep their own licences ([GSAP](https://gsap.com/standard-license),
-Lenis (MIT), and Geist (OFL)). See [`panel/vendor/NOTICE.md`](panel/vendor/NOTICE.md).
-The galaxy's technique was inspired by
-[edwardjones7/ascii-art](https://github.com/edwardjones7/ascii-art). The galaxy itself is
+Vendored panel assets keep their own licences: [GSAP](https://gsap.com/standard-license),
+Lenis (MIT) and Geist (OFL). See [panel/vendor/NOTICE.md](panel/vendor/NOTICE.md).
+The galaxy's ASCII technique was inspired by
+[edwardjones7/ascii-art](https://github.com/edwardjones7/ascii-art); the galaxy itself is
 original.
+
+Stellar isn't affiliated with or endorsed by Valve. Steam is a trademark of Valve
+Corporation.

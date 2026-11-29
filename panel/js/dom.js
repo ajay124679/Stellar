@@ -38,6 +38,16 @@ export function clear(el) {
   return el;
 }
 
+/**
+ * Replace an element's children. Use this rather than `clear(el).append(…)`:
+ * native append() turns a skipped `cond ? node : null` into the text "null".
+ */
+export function mount(el, ...children) {
+  clear(el);
+  append(el, children);
+  return el;
+}
+
 export function fmtTime(ms) {
   const d = new Date(ms);
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });

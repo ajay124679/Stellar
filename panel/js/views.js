@@ -2,7 +2,7 @@
 // section. They're pure DOM construction through `h()`, so every untrusted
 // string ends up as text.
 
-import { h, icon, clear, fmtTime } from './dom.js';
+import { h, icon, mount, fmtTime } from './dom.js';
 
 const KIND_LABEL = {
   'shared-context': 'Shared context', 'main-window': 'Main window', 'friends-list': 'Friends',
@@ -54,7 +54,7 @@ export function overview(root, state, linkUp, go) {
     ...(state.host.config_error ? [{ kind: 'Config', text: state.host.config_error, route: 'system' }] : []),
   ];
 
-  clear(root).append(
+  mount(root, 
     h('div', { class: 'hero' },
       h('p', { class: 'eyebrow reveal' }, 'Steam client'),
       h('h1', { class: 'title reveal', id: 'h-overview' }, ...s.title),
@@ -90,7 +90,7 @@ export function library(root, state, ui) {
     ['all', 'theme', 'plugin'].map((f) => h('button', { type: 'button', 'aria-pressed': String(f === filter), 'data-filter': f, onclick: () => ui.setFilter(f) },
       { all: 'All', theme: 'Themes', plugin: 'Plugins' }[f])));
 
-  clear(root).append(
+  mount(root, 
     h('p', { class: 'eyebrow reveal' }, 'Installed'),
     h('h1', { class: 'title reveal', id: 'h-library' }, 'Library'),
     h('p', { class: 'lede reveal' }, 'Themes restyle Steam with CSS. Plugins add behaviour, each sealed in its own JavaScript world. Changes apply live.'),
@@ -140,7 +140,7 @@ const PERMS = ['dom-read', 'dom-write', 'storage', 'network', 'cookies', 'main-w
 export function trust(root, state, ui) {
   const plugins = state.host.packages.filter((p) => p.kind === 'plugin');
   const blocked = plugins.filter((p) => p.state === 'blocked');
-  clear(root).append(
+  mount(root, 
     h('p', { class: 'eyebrow reveal' }, 'Permissions'),
     h('h1', { class: 'title reveal', id: 'h-trust' }, 'Trust'),
     h('p', { class: 'lede reveal' }, 'What each plugin declares it can touch. Anything that can reach cookies or Steam\'s internals stays off until you approve it here or with ', h('code', {}, 'stellar grant'), '.'),
@@ -176,7 +176,7 @@ export function activity(root, state, ui) {
   const logs = state.host.logs.slice().reverse().filter((l) => level === 'all' || (level === 'warn' ? l.level !== 'info' : l.level === 'error'));
   const seg = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Level' }, h('span', { class: 'thumb', 'aria-hidden': 'true' }),
     [['all', 'All'], ['warn', 'Warnings'], ['error', 'Errors']].map(([f, label]) => h('button', { type: 'button', 'aria-pressed': String(f === level), 'data-filter': f, onclick: () => ui.setLogFilter(f) }, label)));
-  clear(root).append(
+  mount(root, 
     h('p', { class: 'eyebrow reveal' }, 'Log'),
     h('h1', { class: 'title reveal', id: 'h-activity' }, 'Activity'),
     h('p', { class: 'lede reveal' }, 'Messages from plugins and from Stellar itself, newest first.'),
@@ -190,7 +190,7 @@ export function activity(root, state, ui) {
 
 export function system(root, state, linkUp) {
   const st = state.status, ep = st.endpoint;
-  clear(root).append(
+  mount(root, 
     h('p', { class: 'eyebrow reveal' }, 'Diagnostics'),
     h('h1', { class: 'title reveal', id: 'h-system' }, 'System'),
     h('p', { class: 'lede reveal' }, 'How Stellar sees your Steam client. For a full check run ', h('code', {}, 'stellar doctor'), '.'),
