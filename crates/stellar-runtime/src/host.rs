@@ -9,9 +9,11 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
+use serde_json::Value;
 use stellar_core::cdp::TargetId;
 use stellar_core::{
     PageEvent, Realm, Status, Supervisor, SupervisorConfig, SupervisorHandle, World,
@@ -22,6 +24,7 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 use crate::bridge;
 use crate::compile::{BindingTokens, PluginStatus, RouteTable, compile_plugins, plugin_world};
+use crate::net::{self, HttpOverride};
 use crate::scan::Finding;
 use crate::storage::PluginStorage;
 
@@ -38,6 +41,9 @@ pub struct HostConfig {
     /// Steam's install folder, for plugins with the `library` permission.
     /// `None` finds it the way `stellar launch` does.
     pub steam_root: Option<PathBuf>,
+    /// Replaces real network requests made for `stellar.net.get` (tests,
+    /// embedders). `None` uses the system's curl.
+    pub http: Option<HttpOverride>,
 }
 
 impl HostConfig {
@@ -49,6 +55,7 @@ impl HostConfig {
             watch: true,
             debounce: Duration::from_millis(150),
             steam_root: None,
+            http: None,
         }
     }
 }
@@ -152,6 +159,7 @@ impl Host {
         let (state_tx, state_rx) = watch::channel(HostState::default());
         let lp = Loop {
             storage: PluginStorage::new(cfg.paths.state().join("storage")),
+            net_slots: Arc::new(tokio::sync::Semaphore::new(6)),
             profile: cfg.supervisor.profile.name.clone(),
             cfg,
             sup: supervisor.clone(),
@@ -238,6 +246,8 @@ struct Loop {
     sup: SupervisorHandle,
     state_tx: watch::Sender<HostState>,
     storage: PluginStorage,
+    /// Network requests in flight for plugins, across all of them.
+    net_slots: Arc<tokio::sync::Semaphore>,
     profile: String,
     tokens: BindingTokens,
     /// binding name → (short id, qualified id)
@@ -473,6 +483,20 @@ impl Loop {
         Ok(qid)
     }
 
+    /// Answer a plugin's host call in the context it came from.
+    fn reply(&self, target_id: TargetId, context_id: i64, id: u64, result: Result<Value, String>) {
+        let sup = self.sup.clone();
+        tokio::spawn(async move {
+            let _ = sup
+                .evaluate(
+                    &target_id,
+                    Realm::Context(context_id),
+                    bridge::reply_js(id, &result),
+                )
+                .await;
+        });
+    }
+
     fn on_page_event(&mut self, ev: PageEvent) {
         match ev {
             PageEvent::Binding {
@@ -495,12 +519,20 @@ impl Loop {
                 if let Some(l) = out.log {
                     self.log(&qid, &l.level, l.message);
                 }
-                if let Some((id, result)) = out.reply {
-                    if let Err(e) = &result {
-                        self.log(&qid, "warn", format!("host call refused: {e}"));
-                    }
+                if let Some((id, req)) = out.http {
+                    let Ok(slot) = self.net_slots.clone().try_acquire_owned() else {
+                        let result = Err("too many network requests at once; try again".into());
+                        self.reply(target_id, context_id, id, result);
+                        return;
+                    };
                     let sup = self.sup.clone();
+                    let over = self.cfg.http.clone();
                     tokio::spawn(async move {
+                        let result =
+                            tokio::task::spawn_blocking(move || net::get(&req, over.as_ref()))
+                                .await
+                                .unwrap_or_else(|_| Err("the request failed".into()));
+                        drop(slot);
                         let _ = sup
                             .evaluate(
                                 &target_id,
@@ -509,6 +541,13 @@ impl Loop {
                             )
                             .await;
                     });
+                    return;
+                }
+                if let Some((id, result)) = out.reply {
+                    if let Err(e) = &result {
+                        self.log(&qid, "warn", format!("host call refused: {e}"));
+                    }
+                    self.reply(target_id, context_id, id, result);
                 }
             }
             PageEvent::Navigated {

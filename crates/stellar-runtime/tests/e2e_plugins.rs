@@ -72,6 +72,7 @@ async fn host(browser: &Browser, fixtures: &Fixtures, paths: &Paths) -> Host {
         watch: true,
         debounce: Duration::from_millis(100),
         steam_root: None,
+        http: None,
     })
     .unwrap()
 }

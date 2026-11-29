@@ -17,6 +17,7 @@ mod bridge;
 mod compile;
 mod host;
 mod library;
+mod net;
 pub mod scan;
 mod storage;
 
@@ -24,6 +25,7 @@ pub use compile::{
     BindingTokens, PluginPlan, PluginStatus, RouteTable, compile_plugins, plugin_world,
 };
 pub use host::{Host, HostConfig, HostState, LogLine, PackageView, PermissionView};
+pub use net::{HttpFn, HttpOverride};
 pub use scan::{Finding, Severity};
 pub use storage::{PluginStorage, StorageError};
 

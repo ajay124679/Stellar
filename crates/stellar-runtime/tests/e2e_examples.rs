@@ -134,6 +134,7 @@ async fn all_examples_work_together() {
         watch: false,
         debounce: Duration::from_millis(100),
         steam_root: Some(steam.path().to_path_buf()),
+        http: None,
     })
     .unwrap();
 
@@ -413,6 +414,7 @@ async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
         watch: false,
         debounce: Duration::from_millis(100),
         steam_root: None,
+        http: None,
     })
     .unwrap();
 

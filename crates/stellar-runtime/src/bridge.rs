@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use stellar_manifest::Permission;
 
 use crate::library::{self, SteamLibrary};
+use crate::net;
 use crate::storage::PluginStorage;
 
 #[derive(Debug, Deserialize)]
@@ -34,6 +35,9 @@ pub(crate) struct Outcome {
     /// `(call id, result)` to send back; `None` for fire-and-forget calls.
     pub reply: Option<(u64, Result<Value, String>)>,
     pub log: Option<PluginLog>,
+    /// A checked network request for the host to make off its loop, then
+    /// answer call `id` with.
+    pub http: Option<(u64, net::GetRequest)>,
 }
 
 /// Handle one call from plugin `id` (short id) with `permissions`.
@@ -50,6 +54,7 @@ pub(crate) fn handle(
             return Outcome {
                 reply: None,
                 log: None,
+                http: None,
             };
         }
     };
@@ -57,6 +62,7 @@ pub(crate) fn handle(
         return Outcome {
             reply: Some((call.id, Err("payload too large".into()))),
             log: None,
+            http: None,
         };
     }
     let need = |p: Permission| {
@@ -96,7 +102,11 @@ pub(crate) fn handle(
             }
             let log = Some(PluginLog { level, message });
             let reply = (call.id != 0).then_some((call.id, Ok(Value::Null)));
-            return Outcome { reply, log };
+            return Outcome {
+                reply,
+                log,
+                http: None,
+            };
         }
         "storage.get" => need(Permission::Storage).map(|()| storage.get(id, &key())),
         "storage.keys" => need(Permission::Storage).map(|()| json!(storage.keys(id))),
@@ -122,11 +132,22 @@ pub(crate) fn handle(
                 steam_op(op, &call.args, lib.as_ref())
             })
         }
+        "net.get" => match need(Permission::Network).and_then(|()| net::parse(&call.args)) {
+            Ok(req) => {
+                return Outcome {
+                    reply: None,
+                    log: None,
+                    http: Some((call.id, req)),
+                };
+            }
+            Err(e) => Err(e),
+        },
         other => Err(format!("unknown host operation \"{other}\"")),
     };
     Outcome {
         reply: Some((call.id, result)),
         log: None,
+        http: None,
     }
 }
 
@@ -300,6 +321,32 @@ mod tests {
             ),
             Ok(Value::Bool(false))
         );
+    }
+
+    #[test]
+    fn network_requests_need_the_permission_and_go_to_the_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut st = PluginStorage::new(dir.path());
+        let call = r#"{"id":5,"op":"net.get","args":{"url":"https://example.com/x"}}"#;
+        let out = handle("x", &[Permission::DomWrite], call, &mut st, None);
+        assert!(out.http.is_none());
+        assert!(
+            out.reply
+                .unwrap()
+                .1
+                .unwrap_err()
+                .contains("\"network\" permission")
+        );
+
+        let out = handle("x", &[Permission::Network], call, &mut st, None);
+        assert!(out.reply.is_none(), "answered later, off the host loop");
+        let (id, req) = out.http.unwrap();
+        assert_eq!((id, req.host.as_str()), (5, "example.com"));
+
+        let bad = r#"{"id":6,"op":"net.get","args":{"url":"https://localhost:8080/json"}}"#;
+        let out = handle("x", &[Permission::Network], bad, &mut st, None);
+        assert!(out.http.is_none());
+        assert!(out.reply.unwrap().1.is_err());
     }
 
     #[test]

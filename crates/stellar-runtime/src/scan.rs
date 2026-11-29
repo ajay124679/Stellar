@@ -117,6 +117,12 @@ const RULES: &[Rule] = &[
         note: "host-backed storage",
     },
     Rule {
+        needle: "stellar.net",
+        api: "stellar.net",
+        needs: Some(Permission::Network),
+        note: "HTTPS requests made by Stellar for the plugin",
+    },
+    Rule {
         needle: "stellar.steam",
         api: "stellar.steam",
         needs: Some(Permission::Library),

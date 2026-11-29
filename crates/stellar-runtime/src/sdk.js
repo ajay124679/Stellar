@@ -172,6 +172,10 @@ const sdk = Object.freeze({
       ? Promise.reject(new Error(tag + ' openInstallFolder needs a click or key press'))
       : send('steam.openInstallFolder', { appId: Number(appId) }),
   }),
+  /** HTTPS GET through Stellar (needs "network"): public hosts only, no cookies. */
+  net: Object.freeze({
+    get: (url, options = {}) => send('net.get', { url: String(url), headers: options.headers || {} }),
+  }),
   log: Object.freeze({
     info: (...a) => notify('log', { level: 'info', message: a.map(String).join(' ') }),
     warn: (...a) => notify('log', { level: 'warn', message: a.map(String).join(' ') }),
