@@ -3,6 +3,7 @@
 mod commands;
 mod daemon;
 mod panel;
+mod startup;
 mod steam;
 mod ui;
 mod update;
@@ -150,6 +151,21 @@ pub enum Command {
         /// is left alone; a different one is kept in `backups/` first.
         #[arg(long)]
         force: bool,
+    },
+    /// Stop a running Stellar: it removes everything it injected, then exits.
+    Stop,
+    /// Let Steam start with debugging on by itself, without the launch flag
+    /// (`on` or `off`; leave it out to see the current setting). Adds or removes
+    /// an empty `.cef-enable-remote-debugging` file in Steam's folder.
+    SteamReady {
+        #[arg(value_enum)]
+        switch: Option<commands::Switch>,
+    },
+    /// Start Stellar in the background when you sign in to Windows
+    /// (`on` or `off`; leave it out to see the current setting).
+    Startup {
+        #[arg(value_enum)]
+        switch: Option<commands::Switch>,
     },
     /// Create a new theme or plugin from a template.
     New {

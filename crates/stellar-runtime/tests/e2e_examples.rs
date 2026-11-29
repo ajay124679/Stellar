@@ -38,10 +38,9 @@ fn examples() -> std::path::PathBuf {
 }
 
 /// The full themes, tested one at a time.
-const SOLO_THEMES: [&str; 12] = [
+const SOLO_THEMES: [&str; 11] = [
     "afterglow",
     "aurora",
-    "classic-xp",
     "deep-space",
     "glacier",
     "nebula",
@@ -505,32 +504,6 @@ async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
             "synthwave" => {
                 accent("255, 79, 216");
                 expect("after", json!(["screen", "0.5"]));
-            }
-            "classic-xp" => {
-                // Light: Steam inverted, pictures and the glass chrome turned
-                // back; SpaceTheme's palette written pre-inverted.
-                accent("87, 166, 255");
-                expect("font", json!("Segoe UI"));
-                expect("uiFilter", json!("invert(1) hue-rotate(180deg)"));
-                expect("titleFilter", json!("invert(1) hue-rotate(180deg)"));
-                expect("buttonRadius", json!("3px"));
-                expect("buttonColor", json!("rgb(0, 0, 0)")); // an island: true colours
-                // Dark, as Theme Tuner sets it: no inversion, navy palette.
-                kit::eval(
-                    &page,
-                    "document.documentElement.style.setProperty('--classic-xp-dark', '1'); true",
-                )
-                .await;
-                let dark = probe(&page, SIGNATURE).await;
-                assert_eq!(dark["uiFilter"], json!("none"), "{dark:#}");
-                assert_eq!(dark["titleFilter"], json!("none"));
-                assert_eq!(dark["buttonColor"], json!("rgb(238, 242, 247)"));
-                assert_eq!(dark["stAccent"], json!("120, 186, 255"));
-                kit::eval(
-                    &page,
-                    "document.documentElement.style.removeProperty('--classic-xp-dark'); true",
-                )
-                .await;
             }
             other => panic!("no checks for {other}"),
         }

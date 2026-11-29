@@ -4,6 +4,8 @@
 * Date: 2026-11-29
 * Scope: `crates/stellar-desktop`, `installer/`
 * Builds on: [ADR-0004](0004-control-surface.md)
+* Amended by: [ADR-0007](0007-background-and-steam-ready.md): the engine now outlives the
+  window, so the stdin lifeline below is no longer used by the app
 
 ## Question
 

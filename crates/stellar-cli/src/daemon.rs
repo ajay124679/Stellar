@@ -71,3 +71,28 @@ pub async fn get(info: &DaemonInfo, path: &str) -> Option<serde_json::Value> {
         .await
         .ok()
 }
+
+/// POST to the daemon's API (no body). Used by `stellar stop`.
+pub async fn post(info: &DaemonInfo, path: &str) -> Result<(), String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let io = async {
+        let mut s = tokio::net::TcpStream::connect(info.api).await?;
+        let req = format!(
+            "POST {path} HTTP/1.1\r\nHost: {}\r\nX-Stellar-Token: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            info.api, info.token
+        );
+        s.write_all(req.as_bytes()).await?;
+        let mut head = [0u8; 12];
+        s.read_exact(&mut head).await?;
+        Ok::<_, std::io::Error>(head)
+    };
+    match tokio::time::timeout(Duration::from_secs(5), io).await {
+        Ok(Ok(head)) if head.starts_with(b"HTTP/1.1 200") => Ok(()),
+        Ok(Ok(head)) => Err(format!(
+            "Stellar refused the request ({})",
+            String::from_utf8_lossy(&head).trim()
+        )),
+        Ok(Err(e)) => Err(format!("couldn't reach Stellar: {e}")),
+        Err(_) => Err("Stellar didn't answer within 5 seconds".into()),
+    }
+}

@@ -64,6 +64,32 @@ const app = {
       } catch (e) { toast(e.message, 'error'); }
       applyUpdate();
     },
+    async setBackground(el, what) {
+      const on = el.getAttribute('aria-checked') !== 'true';
+      motion.press(el);
+      el.setAttribute('aria-checked', String(on));
+      motion.knob(el, on);
+      try {
+        const r = await api.post(`/system/${what}/${on ? 'on' : 'off'}`);
+        if (what === 'startup') {
+          app.ui.system = { ...app.ui.system, startup: r.startup };
+          toast(on ? 'Stellar starts in the background when you sign in' : 'Stellar no longer starts when you sign in', 'ok');
+        } else {
+          app.ui.system = { ...app.ui.system, steamReady: r.ready };
+          if (r.restart_needed) {
+            askRestart('Steam starts ready', 'Restart Steam once to finish?',
+              'From now on Steam turns on debugging by itself, however it\'s opened. The Steam that\'s open now started before that, so it needs one restart.');
+          } else {
+            toast(on ? 'Steam now starts ready for Stellar' : 'Steam starts as usual again', 'ok');
+          }
+        }
+      } catch (e) {
+        el.setAttribute('aria-checked', String(!on));
+        motion.knob(el, !on);
+        toast(e.message, 'error');
+      }
+    },
+    quit() { confirmQuit(); },
     async setAutoUpdate(el) {
       const on = el.getAttribute('aria-checked') !== 'true';
       motion.press(el);
@@ -358,6 +384,13 @@ function openUpdate() {
 
 function confirmFreshStart(pkg, on) {
   if (app.state?.status.phase.state !== 'connected') return; // Steam isn't open: it'll start fresh anyway
+  askRestart('Full theme',
+    on ? `Restart Steam to finish switching to ${pkg.name}?` : `Restart Steam to finish removing ${pkg.name}?`,
+    'Full themes rebuild Steam\'s layout, and Steam only lays itself out again on a fresh start. Stellar closes Steam the normal way and opens it again; downloads pick up where they left off.');
+}
+
+/** Offer to close Steam cleanly and open it again. */
+function askRestart(eyebrow, title, text) {
   const scrim = $('#scrim'), modal = $('#modal');
   const go = h('button', { class: 'btn btn-primary', onclick: async () => {
     close();
@@ -372,15 +405,57 @@ function confirmFreshStart(pkg, on) {
   const close = () => { motion.closeModal(scrim, modal); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   mount(modal,
-    h('p', { class: 'eyebrow' }, 'Full theme'),
-    h('h2', { id: 'modal-title' }, on ? `Restart Steam to finish switching to ${pkg.name}?` : `Restart Steam to finish removing ${pkg.name}?`),
-    h('p', {}, 'Full themes rebuild Steam\'s layout, and Steam only lays itself out again on a fresh start. Stellar closes Steam the normal way and opens it again; downloads pick up where they left off.'),
+    h('p', { class: 'eyebrow' }, eyebrow),
+    h('h2', { id: 'modal-title' }, title),
+    h('p', {}, text),
     h('p', {}, h('strong', {}, 'Save and quit any game you\'re playing first.')),
     h('div', { class: 'actions' }, later, go));
   document.addEventListener('keydown', onKey);
   scrim.onclick = (e) => { if (e.target === scrim) close(); };
   motion.openModal(scrim, modal);
   setTimeout(() => go.focus(), 50);
+}
+
+// ── Background ─────────────────────────────────────────────────────────
+// Stellar keeps running after its window closes, so themes stay on. Quitting
+// is a deliberate act, here and in `stellar stop`.
+
+async function refreshSystem() {
+  try { app.ui.system = await api.getSystem(); } catch (_) { return; /* older daemon */ }
+  if (app.route === 'system') render(false);
+}
+
+function confirmQuit() {
+  const scrim = $('#scrim'), modal = $('#modal');
+  const close = () => { motion.closeModal(scrim, modal); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const stay = h('button', { class: 'btn btn-ghost', onclick: () => close() }, 'Keep running');
+  const quit = h('button', { class: 'btn btn-danger', onclick: async () => {
+    quit.disabled = stay.disabled = true;
+    try {
+      await api.post('/quit');
+    } catch (e) {
+      toast(e.message, 'error');
+      quit.disabled = stay.disabled = false;
+      return;
+    }
+    close();
+    app.quitting = true;
+    // The app window goes with it; a browser tab says what happened.
+    if (window.__stellarShell === 'desktop' && window.ipc) window.ipc.postMessage('win:close');
+    else document.body.replaceChildren(h('main', { class: 'stopped' },
+      h('h1', {}, 'Stellar has stopped'),
+      h('p', {}, 'Steam is back to how it was. Open Stellar again to turn your themes and plugins back on.')));
+  } }, 'Quit Stellar');
+  mount(modal,
+    h('p', { class: 'eyebrow' }, 'Quit'),
+    h('h2', { id: 'modal-title' }, 'Quit Stellar?'),
+    h('p', {}, 'Your themes and plugins come off Steam until you open Stellar again. Closing the window instead keeps them on.'),
+    h('div', { class: 'actions' }, stay, quit));
+  document.addEventListener('keydown', onKey);
+  scrim.onclick = (e) => { if (e.target === scrim) close(); };
+  motion.openModal(scrim, modal);
+  setTimeout(() => stay.focus(), 50);
 }
 
 // ── Toasts ─────────────────────────────────────────────────────────────
@@ -504,6 +579,7 @@ async function main() {
   // The daemon's own check may still be running at boot; look again shortly.
   $('#update-pill').addEventListener('click', () => openUpdate());
   refreshUpdate();
+  refreshSystem();
   setTimeout(refreshUpdate, 6000);
   setInterval(refreshUpdate, 30 * 60 * 1000);
   render(false);

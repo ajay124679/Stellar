@@ -249,6 +249,32 @@ function updates(state, ui) {
       u.available ? h('button', { class: 'btn btn-primary', onclick: () => ui.openUpdate() }, `Update to v${u.latest.version}`) : null));
 }
 
+function setting(id, on, label, hint, onclick) {
+  return h('div', { class: 'setting' },
+    h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!on), 'aria-labelledby': `${id}-label`, 'aria-describedby': `${id}-hint`, onclick }, h('span', { class: 'knob' })),
+    h('div', {},
+      h('div', { id: `${id}-label` }, label),
+      h('div', { id: `${id}-hint`, class: 'hint' }, hint)));
+}
+
+function background(ui) {
+  const s = ui.system || {};
+  const desktop = window.__stellarShell === 'desktop';
+  return h('div', { class: 'section reveal', id: 'background' },
+    h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Background')),
+    h('p', { class: 'lede' }, desktop
+      ? 'Closing this window keeps Stellar running, so your themes and plugins stay on. Open Stellar from the Start menu to come back here.'
+      : 'Stellar keeps your themes and plugins on for as long as it runs.'),
+    s.startup == null ? null : setting('startup', s.startup, 'Start Stellar when I sign in to Windows',
+      'Runs in the background with no window, so Steam is themed as soon as it opens. You\'ll find it in Task Manager\'s Startup apps.',
+      (e) => ui.setBackground(e.currentTarget, 'startup')),
+    s.steamReady == null ? null : setting('steam-ready', s.steamReady, 'Steam starts ready for Stellar',
+      h('span', {}, 'Steam turns on debugging by itself however it\'s opened (its own autostart, a shortcut or a game), so it never needs restarting for Stellar. Adds an empty ', h('code', {}, '.cef-enable-remote-debugging'), ' file to Steam\'s folder; none of Steam\'s own files change, and turning this off deletes it. Debugging only listens on this PC.'),
+      (e) => ui.setBackground(e.currentTarget, 'steam-ready')),
+    h('div', { class: 'section-actions' },
+      h('button', { class: 'btn btn-danger', id: 'quit', onclick: () => ui.quit() }, 'Quit Stellar')));
+}
+
 export function system(root, state, linkUp, ui = {}) {
   const st = state.status, ep = st.endpoint;
   mount(root, 
@@ -267,6 +293,7 @@ export function system(root, state, linkUp, ui = {}) {
         kv('Connections', h('span', { class: 'mono' }, String(st.connections))),
         state.home ? kv('Home', h('span', { class: 'mono' }, state.home)) : null,
         state.profile ? kv('Steam profile', h('span', { class: 'mono' }, state.profile)) : null)),
+    background(ui),
     updates(state, ui),
     h('div', { class: 'section reveal' },
       h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Page classification'), h('span', { class: 'count' }, String(st.pages.length))),

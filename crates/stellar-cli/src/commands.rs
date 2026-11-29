@@ -61,7 +61,113 @@ pub async fn dispatch(cli: Cli) -> Result {
         Command::Doctor => doctor(&cli, &paths).await,
         Command::New { kind, id } => new_package(&paths, *kind, id),
         Command::Add { path, force } => add_package(&paths, path, *force),
+        Command::Stop => stop(&paths).await,
+        Command::SteamReady { switch } => steam_ready(*switch).await,
+        Command::Startup { switch } => startup(*switch),
     }
+}
+
+// ── background ─────────────────────────────────────────────────────────
+
+/// `on` / `off` for the switch commands; leave it out to see the setting.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum Switch {
+    On,
+    Off,
+}
+
+/// Ask a running Stellar to clean up and exit, and wait until it has.
+async fn stop(paths: &Paths) -> Result {
+    let Some(d) = daemon::find(paths).await else {
+        println!("{} Stellar isn't running", ui::paint(HAZE, "○"));
+        return Ok(());
+    };
+    daemon::post(&d, "/api/quit").await?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while daemon::find(paths).await.is_some() {
+        if std::time::Instant::now() > deadline {
+            return Err(format!(
+                "Stellar (pid {}) didn't stop within 20 seconds",
+                d.pid
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    println!(
+        "{} Stellar stopped; Steam is back to its original state",
+        ui::paint(AURORA, "✓")
+    );
+    Ok(())
+}
+
+async fn steam_ready(switch: Option<Switch>) -> Result {
+    match switch {
+        None => match crate::steam::ready().await? {
+            Some(true) => println!(
+                "{} Steam starts ready for Stellar (debugging on, however Steam is opened)",
+                ui::paint(AURORA, "●")
+            ),
+            Some(false) => println!(
+                "{} off: Steam needs `stellar launch` (or Stellar's restart) to have debugging on",
+                ui::paint(HAZE, "○")
+            ),
+            None => println!(
+                "{} Steam's folder wasn't found; open Steam once and try again",
+                ui::paint(EMBER, "◐")
+            ),
+        },
+        Some(s) => {
+            let c = crate::steam::set_ready(matches!(s, Switch::On)).await?;
+            if c.ready {
+                println!(
+                    "{} Steam now starts ready for Stellar ({} added)",
+                    ui::paint(AURORA, "✓"),
+                    c.file
+                );
+                if c.restart_needed {
+                    ui::hint(
+                        "Steam is open: restart it once (`stellar launch --restart`) for this to take effect",
+                    );
+                }
+            } else {
+                println!(
+                    "{} off: Steam starts as usual again ({} removed)",
+                    ui::paint(AURORA, "✓"),
+                    c.file
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn startup(switch: Option<Switch>) -> Result {
+    match switch {
+        None => match crate::startup::enabled() {
+            Some(true) => println!("{} Stellar starts when you sign in", ui::paint(AURORA, "●")),
+            Some(false) => println!(
+                "{} Stellar doesn't start when you sign in",
+                ui::paint(HAZE, "○")
+            ),
+            None => println!(
+                "{} only available with the Windows app installed",
+                ui::paint(HAZE, "○")
+            ),
+        },
+        Some(s) => {
+            let on = crate::startup::set(matches!(s, Switch::On))?;
+            println!(
+                "{} {}",
+                ui::paint(AURORA, "✓"),
+                if on {
+                    "Stellar starts in the background when you sign in"
+                } else {
+                    "Stellar no longer starts when you sign in"
+                }
+            );
+        }
+    }
+    Ok(())
 }
 
 // ── shared helpers ─────────────────────────────────────────────────────
@@ -888,10 +994,12 @@ async fn run(cli: &Cli, paths: &Paths, opts: RunOptions) -> Result {
         }
     };
     tokio::pin!(lifeline);
+    let quit = server.quit.clone();
     loop {
         tokio::select! {
             _ = shutdown_signal() => break,
             _ = &mut lifeline => break,
+            () = quit.notified() => break,
             Ok(()) = status.changed() => {
                 let s = status.borrow_and_update().clone();
                 let (phase, tone) = match &s.phase {

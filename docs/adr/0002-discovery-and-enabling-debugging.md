@@ -47,6 +47,10 @@ or when a `.cef-enable-remote-debugging` file exists in its install directory.
 marker file**, because that would be a write into Steam's installation. It only *reports*
 whether one exists (`stellar doctor`), so users understand why debugging is on.
 
+> **Changed by [ADR-0007](0007-background-and-steam-ready.md):** Stellar can now create the
+> marker, empty and only when the user turns on *Steam starts ready*. It still never
+> modifies Steam's own files, and turning the option off deletes the file.
+
 ### 4. Failure is a state, not an exit
 
 Every locate failure maps to a stable code (`steam-not-running`, `debugging-disabled`,

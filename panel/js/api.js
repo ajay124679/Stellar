@@ -41,6 +41,13 @@ export async function getUpdate() {
   return r.json();
 }
 
+/** Background settings: { startup: bool|null, steamReady: bool|null } (null: not available here). */
+export async function getSystem() {
+  const r = await fetch('/api/system?token=' + token, { cache: 'no-store' });
+  if (!r.ok) throw new Error('system ' + r.status);
+  return r.json();
+}
+
 export async function post(path) {
   const r = await fetch('/api' + path, { method: 'POST', headers: { 'X-Stellar-Token': token } });
   const body = await r.json().catch(() => ({}));

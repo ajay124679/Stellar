@@ -96,11 +96,22 @@ jobs:
           $log = Join-Path $env:STELLAR_HOME 'state\stellar-app.log'
           if (Test-Path $log) { "--- engine log ---"; Get-Content $log }
           if ($p.ExitCode -ne 0) { throw "app smoke test failed with exit code $($p.ExitCode)" }
-          # Closing the window stops the engine, which cleans up after itself.
+          # The smoke test asks the engine to quit, and it cleans up after itself.
           Start-Sleep -Seconds 2
-          if (Get-Process stellar -ErrorAction SilentlyContinue) { throw "the engine kept running after the window closed" }
+          if (Get-Process stellar -ErrorAction SilentlyContinue) { throw "the engine kept running after the smoke test quit it" }
           if (Test-Path (Join-Path $env:STELLAR_HOME 'state\daemon.json')) { throw "the engine didn't clean up its state file" }
           "desktop app: panel loaded in the window, engine stopped cleanly"
+
+          # Sign-in mode: no window, the engine left running in the background.
+          $b = Start-Process target\release\stellar-app.exe -ArgumentList '--background' -PassThru
+          $null = $b.Handle
+          if (-not $b.WaitForExit(60000)) { $b.Kill(); throw "--background didn't return within 60 s" }
+          if ($b.ExitCode -ne 0) { throw "--background failed with exit code $($b.ExitCode)" }
+          if (-not (Get-Process stellar -ErrorAction SilentlyContinue)) { throw "--background didn't leave the engine running" }
+          & target\release\stellar.exe --color never stop
+          if ($LASTEXITCODE -ne 0) { throw "stellar stop failed" }
+          if (Get-Process stellar -ErrorAction SilentlyContinue) { throw "the engine kept running after stellar stop" }
+          "background mode: engine started without a window, stopped with stellar stop"
 
       - name: Build the installer
         shell: pwsh

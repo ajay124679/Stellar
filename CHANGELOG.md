@@ -3,6 +3,36 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.0]
+
+### Added
+
+- **Stellar keeps running after you close its window,** so your themes stay on. Open it
+  from the Start menu to come back. **Quit Stellar** (System → Background) or
+  `stellar stop` stops it, and it removes everything it added to Steam as it goes.
+- **Start Stellar when you sign in** (installer option, on by default; also in
+  System → Background and `stellar startup on|off`). It starts with no window
+  (`stellar-app --background`), so Steam is themed as soon as it opens.
+- **Steam starts ready for Stellar** (installer option, on by default; also in
+  System → Background and `stellar steam-ready on|off`). Stellar adds an empty
+  `.cef-enable-remote-debugging` file to Steam's folder, which Steam checks for itself, so
+  debugging is on however Steam is opened (its autostart, a shortcut, a game) and Stellar
+  never needs to restart it. None of Steam's own files change; turning it off, or
+  uninstalling, deletes the file. Restart Steam once after turning it on. See
+  [ADR-0007](docs/adr/0007-background-and-steam-ready.md).
+
+### Changed
+
+- The README now describes Stellar as what it is: a fast, lightweight Steam theme
+  changer in Rust that runs Millennium themes.
+- The installer stops a running Stellar with `stellar stop` before updating, so Steam is
+  cleaned up properly.
+
+### Removed
+
+- **Classic XP.** Use a Millennium theme for that look instead. Updating switches it off
+  and moves an installed copy to `%APPDATA%\Stellar\backups\themes`.
+
 ## [0.8.0]
 
 ### Added

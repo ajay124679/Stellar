@@ -9,7 +9,7 @@
 //! pushes the window's state back with `window.__stellarShellState(…)`.
 
 use std::cell::RefCell;
-use std::process::{Child, ChildStdin};
+use std::process::Child;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -120,8 +120,10 @@ pub fn run() -> i32 {
 
     // Attach to a Stellar that's already running (another window, or a
     // terminal), or start our own engine.
+    // The engine outlives the window: closing it leaves themes on. We only
+    // keep the child to notice if it stops while the window is open.
     let owned: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
-    let mut lifeline = None;
+    let mut daemon: Option<DaemonInfo> = None;
     if let Some(info) = engine::find_running(&paths) {
         let _ = proxy.send_event(if info.panel {
             UserEvent::Ready(info)
@@ -134,10 +136,9 @@ pub fn run() -> i32 {
         });
     } else {
         match engine::spawn(&engine::stellar_exe(), &paths) {
-            Ok(e) => {
-                lifeline = e.lifeline;
+            Ok(child) => {
                 if let Ok(mut slot) = owned.lock() {
-                    *slot = Some(e.child);
+                    *slot = Some(child);
                 }
                 watch_engine(owned.clone(), paths.clone(), proxy.clone());
             }
@@ -160,6 +161,7 @@ pub fn run() -> i32 {
             Event::UserEvent(UserEvent::Ready(info)) => {
                 *origin.borrow_mut() = Some(info.origin());
                 let _ = webview.load_url(&info.panel_url());
+                daemon = Some(info);
                 if smoke {
                     probe_until_ready(proxy.clone());
                 }
@@ -194,12 +196,15 @@ pub fn run() -> i32 {
                 "smoke:true" if smoke => {
                     // The panel booted in the window: stop the engine cleanly and pass.
                     closing = true;
-                    stop_engine(&owned, lifeline.take());
-                    *control_flow = ControlFlow::ExitWithCode(0);
+                    window.set_visible(false);
+                    let code = if stop_engine(&owned, daemon.as_ref()) { 0 } else { 5 };
+                    *control_flow = ControlFlow::ExitWithCode(code);
                 }
+                // The close button, or the panel after "Quit Stellar" (which
+                // has already asked the engine to stop).
                 "win:close" => {
                     closing = true;
-                    close(&window, &owned, &mut lifeline);
+                    window.set_visible(false);
                     *control_flow = ControlFlow::Exit;
                 }
                 "win:hello" => push_state(&webview, maximized, focused),
@@ -210,9 +215,10 @@ pub fn run() -> i32 {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                // Alt+F4, the taskbar's Close, or the window controls.
+                // Alt+F4 or the taskbar's Close: the window goes, Stellar
+                // keeps running.
                 closing = true;
-                close(&window, &owned, &mut lifeline);
+                window.set_visible(false);
                 *control_flow = ControlFlow::Exit;
             }
             Event::WindowEvent {
@@ -259,13 +265,6 @@ fn push_state(webview: &WebView, maximized: bool, focused: bool) {
     let _ = webview.evaluate_script(&format!(
         "window.__stellarShellState && window.__stellarShellState({{ maximized: {maximized}, focused: {focused} }})"
     ));
-}
-
-/// Hide first so closing feels instant, then let the engine remove what it
-/// injected before the process exits.
-fn close(window: &Window, owned: &Arc<Mutex<Option<Child>>>, lifeline: &mut Option<ChildStdin>) {
-    window.set_visible(false);
-    stop_engine(owned, lifeline.take());
 }
 
 /// Wait for our engine's panel, then keep watching it until it exits.
@@ -317,6 +316,12 @@ fn watch_engine(owned: Arc<Mutex<Option<Child>>>, paths: Paths, proxy: EventLoop
                 },
                 Err(_) => return,
             };
+            if code_is_clean_stop(exited) {
+                let _ = proxy.send_event(UserEvent::EngineStopped(
+                    "Stellar was stopped (with \"Quit Stellar\" or `stellar stop`), and Steam is back to how it was.\n\nOpen Stellar again to turn your themes and plugins back on.".into(),
+                ));
+                return;
+            }
             if let Some(code) = exited {
                 let _ = proxy.send_event(UserEvent::EngineStopped(format!(
                     "The Stellar engine stopped unexpectedly{}. Close this window and open Stellar again.\n\n{}\n\nFull log: {}",
@@ -330,22 +335,28 @@ fn watch_engine(owned: Arc<Mutex<Option<Child>>>, paths: Paths, proxy: EventLoop
     });
 }
 
-/// Ask our engine to stop (closing its stdin), give it time to clean Steam
-/// up, and only then force it.
-fn stop_engine(owned: &Arc<Mutex<Option<Child>>>, lifeline: Option<ChildStdin>) {
-    drop(lifeline);
+/// Smoke test only: ask our engine to stop, give it time to clean Steam up,
+/// and only then force it. True if it stopped by itself.
+fn stop_engine(owned: &Arc<Mutex<Option<Child>>>, daemon: Option<&DaemonInfo>) -> bool {
+    let asked = daemon.is_some_and(engine::quit);
     let Some(mut child) = owned.lock().ok().and_then(|mut slot| slot.take()) else {
-        return;
+        return asked;
     };
     let deadline = Instant::now() + Duration::from_secs(8);
-    while Instant::now() < deadline {
+    while asked && Instant::now() < deadline {
         if let Ok(Some(_)) = child.try_wait() {
-            return;
+            return true;
         }
         std::thread::sleep(Duration::from_millis(50));
     }
     let _ = child.kill();
     let _ = child.wait();
+    false
+}
+
+/// The engine exited with 0: someone asked it to stop.
+fn code_is_clean_stop(exited: Option<Option<i32>>) -> bool {
+    exited == Some(Some(0))
 }
 
 fn probe_until_ready(proxy: EventLoopProxy<UserEvent>) {

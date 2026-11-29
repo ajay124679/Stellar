@@ -68,7 +68,7 @@ Dependencies only point downward:
 | `--remote-debugging-port=N` on a helper | tolerant flag parser | Strongest port evidence |
 | `<user-data-dir>/DevToolsActivePort` | read-only file read | Port when Chromium picked it itself |
 | `-cef-enable-debugging` on the client | flag parser | Diagnostics ("debugging requested") |
-| `.cef-enable-remote-debugging` in Steam's root | `exists()` only | Diagnostics. **Never created by Stellar** |
+| `.cef-enable-remote-debugging` in Steam's root | `exists()` | Counts as debugging on. Created only by the opt-in *Steam starts ready* ([ADR-0007](adr/0007-background-and-steam-ready.md)) |
 | Fallback 8080 | constant | Last resort, only if Steam is running |
 
 Details that matter:
@@ -82,10 +82,12 @@ Details that matter:
 * Discovery is **synchronous and side-effect free**. `stellar-core` runs it on
   `spawn_blocking`.
 
-**Enabling debugging.** Stellar recommends launching Steam with `-cef-enable-debugging`
-(`stellar launch` does this). The alternative, the marker file in Steam's install root, is
-a write into Steam's directory. Stellar never creates it. It only reports whether one
-exists.
+**Enabling debugging.** Either Steam is launched with `-cef-enable-debugging`
+(`stellar launch` does this), or the user turns on *Steam starts ready*
+(`stellar steam-ready on`), which adds an empty marker file to Steam's install root that
+Steam checks for itself. That file is the only thing Stellar ever writes in Steam's folder,
+it is opt-in, and turning the option off deletes it ([ADR-0007](adr/0007-background-and-steam-ready.md)).
+Discovery itself only reads.
 
 ## 4. CDP connection architecture
 

@@ -2,8 +2,13 @@
 //! panel's "Start Steam" button.
 //!
 //! Closing Steam uses Steam's own documented `-shutdown` option (or asking
-//! the app to quit on macOS): the same clean exit as its tray menu. Nothing
-//! here touches Steam's files.
+//! the app to quit on macOS): the same clean exit as its tray menu.
+//!
+//! The one thing here that writes into Steam's folder is the opt-in "Steam
+//! starts ready" switch ([`set_ready`]): an empty `.cef-enable-remote-debugging`
+//! file, which Steam itself looks for to turn on debugging however it is
+//! started. It changes none of Steam's own files, and turning the switch off
+//! (or uninstalling Stellar) deletes it again.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -24,7 +29,11 @@ pub enum SteamState {
 
 impl SteamState {
     fn of(snap: &SteamSnapshot) -> Self {
-        match (snap.is_running(), snap.debugging_requested) {
+        // The marker counts too: Steam started after it was created has
+        // debugging on. (Turning the marker on while Steam runs offers a
+        // restart, so a Steam that predates it doesn't linger.)
+        let debugging = snap.debugging_requested || snap.marker_file_present == Some(true);
+        match (snap.is_running(), debugging) {
             (false, _) => Self::NotRunning,
             (true, true) => Self::Debugging,
             (true, false) => Self::NeedsRestart,
@@ -54,6 +63,59 @@ fn steam_root(snap: &SteamSnapshot) -> Option<PathBuf> {
     snap.steam_root
         .clone()
         .or_else(discovery::installed_steam_root)
+}
+
+/// Whether Steam starts with debugging on by itself, because Stellar's
+/// marker file is in its folder. `None` when Steam's folder isn't known.
+pub async fn ready() -> Result<Option<bool>, String> {
+    let snap = snapshot().await?;
+    Ok(steam_root(&snap).map(|r| r.join(discovery::STEAM_DEBUG_MARKER_FILE).is_file()))
+}
+
+/// What turning "Steam starts ready" on or off did.
+#[derive(Debug, Clone, Serialize)]
+pub struct ReadyChange {
+    pub ready: bool,
+    /// Steam is open and was started before the switch, so it only takes
+    /// effect after Steam restarts.
+    pub restart_needed: bool,
+    pub file: String,
+}
+
+/// Create or delete Steam's `.cef-enable-remote-debugging` file, so Steam
+/// turns debugging on however it starts (its own autostart, a shortcut, a
+/// game's launcher), without `-cef-enable-debugging`.
+///
+/// The file is empty: Steam only checks that it exists. Debugging still
+/// listens on 127.0.0.1 only, the same as with the launch flag.
+pub async fn set_ready(on: bool) -> Result<ReadyChange, String> {
+    let snap = snapshot().await?;
+    let root = steam_root(&snap)
+        .ok_or("Stellar can't find Steam's folder. Open Steam once, then try again")?;
+    toggle_marker(&root, on, snap.is_running() && !snap.debugging_requested)
+}
+
+/// The file work behind [`set_ready`]. `running_without_flag`: Steam is open
+/// and wasn't started with `-cef-enable-debugging`.
+fn toggle_marker(
+    root: &std::path::Path,
+    on: bool,
+    running_without_flag: bool,
+) -> Result<ReadyChange, String> {
+    let file = root.join(discovery::STEAM_DEBUG_MARKER_FILE);
+    let was = file.is_file();
+    if on && !was {
+        std::fs::write(&file, b"")
+            .map_err(|e| format!("couldn't create {}: {e}", file.display()))?;
+    } else if !on && was {
+        std::fs::remove_file(&file)
+            .map_err(|e| format!("couldn't delete {}: {e}", file.display()))?;
+    }
+    Ok(ReadyChange {
+        ready: on,
+        restart_needed: on && !was && running_without_flag,
+        file: file.display().to_string(),
+    })
 }
 
 /// The command `start` would run, for `stellar launch --dry-run`.
@@ -144,4 +206,37 @@ async fn relaunch(
     Ok(Outcome::Restarted {
         command: plan.display(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_marker_is_an_empty_file_that_comes_and_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(discovery::STEAM_DEBUG_MARKER_FILE);
+
+        let c = toggle_marker(dir.path(), true, true).unwrap();
+        assert!(
+            c.ready && c.restart_needed,
+            "Steam was open without debugging"
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), b"");
+
+        // Already on: nothing to restart for.
+        assert!(
+            !toggle_marker(dir.path(), true, true)
+                .unwrap()
+                .restart_needed
+        );
+
+        let c = toggle_marker(dir.path(), false, true).unwrap();
+        assert!(!c.ready && !c.restart_needed);
+        assert!(!file.exists());
+        // Off twice is fine.
+        toggle_marker(dir.path(), false, false).unwrap();
+        // Only the marker was ever touched.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
 }

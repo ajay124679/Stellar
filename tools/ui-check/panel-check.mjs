@@ -193,14 +193,26 @@ try {
   await page.click('.nav a[data-route="activity"]');
   check((await page.locator('.log li').count()) > 0, 'activity shows host events');
 
-  // ── System → Updates ──
+  // ── System → Background ──
   await page.click('.nav a[data-route="system"]');
+  const bg = page.locator('#background');
+  await bg.waitFor();
+  check((await bg.innerText()).includes('keeps your themes and plugins on') && await bg.getByRole('button', { name: 'Quit Stellar' }).isVisible(), 'system: Background explains Stellar stays on, with a Quit button');
+  await bg.getByRole('button', { name: 'Quit Stellar' }).click();
+  await page.waitForSelector('#modal-title');
+  const focused = await page.waitForFunction(() => document.activeElement?.textContent === 'Keep running', null, { timeout: 2000 }).then(() => true, () => false);
+  check((await page.locator('#modal-title').textContent()) === 'Quit Stellar?' && focused, 'quit: asks first, with "Keep running" focused');
+  await page.getByRole('button', { name: 'Keep running' }).click();
+  await page.waitForTimeout(500);
+  check(!daemon.exitCode && daemon.exitCode !== 0, 'quit: "Keep running" leaves Stellar running');
+
+  // ── System → Updates ──
   const upd = page.locator('[data-view="system"] .section', { hasText: 'Updates' });
   await upd.waitFor();
   const text = await upd.innerText();
   check(/INSTALLED\s*v0\./i.test(text) && text.includes('v9.9.0 · new') && text.includes('Check for updates when Stellar starts'), 'system: Updates shows installed and latest versions');
   await upd.locator('.switch').click();
-  await page.waitForFunction(() => document.querySelector('[data-view="system"] .setting .switch').getAttribute('aria-checked') === 'false');
+  await page.waitForFunction(() => document.querySelector('[data-view="system"] [aria-labelledby="auto-update-label"]').getAttribute('aria-checked') === 'false');
   const { readFileSync } = await import('node:fs');
   // The switch flips at once; the save lands a moment later.
   let saved = false;
@@ -210,7 +222,7 @@ try {
   }
   check(saved, 'system: turning checks off is saved to config.toml');
   await upd.locator('.switch').click();
-  await page.waitForFunction(() => document.querySelector('[data-view="system"] .setting .switch').getAttribute('aria-checked') === 'true');
+  await page.waitForFunction(() => document.querySelector('[data-view="system"] [aria-labelledby="auto-update-label"]').getAttribute('aria-checked') === 'true');
   await upd.getByRole('button', { name: 'Check now' }).click();
   await page.waitForSelector('.toast');
   await page.screenshot({ path: join(out, 'system-updates.png'), fullPage: false });
@@ -295,9 +307,29 @@ try {
     const label = (await btn.innerText()).trim();
     check(/^(Start Steam|Restart Steam with debugging)$/.test(label), `without Steam, the overview offers "${label}"`);
     await waiting.screenshot({ path: join(out, 'waiting.png') });
+
+    // Quit, from the desktop app: the engine stops and the window is told to close.
+    const exited = new Promise((r) => lonely.once('exit', (code) => r(code)));
+    const app2 = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    app2.on('pageerror', (e) => errors.push('quit: ' + e.message));
+    await app2.addInitScript(() => { window.__stellarShell = 'desktop'; window.__sent = []; window.ipc = { postMessage: (m) => window.__sent.push(m) }; });
+    await app2.goto(url2);
+    await app2.waitForSelector('#boot[hidden]', { state: 'attached', timeout: 15000 });
+    await app2.click('.nav a[data-route="system"]');
+    await app2.locator('#background').waitFor();
+    check((await app2.locator('#background').innerText()).includes('Closing this window keeps Stellar running'), 'desktop: Background says closing the window keeps Stellar running');
+    await app2.locator('#background').getByRole('button', { name: 'Quit Stellar' }).click();
+    await app2.locator('.modal').getByRole('button', { name: 'Quit Stellar' }).click();
+    const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('timeout'), 15000))]);
+    check(code === 0, `quit: the engine cleans up and exits 0 (${code})`);
+    await app2.waitForFunction(() => window.__sent.includes('win:close'), null, { timeout: 5000 }).catch(() => {});
+    const sentQuit = await app2.evaluate(() => window.__sent);
+    check(sentQuit.includes('win:close'), `quit: the desktop window is told to close (${sentQuit.join(', ')}; ${await app2.locator('.toast').allInnerTexts()})`);
   } finally {
-    lonely.kill('SIGTERM');
-    await new Promise((r) => lonely.once('exit', r));
+    if (lonely.exitCode === null && lonely.signalCode === null) {
+      lonely.kill('SIGTERM');
+      await new Promise((r) => lonely.once('exit', r));
+    }
     rmSync(home2, { recursive: true, force: true });
   }
 

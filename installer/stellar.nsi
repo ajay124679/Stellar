@@ -6,8 +6,13 @@
 ; is the engine it runs, and the `stellar` command for terminals.
 ;
 ; Per-user install, no admin rights: %LOCALAPPDATA%\Programs\Stellar.
-; It never touches Steam's folder. Themes, plugins and settings live in
-; %APPDATA%\Stellar, which the uninstaller keeps unless you ask otherwise.
+; Themes, plugins and settings live in %APPDATA%\Stellar, which the
+; uninstaller keeps unless you ask otherwise.
+;
+; Two options run Stellar in the background: a sign-in entry (HKCU Run), and
+; "Steam starts ready", which adds one empty file to Steam's folder
+; (.cef-enable-remote-debugging) so Steam turns on debugging by itself. None
+; of Steam's own files change; unticking it, or uninstalling, deletes it.
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -34,6 +39,8 @@ ManifestDPIAware true
 !define PUBLISHER "ajay124679"
 !define URL "https://github.com/ajay124679/Stellar"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Stellar"
+!define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
+!define MARKER ".cef-enable-remote-debugging"
 
 Name "${APP}"
 OutFile "${OUTDIR}\Stellar-Setup-${VERSION}.exe"
@@ -51,6 +58,7 @@ VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "Sections.nsh"
 
 !define MUI_ICON "stellar.ico"
 !define MUI_UNICON "stellar.ico"
@@ -58,13 +66,13 @@ VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
 !define MUI_COMPONENTSPAGE_SMALLDESC
 
 !define MUI_WELCOMEPAGE_TITLE "Install Stellar ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Stellar adds themes and plugins to the Steam client while it runs.$\r$\n$\r$\nIt never changes Steam's files: close Stellar and Steam is exactly as it was.$\r$\n$\r$\nNothing else is needed. Stellar is a single program, so you don't need Rust or any other tools."
+!define MUI_WELCOMEPAGE_TEXT "Stellar is a fast, lightweight Steam theme changer written in Rust. It runs Stellar and Millennium themes and plugins.$\r$\n$\r$\nIt never changes Steam's own files: quit Stellar and Steam is exactly as it was.$\r$\n$\r$\nNothing else is needed. Stellar is a single program, so you don't need Rust or any other tools."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE-MIT"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TEXT "Stellar is installed.$\r$\n$\r$\nOpen it from the Start menu: it runs in its own window. If Steam is open without debugging, Stellar offers to restart it for you.$\r$\n$\r$\nClosing the window stops Stellar and puts Steam back exactly as it was."
+!define MUI_FINISHPAGE_TEXT "Stellar is installed.$\r$\n$\r$\nOpen it from the Start menu. Closing its window keeps Stellar running in the background, so your themes stay on. To stop it, use Quit Stellar in its System page.$\r$\n$\r$\nIf Steam is open right now, restart it once so it picks Stellar up."
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Start Stellar now"
 !define MUI_FINISHPAGE_RUN_FUNCTION StartStellar
@@ -79,32 +87,33 @@ VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
 
 Var FreshConfig
 
-Function .onInit
-  ; Remember whether this is a first install, before anything is written.
-  ${If} ${FileExists} "$APPDATA\Stellar\config.toml"
-    StrCpy $FreshConfig 0
-  ${Else}
-    StrCpy $FreshConfig 1
-  ${EndIf}
-FunctionEnd
 
 Function StartStellar
   Exec '"$INSTDIR\stellar-app.exe"'
 FunctionEnd
 
-; Close a running Stellar window first so its files can be replaced. Without
-; /F, taskkill asks the window to close, and Stellar cleans up Steam as usual.
-!macro CloseStellarApp
+; Stop a running Stellar first so its files can be replaced. `stellar stop`
+; asks the engine to clean Steam up and exit; then the window is closed (it
+; no longer owns the engine), and anything left is ended.
+!macro StopStellar
+  ${If} ${FileExists} "$INSTDIR\stellar.exe"
+    nsExec::Exec '"$INSTDIR\stellar.exe" --color never stop'
+    Pop $0
+  ${EndIf}
   nsExec::Exec 'taskkill /IM stellar-app.exe'
   Pop $0
   ${If} $0 == 0
-    Sleep 2500
+    Sleep 1500
   ${EndIf}
+  nsExec::Exec 'taskkill /IM stellar-app.exe /F'
+  Pop $0
+  nsExec::Exec 'taskkill /IM stellar.exe /F'
+  Pop $0
 !macroend
 
 Section "Stellar (required)" SecCore
   SectionIn RO
-  !insertmacro CloseStellarApp
+  !insertmacro StopStellar
   SetOutPath "$INSTDIR"
   File "/oname=stellar.exe" "${BIN}"
   File "/oname=stellar-app.exe" "${APPBIN}"
@@ -175,6 +184,40 @@ Section "Example themes and plugins" SecExamples
   ${EndIf}
 SectionEnd
 
+Section "Start Stellar when you sign in" SecStartup
+  ; Runs with no window, so Steam is themed as soon as it opens.
+  WriteRegStr HKCU "${RUN_KEY}" "Stellar" '"$INSTDIR\stellar-app.exe" --background'
+SectionEnd
+
+Section "Steam starts ready for Stellar" SecReady
+  nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never steam-ready on'
+  Pop $0
+  ${If} $0 != 0
+    DetailPrint "Couldn't add the file to Steam's folder. Stellar will restart Steam with debugging when needed instead."
+  ${EndIf}
+SectionEnd
+
+; Unticked background options are turned off, so the installer always
+; leaves things as shown.
+Section "-Apply background choices"
+  ${IfNot} ${SectionIsSelected} ${SecStartup}
+    DeleteRegValue HKCU "${RUN_KEY}" "Stellar"
+  ${EndIf}
+  ${IfNot} ${SectionIsSelected} ${SecReady}
+    nsExec::Exec '"$INSTDIR\stellar.exe" --color never steam-ready off'
+    Pop $0
+  ${EndIf}
+  WriteRegDWORD HKCU "${UNINST_KEY}" "BackgroundOffered" 1
+  ; Classic XP left the bundled themes in 0.9.0: switch it off and keep the
+  ; installed copy in backups, so nothing you had is deleted.
+  ${If} ${FileExists} "$APPDATA\Stellar\themes\classic-xp\stellar.toml"
+    nsExec::Exec '"$INSTDIR\stellar.exe" --color never disable classic-xp'
+    Pop $0
+    CreateDirectory "$APPDATA\Stellar\backups\themes"
+    Rename "$APPDATA\Stellar\themes\classic-xp" "$APPDATA\Stellar\backups\themes\classic-xp-removed-in-0.9.0"
+  ${EndIf}
+SectionEnd
+
 Section "Add stellar to PATH (for terminals)" SecPath
   nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\path.ps1" -Action add -Dir "$INSTDIR"'
   Pop $0
@@ -190,20 +233,47 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "The Stellar app and engine, Start menu shortcuts and an uninstaller."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecExamples} "Twenty-one themes and plugins: SpaceTheme, Classic XP, Afterglow, Nebula, Command Palette, Install Size, FACEIT Stats and more. A starter set is switched on the first time."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecExamples} "Twenty themes and plugins: SpaceTheme, Afterglow, Nebula, Synthwave, Command Palette, Install Size, FACEIT Stats and more. A starter set is switched on the first time. Millennium themes work too: drop them in your themes folder."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecStartup} "Starts Stellar in the background, with no window, when you sign in to Windows, so your themes are on as soon as Steam opens."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecReady} "Steam turns on debugging by itself however it's opened, so it never needs restarting for Stellar. Adds one empty file (.cef-enable-remote-debugging) to Steam's folder; Steam's own files don't change."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPath} "Lets you type stellar in Command Prompt or PowerShell. Only changes your own user PATH."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "A Stellar shortcut on your desktop."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
+; After the sections, so their ids are known here.
+Function .onInit
+  ; Remember whether this is a first install, before anything is written.
+  ${If} ${FileExists} "$APPDATA\Stellar\config.toml"
+    StrCpy $FreshConfig 0
+  ${Else}
+    StrCpy $FreshConfig 1
+  ${EndIf}
+  ; The background options start ticked the first time they're offered;
+  ; after that, an update shows them as you left them.
+  ReadRegDWORD $0 HKCU "${UNINST_KEY}" "BackgroundOffered"
+  ${If} $0 == 1
+    ReadRegStr $1 HKCU "${RUN_KEY}" "Stellar"
+    ${If} $1 == ""
+      !insertmacro UnselectSection ${SecStartup}
+    ${EndIf}
+    ReadRegStr $1 HKCU "Software\Valve\Steam" "SteamPath"
+    ${If} $1 == ""
+    ${OrIfNot} ${FileExists} "$1\${MARKER}"
+      !insertmacro UnselectSection ${SecReady}
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
 Section "Uninstall"
-  ; Stop a running Stellar first so its files can be removed. Closing the
-  ; app stops its engine, which removes everything it injected into Steam;
-  ; a `stellar` left running in a terminal is stopped last.
-  !insertmacro CloseStellarApp
-  nsExec::Exec 'taskkill /IM stellar-app.exe /F'
-  Pop $0
-  nsExec::Exec 'taskkill /IM stellar.exe /F'
-  Pop $0
+  ; Stop a running Stellar first so its files can be removed; it removes
+  ; everything it injected into Steam as it goes.
+  !insertmacro StopStellar
+  ; Put Steam and Windows back: no sign-in entry, no file in Steam's folder.
+  DeleteRegValue HKCU "${RUN_KEY}" "Stellar"
+  ${If} ${FileExists} "$INSTDIR\stellar.exe"
+    nsExec::Exec '"$INSTDIR\stellar.exe" --color never steam-ready off'
+    Pop $0
+  ${EndIf}
   nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\path.ps1" -Action remove -Dir "$INSTDIR"'
   Pop $0
   SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000

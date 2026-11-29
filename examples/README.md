@@ -33,7 +33,6 @@ effects. Keep SpaceTheme installed; without it a theme falls back to its own lay
 | Theme | What it does | Its own layer |
 |---|---|---|
 | **SpaceTheme** | A dark, modular redesign with a reshaped sidebar, title bar, library home, game pages, buttons and friends list | The layout itself. Its JavaScript extras (grouped collections in the sidebar, the loading screen) aren't ported: they rewrite Steam's React components, which would need a sensitive `main-world` plugin |
-| **Classic XP** | The glossy late-2000s Windows look: glass title bar and menu, glossy pill tabs with the current one glowing blue, round glass back and forward buttons, a glass bottom bar with an *Add a Game* pill, Vista-style buttons, a green Play button, white fields, Aero scrollbars and a light content area. Light by default; dark with Theme Tuner's *Classic XP style* switch | Light mode inverts every top-level element (`invert(1) hue-rotate(180deg)`) and turns pictures back; SpaceTheme's palette is written pre-inverted. The glass chrome, buttons and fields are turned back too and painted in true colours. No Microsoft or Valve artwork |
 | **Afterglow** | A calm, warm dark with one violet accent, a violet pill Play button, rounder corners and soft amber light | Palette, Play button and a `screen`-blended warm glow. Inspired by [Aika](https://github.com/hatewxb/Aika); Aika has no licence, so none of its code is used |
 | **Glacier** | Deep navy panels, ice-blue accents, frosted scrollbars, visible focus rings | Palette, scrollbars, selection and focus |
 | **Nebula** | Violet and blue panels under a deep-space colour grade | Palette and a `soft-light` blend layer. Tint adjustable with Theme Tuner |
@@ -52,10 +51,6 @@ generated class names, which change with Steam updates; when SpaceTheme publishe
 re-run the port script. Each theme's own layer uses only readable names and palette
 variables. Every manifest declares `steam-profiles = ["steam-react-2023"]`, so Stellar
 warns when it sees a different Steam UI generation.
-
-| Classic XP | Classic XP, dark |
-|---|---|
-| ![Classic XP over a game page](../docs/media/theme-classic-xp.webp) | ![Classic XP's dark style](../docs/media/theme-classic-xp-dark.webp) |
 
 | Deep Space | Sakura |
 |---|---|

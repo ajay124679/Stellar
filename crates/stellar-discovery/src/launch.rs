@@ -1,7 +1,7 @@
 //! How to start Steam with CEF debugging enabled, per OS.
 //!
-//! Stellar prefers the launch argument over Steam's marker file because the
-//! argument leaves Steam's install directory untouched.
+//! `stellar launch` uses the launch argument, which leaves Steam's folder
+//! untouched. The marker file is the user's opt-in alternative (ADR-0007).
 
 use std::path::{Path, PathBuf};
 

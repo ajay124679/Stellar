@@ -13,9 +13,9 @@
 //! trivially unit-testable through the [`ProcessSource`] trait, while the
 //! protocol layer never needs to know how processes are enumerated on each OS.
 //!
-//! Nothing here writes to disk. In particular Stellar never creates Steam's
-//! `.cef-enable-remote-debugging` marker file; it only reports whether one is
-//! present so diagnostics can explain why debugging is or is not enabled.
+//! Nothing here writes to disk. It only reports whether Steam's
+//! `.cef-enable-remote-debugging` marker file is present. Creating it is an
+//! explicit, opt-in user action that lives in the CLI (ADR-0007).
 
 mod cmdline;
 mod launch;
@@ -34,6 +34,6 @@ pub const STEAM_DEFAULT_DEBUG_PORT: u16 = 8080;
 /// Launch argument that asks the Steam client to expose CEF remote debugging.
 pub const STEAM_DEBUG_LAUNCH_ARG: &str = "-cef-enable-debugging";
 
-/// File name Steam checks in its install root to enable debugging. Stellar
-/// only *reads* for its presence; it never creates it.
+/// File name Steam checks in its install root to enable debugging. This crate
+/// only checks for it; `stellar steam-ready on` creates it (empty, opt-in).
 pub const STEAM_DEBUG_MARKER_FILE: &str = ".cef-enable-remote-debugging";

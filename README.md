@@ -21,23 +21,29 @@
   <a href="#faq">FAQ</a>
 </p>
 
-**Stellar restyles and extends the Steam client while it runs.** It connects to Steam's
-built-in Chromium through the DevTools protocol and injects your CSS and JavaScript into
-its windows: the library, friends list, Big Picture and menus. Nothing on disk changes,
-so a Steam update can't break your install and there is nothing to uninstall. Quit
-Stellar and Steam is exactly as it was.
+**Stellar is a fast, lightweight Steam theme changer written in Rust, and it runs
+Millennium themes.** It connects to Steam's built-in Chromium through the DevTools protocol
+and injects CSS and JavaScript into every Steam window: the library, store, friends list,
+Big Picture, menus and sign-in. Steam's own files are never changed, so a Steam update
+can't break your install. Quit Stellar and Steam is exactly as it was.
 
-* **Live.** Save a theme file and every open Steam window updates in place. No restart,
-  no flash.
+* **Fast and light.** One small native program beside Steam, not inside it: no DLL in
+  Steam's process, no Python or Node runtime. A theme's files are bundled into one
+  stylesheet when it loads, so each window gets a single injection.
+* **Millennium themes.** Drop a Millennium theme folder into your themes folder and it
+  works: its CSS straight away, its scripts once you allow them. Stellar's own themes and
+  plugins run alongside.
+* **Always on.** Closing the window leaves Stellar running in the background, and it can
+  start when you sign in, so Steam is themed from the moment it opens.
+* **Live.** Save a theme file and every open Steam window updates in place.
 * **Sandboxed.** Every plugin runs in its own isolated JavaScript world. Plugins can't see
   Steam's code, each other, or your cookies unless you explicitly grant it.
-* **Stubborn.** It finds Steam, waits for it, follows windows as they open and navigate,
-  and picks up again after Steam restarts.
 
 > [!NOTE]
-> Stellar is an independent project built from scratch in Rust. It shares
-> [Millennium](https://github.com/SteamClientHomebrew/Millennium)'s idea (customising
-> Steam's UI at runtime) but none of its code or formats.
+> Stellar is an independent project built from scratch in Rust. It reads
+> [Millennium](https://github.com/SteamClientHomebrew/Millennium)'s theme format
+> (`skin.json`) but shares none of its code. Millennium *plugins*, which need Millennium's
+> native backend, aren't supported.
 
 ## See it
 
@@ -61,16 +67,11 @@ Stellar and Steam is exactly as it was.
 </table>
 
 <details>
-<summary><b>The looks:</b> Classic XP (light and dark), Deep Space, OLED, Aurora, Synthwave, Sakura, Install Size and FACEIT Stats</summary>
+<summary><b>The looks:</b> Deep Space, OLED, Aurora, Synthwave, Sakura, Install Size and FACEIT Stats</summary>
 <br>
 <sub>These show each theme's colours and effects on a test page. In Steam, every theme also brings SpaceTheme's redesigned layout, which needs Steam's real interface to show.</sub>
 <br>
 <table>
-  <tr>
-    <td width="50%"><img src="docs/media/theme-classic-xp.webp" alt="Classic XP: a dark glass title bar, glossy pill tabs with Library glowing blue, round blue back and forward buttons, a light content area, a green glossy Play button and a glass bottom bar"></td>
-    <td width="50%"><img src="docs/media/theme-classic-xp-dark.webp" alt="Classic XP in its dark style: the same glass chrome over Steam's dark content"></td>
-  </tr>
-  <tr><td align="center"><sub><b>Classic XP</b> (full theme)</sub></td><td align="center"><sub><b>Classic XP</b>, dark style</sub></td></tr>
   <tr>
     <td><img src="docs/media/theme-deep-space.webp" alt="Deep Space: near-black with faint stars, rounded outlined panels and violet gradient buttons"></td>
     <td><img src="docs/media/theme-oled.webp" alt="OLED: true black surfaces with hairline borders and a white Play button"></td>
@@ -103,9 +104,25 @@ runs on. See <a href="#status">Status</a>.</sub>
 Download **Stellar-Setup-*version*.exe** from the [latest release](https://github.com/ajay124679/Stellar/releases/latest)
 and run it. You don't need Rust or anything else, and it installs just for you without
 admin rights. Then open **Stellar** from the Start menu. It runs in its own window, with a
-custom title bar that matches the panel, and a starter look already switched on. If Steam is closed, or open without debugging, the window
-offers a button to start or restart it for you. Closing the window stops Stellar and puts
-Steam back exactly as it was.
+custom title bar that matches the panel, and a starter look already switched on.
+
+**It keeps running in the background.** Closing the window leaves your themes on; open
+Stellar from the Start menu to come back. **Quit Stellar** in **System → Background**
+(or `stellar stop`) stops it and puts Steam back exactly as it was. Two installer options,
+both on unless you untick them and both changeable later in **System → Background**:
+
+* **Start Stellar when you sign in.** Starts it with no window, so Steam is themed as
+  soon as it opens. It shows up in Task Manager's *Startup apps*.
+* **Steam starts ready for Stellar.** Steam only lets Stellar in when its debugging is on,
+  which normally takes the `-cef-enable-debugging` launch flag, so Stellar would have to
+  restart Steam for you. With this on, Stellar adds an empty `.cef-enable-remote-debugging`
+  file to Steam's folder. Steam checks for that file itself and turns debugging on however
+  it's opened: its own autostart, a shortcut, or a game. None of Steam's own files change,
+  and turning the option off (or uninstalling) deletes the file. Restart Steam once after
+  turning it on.
+
+With the option off, the window offers a button to start or restart Steam with debugging
+whenever it's needed.
 
 The installer isn't code-signed yet, so Windows SmartScreen may warn you. Choose
 **More info → Run anyway**, or check the file against the release's `SHA256SUMS.txt`.
@@ -132,8 +149,9 @@ stellar launch
 ```
 
 That starts Steam with the `-cef-enable-debugging` launch flag. If Steam is already open,
-`stellar launch --restart` closes it cleanly and reopens it (it asks first). You can also add
-the flag yourself:
+`stellar launch --restart` closes it cleanly and reopens it (it asks first). Or run
+`stellar steam-ready on` once, and Steam turns debugging on by itself however it starts
+(see [above](#windows-the-installer); `off` undoes it). You can also add the flag yourself:
 
 | OS | Command |
 |---|---|
@@ -148,7 +166,7 @@ for d in examples/themes/* examples/plugins/*; do stellar add "$d"; done
 ```
 
 ```bash
-stellar enable nebula snowfall glacier command-palette field-notes theme-tuner
+stellar enable nebula snowfall command-palette field-notes theme-tuner
 ```
 
 **3. Run Stellar.** `--panel --open` also opens the control panel in your browser:
@@ -157,12 +175,12 @@ stellar enable nebula snowfall glacier command-palette field-notes theme-tuner
 stellar run --panel --open
 ```
 
-Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop, and everything Stellar injected is removed.
+Press <kbd>Ctrl</kbd>+<kbd>C</kbd> (or run `stellar stop`) to stop, and everything Stellar injected is removed.
 If something doesn't connect, `stellar doctor` checks each step and says which one failed.
 
 ## What's included
 
-Twenty-one examples, all tested end to end. Only FACEIT Stats uses the network, and none reads
+Twenty examples, all tested end to end. Only FACEIT Stats uses the network, and none reads
 cookies. Details are in the [catalogue](examples/README.md).
 
 **Full themes.** Every theme redesigns all of Steam, its layout, buttons and controls,
@@ -176,7 +194,6 @@ parts to Steam's look until the theme is refreshed.
 | Theme | What it does |
 |---|---|
 | **SpaceTheme** | SpaceTheme itself: a dark, modular redesign with a reshaped sidebar, title bar, library home, game pages and friends list |
-| **Classic XP** | The glossy late-2000s Windows look: a glass title bar, pill tabs with the current one glowing blue, round glass back and forward buttons, a glass bottom bar, Vista-style buttons, a green Play button and a light content area. Light, or dark in Theme Tuner. No Microsoft artwork |
 | **Afterglow** | A calm, warm dark with one violet accent, a violet pill Play button, rounder corners and soft amber light. Inspired by [Aika](https://github.com/hatewxb/Aika) (no Aika code) |
 | **Glacier** | Deep navy panels, ice-blue accents, frosted scrollbars and visible focus rings |
 | **Nebula** | Violet and blue panels with a soft deep-space colour grade over every window |
@@ -314,7 +331,9 @@ does everything:
 | `stellar enable` · `disable <ids…>` | Saved to `config.toml` and applied live |
 | `stellar grant` · `revoke <id> <perm>` | Sensitive permissions. Granting asks you to confirm |
 | `stellar run [--panel]` | Inject, hot-reload, and clean up on exit |
-| `stellar add <dir>` · `new theme\|plugin <id>` | Install or create a package |
+| `stellar stop` | Stop a Stellar running in the background; it cleans Steam up first |
+| `stellar steam-ready [on\|off]` · `startup [on\|off]` | Steam starting with debugging by itself; Stellar starting at sign-in (Windows) |
+| `stellar add <dir>` · `new theme\|plugin <id>` | Install or create a package (a Millennium theme folder works too) |
 | `stellar targets` | Every Steam page and how Stellar classifies it |
 | `stellar inject-css '<css>'` | Quick experiments: one rule, live, until Ctrl-C |
 | `stellar launch [--restart]` · `doctor` | Start (or restart) Steam with debugging, or diagnose the connection |
@@ -360,15 +379,17 @@ Read more: [architecture](docs/ARCHITECTURE.md) and the decision records:
 [a minimal CDP client](docs/adr/0001-cdp-client.md) (53 crates, against 151 for
 chromiumoxide), [sandboxed JS plugins](docs/adr/0003-plugin-runtime.md),
 [CLI first](docs/adr/0004-control-surface.md),
-[the galaxy](docs/adr/0005-ascii-galaxy.md) and
-[the desktop app](docs/adr/0006-desktop-app.md).
+[the galaxy](docs/adr/0005-ascii-galaxy.md),
+[the desktop app](docs/adr/0006-desktop-app.md) and
+[running in the background](docs/adr/0007-background-and-steam-ready.md).
 
 ## Safety
 
 Stellar sticks to the look and feel of the Steam client, and these limits are built in:
 
-* **No files changed.** It never writes to Steam's install folder, not even the debug
-  marker file.
+* **No Steam files changed.** It never modifies anything in Steam's folder. The one thing
+  it can add there is the empty `.cef-enable-remote-debugging` file, and only if you turn
+  on **Steam starts ready**; turning that off, or uninstalling, deletes it.
 * **No Valve systems.** It never touches Valve's servers, the store, market, trading,
   achievements or matchmaking, or anything near anti-cheat. **It never attaches to the
   in-game overlay.** Plugins run on Steam's websites only when their manifest names them
@@ -387,7 +408,9 @@ Stellar sticks to the look and feel of the Steam client, and these limits are bu
 > [!WARNING]
 > While Steam's debug port is open, **any program on your computer** can control Steam's
 > UI through it. That is how Chromium's debug port works, not something Stellar adds.
-> Only use it on a machine you trust, and close Steam normally when you're done.
+> Only use it on a machine you trust, and close Steam normally when you're done. With
+> **Steam starts ready** on, the port is open whenever Steam runs, not only while Stellar
+> does: turn it off if other people's programs run on your PC.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
@@ -406,7 +429,7 @@ against, so you get a warning when that changes.
 | Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
 | Manifests, hot reload, theme switching | ✅ End-to-end tests |
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
-| All 21 examples (14 themes, 7 plugins) | ✅ End-to-end test |
+| All 20 examples (13 themes, 7 plugins) | ✅ End-to-end test |
 | CLI and local API | ✅ Integration tests against the real binary |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
 | **A live Steam client** | ⚠️ **Not verified yet.** Steam's UI is Chromium, so the mechanics are the same, but Steam's exact window titles and routes still need confirming on a real install. That is why they're configurable |
@@ -421,12 +444,17 @@ never touches games, the in-game overlay, or Valve's servers, and that is the sa
 territory as other long-standing Steam UI mods. Valve doesn't publish rules on client
 modding, though, so no one can promise anything. Use your own judgement.
 
+**Can it replace Millennium?** For themes, yes: Stellar loads Millennium theme folders,
+including their scripts once you allow them. Millennium plugins with native backends
+aren't supported.
+
 **Does it work alongside Millennium?** Both use the same debug port, so they can connect
 at the same time. That combination hasn't been tested, and two sets of themes on the
 same window may clash.
 
-**How do I remove it?** Stop Stellar. Next time, start Steam normally, without the flag.
-There is nothing in Steam to restore. To remove Stellar itself, uninstall it from
+**How do I remove it?** Quit Stellar (**System → Quit Stellar**, or `stellar stop`).
+Turn off **Steam starts ready** if you'd turned it on (`stellar steam-ready off`); the
+uninstaller does that for you. Then there is nothing in Steam to restore. To remove Stellar itself, uninstall it from
 **Settings → Apps** on Windows, or run `cargo uninstall stellar-cli` and delete your
 Stellar folder.
 

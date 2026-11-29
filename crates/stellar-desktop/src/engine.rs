@@ -1,15 +1,15 @@
 //! Finding or starting the Stellar engine (`stellar run --panel`) behind the
 //! window. Plain std, so it builds and is tested on every platform.
 //!
-//! The engine is the ordinary `stellar` program, started hidden with
-//! `--exit-on-stdin-close`: the app holds the other end of its stdin, so
-//! when the app closes (or crashes) the engine sees end-of-file, removes
-//! everything it injected into Steam, and exits.
+//! The engine is the ordinary `stellar` program, started hidden and on its
+//! own: it keeps running after the window closes, so themes and plugins stay
+//! on. It stops when asked to (the panel's "Quit Stellar", `stellar stop`, or
+//! [`quit`]), and then removes everything it injected into Steam.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -93,38 +93,70 @@ pub fn log_tail(paths: &Paths, lines: usize) -> String {
     all[all.len().saturating_sub(lines)..].join("\n")
 }
 
-/// A running engine owned by this app.
-#[derive(Debug)]
-pub struct Engine {
-    pub child: Child,
-    /// Dropping this asks the engine to shut down cleanly.
-    pub lifeline: Option<ChildStdin>,
-}
-
 /// Start `stellar run --panel` hidden, logging to `state/stellar-app.log`.
-pub fn spawn(exe: &Path, paths: &Paths) -> std::io::Result<Engine> {
+///
+/// The engine is its own process: closing (or a crash of) the app leaves it
+/// running.
+pub fn spawn(exe: &Path, paths: &Paths) -> std::io::Result<Child> {
     std::fs::create_dir_all(paths.state())?;
     let log = std::fs::File::create(log_file(paths))?;
     let mut cmd = Command::new(exe);
-    cmd.args([
-        "--color",
-        "never",
-        "run",
-        "--panel",
-        "--exit-on-stdin-close",
-    ])
-    .env("STELLAR_HOME", &paths.home)
-    .stdin(Stdio::piped())
-    .stdout(log.try_clone()?)
-    .stderr(log);
+    cmd.args(["--color", "never", "run", "--panel"])
+        .env("STELLAR_HOME", &paths.home)
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP: no console, and no
+        // Ctrl+C or console close reaching it from whatever started the app.
+        cmd.creation_flags(0x0800_0000 | 0x0000_0200);
     }
-    let mut child = cmd.spawn()?;
-    let lifeline = child.stdin.take();
-    Ok(Engine { child, lifeline })
+    cmd.spawn()
+}
+
+/// Ask a running engine to stop (`POST /api/quit`). True once it accepted;
+/// it then cleans Steam up and exits on its own.
+pub fn quit(info: &DaemonInfo) -> bool {
+    let Ok(mut s) = TcpStream::connect_timeout(&info.api, Duration::from_millis(800)) else {
+        return false;
+    };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+    let req = format!(
+        "POST /api/quit HTTP/1.1\r\nHost: {}\r\nX-Stellar-Token: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        info.api, info.token
+    );
+    if s.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut head = [0u8; 12];
+    s.read_exact(&mut head).is_ok() && head.starts_with(b"HTTP/1.1 200")
+}
+
+/// The running engine, starting one if there is none. For signing in to
+/// Windows (`stellar-app --background`): no window, nothing to show.
+pub fn ensure_running(exe: &Path, paths: &Paths) -> Result<DaemonInfo, String> {
+    if let Some(info) = find_running(paths) {
+        return Ok(info);
+    }
+    let mut child =
+        spawn(exe, paths).map_err(|e| format!("couldn't start {}: {e}", exe.display()))?;
+    let pid = child.id();
+    let exited = || match child.try_wait() {
+        Ok(Some(status)) => Some(status.code()),
+        Ok(None) => None,
+        Err(_) => Some(None),
+    };
+    wait_ready(pid, exited, paths, Duration::from_secs(30)).map_err(|e| match e {
+        StartError::TimedOut => "the engine didn't come up within 30 seconds".to_owned(),
+        StartError::Exited(code) => format!(
+            "the engine stopped{}: {}",
+            code.map(|c| format!(" (exit code {c})"))
+                .unwrap_or_default(),
+            log_tail(paths, 3)
+        ),
+    })
 }
 
 /// Why the engine didn't come up.
@@ -229,6 +261,30 @@ mod tests {
         assert!(!ping(&info));
         assert!(ping(&info));
         server.join().unwrap();
+    }
+
+    #[test]
+    fn quit_posts_with_the_token() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let api = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 512];
+            let n = s.read(&mut buf).unwrap();
+            s.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        let info = DaemonInfo {
+            pid: 1,
+            api,
+            token: "secret".into(),
+            panel: true,
+        };
+        assert!(quit(&info));
+        let req = server.join().unwrap();
+        assert!(req.starts_with("POST /api/quit HTTP/1.1\r\n"), "{req}");
+        assert!(req.contains("X-Stellar-Token: secret\r\n"), "{req}");
+        assert!(req.contains(&format!("Host: {api}\r\n")), "{req}");
     }
 
     #[test]

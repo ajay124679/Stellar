@@ -17,6 +17,7 @@ mod assets;
 
 use std::hash::{BuildHasher, Hasher};
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -26,6 +27,7 @@ use stellar_runtime::Host;
 use crate::update::Updater;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 const MAX_HEAD: usize = 16 * 1024;
@@ -34,6 +36,9 @@ const MAX_HEAD: usize = 16 * 1024;
 pub struct Server {
     pub addr: SocketAddr,
     pub token: String,
+    /// Signalled by `POST /api/quit` (the panel's "Quit Stellar", or
+    /// `stellar stop`): `stellar run` then cleans Steam up and exits.
+    pub quit: Arc<Notify>,
     task: JoinHandle<()>,
 }
 
@@ -69,7 +74,9 @@ pub async fn serve(
         .map_err(|e| format!("cannot listen on 127.0.0.1:{}: {e}", port.unwrap_or(0)))?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     let token = random_token();
+    let quit = Arc::new(Notify::new());
     let ctx = Ctx {
+        quit: quit.clone(),
         host,
         updater,
         token: token.clone(),
@@ -91,11 +98,17 @@ pub async fn serve(
             });
         }
     });
-    Ok(Server { addr, token, task })
+    Ok(Server {
+        addr,
+        token,
+        quit,
+        task,
+    })
 }
 
 #[derive(Clone)]
 struct Ctx {
+    quit: Arc<Notify>,
     host: Host,
     updater: Updater,
     token: String,
@@ -382,6 +395,35 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
             Ok(state) => json_reply(&mut stream, 200, &json!({ "state": state })).await,
             Err(e) => json_reply(&mut stream, 500, &json!({ "error": e })).await,
         },
+        // Stop Stellar: the reply goes out first, then `stellar run` removes
+        // everything it injected and exits.
+        ("POST", ["quit"]) => {
+            let r = json_reply(&mut stream, 200, &json!({ "ok": true })).await;
+            ctx.quit.notify_one();
+            r
+        }
+        // Background settings: start at sign-in, and Steam starting ready.
+        ("GET", ["system"]) => {
+            let ready = crate::steam::ready().await.unwrap_or(None);
+            json_reply(
+                &mut stream,
+                200,
+                &json!({ "startup": crate::startup::enabled(), "steamReady": ready }),
+            )
+            .await
+        }
+        ("POST", ["system", "startup", state @ ("on" | "off")]) => {
+            match crate::startup::set(*state == "on") {
+                Ok(on) => json_reply(&mut stream, 200, &json!({ "startup": on })).await,
+                Err(e) => json_reply(&mut stream, 409, &json!({ "error": e })).await,
+            }
+        }
+        ("POST", ["system", "steam-ready", state @ ("on" | "off")]) => {
+            match crate::steam::set_ready(*state == "on").await {
+                Ok(c) => json_reply(&mut stream, 200, &json!(c)).await,
+                Err(e) => json_reply(&mut stream, 409, &json!({ "error": e })).await,
+            }
+        }
         // Start Steam with debugging, closing it cleanly first if it's open
         // without. The panel asks the user before calling this.
         ("POST", ["steam", "start"]) => {
