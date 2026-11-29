@@ -202,7 +202,13 @@ try {
   await upd.locator('.switch').click();
   await page.waitForFunction(() => document.querySelector('[data-view="system"] .setting .switch').getAttribute('aria-checked') === 'false');
   const { readFileSync } = await import('node:fs');
-  check(readFileSync(join(home, 'config.toml'), 'utf8').includes('check-updates = false'), 'system: turning checks off is saved to config.toml');
+  // The switch flips at once; the save lands a moment later.
+  let saved = false;
+  for (let i = 0; i < 40 && !saved; i++) {
+    saved = readFileSync(join(home, 'config.toml'), 'utf8').includes('check-updates = false');
+    if (!saved) await page.waitForTimeout(100);
+  }
+  check(saved, 'system: turning checks off is saved to config.toml');
   await upd.locator('.switch').click();
   await page.waitForFunction(() => document.querySelector('[data-view="system"] .setting .switch').getAttribute('aria-checked') === 'true');
   await upd.getByRole('button', { name: 'Check now' }).click();
