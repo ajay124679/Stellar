@@ -55,7 +55,12 @@ export function thumb(thumbEl, button, { instant = false } = {}) {
   else gsap.to(thumbEl, { ...props, duration: dur.base, ease: ease.inOut });
 }
 
+// A dialog that opens while another is still closing (one dialog leading to
+// the next) must not be hidden when the old close animation finishes.
+let closing = null;
+
 export function openModal(scrim, modal) {
+  if (closing) { closing.kill(); closing = null; }
   scrim.hidden = false;
   if (reduced()) return gsap.fromTo(scrim, { opacity: 0 }, { opacity: 1, duration: dur.fast });
   return gsap.timeline()
@@ -64,7 +69,8 @@ export function openModal(scrim, modal) {
 }
 
 export function closeModal(scrim, modal) {
-  return gsap.timeline({ onComplete: () => { scrim.hidden = true; } })
+  closing = gsap.timeline({ onComplete: () => { scrim.hidden = true; closing = null; } });
+  return closing
     .to(modal, { opacity: 0, y: reduced() ? 0 : 6, duration: dur.fast, ease: ease.soft })
     .to(scrim, { opacity: 0, duration: dur.fast }, '<');
 }
