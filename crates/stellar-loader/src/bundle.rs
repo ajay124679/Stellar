@@ -236,8 +236,12 @@ fn normalize(path: &Path) -> PathBuf {
 /// A reference into the package: not a URL with a scheme, not absolute,
 /// not a fragment-only reference.
 fn is_local(target: &str) -> bool {
+    let drive = target.len() > 1
+        && target.as_bytes()[0].is_ascii_alphabetic()
+        && target.as_bytes()[1] == b':';
     !(target.is_empty()
-        || target.starts_with('/')
+        || drive // `C:\…` or `C:/…`: absolute on Windows
+        || target.starts_with(['/', '\\'])
         || target.starts_with('#')
         || target.contains("://")
         || target.starts_with("data:")
@@ -433,6 +437,12 @@ mod tests {
             b"@import url(https://fonts.example/x.css);\n.a{background:url(data:image/png;base64,AA==)}\n.b{mask:url(#m)}\n.c{content:\"url(x.svg)\"}\n.d{--my-url(x)}",
         )]);
         let (css, read) = run(&d, "t.css").unwrap();
+        assert!(
+            !is_local("C:\\Users\\x.css")
+                && !is_local("c:/x.css")
+                && !is_local("\\\\server\\x.css")
+        );
+        assert!(is_local("parts/x.css") && is_local("./x.css"));
         assert!(css.contains("@import url(https://fonts.example/x.css);"));
         assert!(css.contains("url(data:image/png;base64,AA==)") && css.contains("url(#m)"));
         assert!(css.contains("\"url(x.svg)\""));
