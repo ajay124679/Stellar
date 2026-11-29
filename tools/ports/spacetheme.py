@@ -209,7 +209,7 @@ def main() -> None:
         "exclusive = true",
         "",
         "[compat]",
-        'stellar = ">=0.4, <1"',
+        'stellar = ">=0.4, <2"',
         'steam-profiles = ["steam-react-2023"]',
     ]
     for key in order:

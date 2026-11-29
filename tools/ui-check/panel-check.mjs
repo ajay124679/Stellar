@@ -110,7 +110,7 @@ try {
     href: document.querySelector('.modal .btn-primary').getAttribute('href'),
     focused: document.activeElement === document.querySelector('.modal .btn-primary'),
   }));
-  check(dialog.title === 'Stellar 9.9.0 is ready' && dialog.versions.startsWith('v0.') && dialog.versions.includes('v9.9.0'), `update: the dialog names both versions (${dialog.versions})`);
+  check(dialog.title === 'Stellar 9.9.0 is ready' && /^v\d+\./.test(dialog.versions) && dialog.versions.includes('v9.9.0'), `update: the dialog names both versions (${dialog.versions})`);
   check(dialog.notes.length === 2 && dialog.notes[1] === 'A new Aurora Borealis look, adjustable in Theme Tuner.', 'update: release highlights as plain text');
   check(dialog.primary === 'Open release page' && dialog.href.endsWith('/releases/tag/v9.9.0') && dialog.focused, 'update: without an installer it offers the release page, focused');
   check(await page.waitForFunction(() => !document.querySelector('.update-card'), null, { timeout: 3000 }).then(() => true, () => false), 'update: opening the details retires the card for this session');
@@ -210,7 +210,7 @@ try {
   const upd = page.locator('[data-view="system"] .section', { hasText: 'Updates' });
   await upd.waitFor();
   const text = await upd.innerText();
-  check(/INSTALLED\s*v0\./i.test(text) && text.includes('v9.9.0 · new') && text.includes('Check for updates when Stellar starts'), 'system: Updates shows installed and latest versions');
+  check(/INSTALLED\s*v\d+\./i.test(text) && text.includes('v9.9.0 · new') && text.includes('Check for updates when Stellar starts'), 'system: Updates shows installed and latest versions');
   await upd.locator('.switch').click();
   await page.waitForFunction(() => document.querySelector('[data-view="system"] [aria-labelledby="auto-update-label"]').getAttribute('aria-checked') === 'false');
   const { readFileSync } = await import('node:fs');

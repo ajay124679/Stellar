@@ -208,13 +208,13 @@ Section "-Apply background choices"
     Pop $0
   ${EndIf}
   WriteRegDWORD HKCU "${UNINST_KEY}" "BackgroundOffered" 1
-  ; Classic XP left the bundled themes in 0.9.0: switch it off and keep the
+  ; Classic XP left the bundled themes in 1.0.0: switch it off and keep the
   ; installed copy in backups, so nothing you had is deleted.
   ${If} ${FileExists} "$APPDATA\Stellar\themes\classic-xp\stellar.toml"
     nsExec::Exec '"$INSTDIR\stellar.exe" --color never disable classic-xp'
     Pop $0
     CreateDirectory "$APPDATA\Stellar\backups\themes"
-    Rename "$APPDATA\Stellar\themes\classic-xp" "$APPDATA\Stellar\backups\themes\classic-xp-removed-in-0.9.0"
+    Rename "$APPDATA\Stellar\themes\classic-xp" "$APPDATA\Stellar\backups\themes\classic-xp-removed-in-1.0.0"
   ${EndIf}
 SectionEnd
 

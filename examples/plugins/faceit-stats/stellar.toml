@@ -9,7 +9,7 @@ license = "MIT"
 permissions = ["dom-read", "dom-write", "storage", "network"]
 
 [compat]
-stellar = ">=0.4, <1"
+stellar = ">=0.4, <2"
 
 # Only Steam Community profile pages, never the in-game overlay (Stellar
 # refuses the overlay outright).

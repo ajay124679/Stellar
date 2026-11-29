@@ -10,7 +10,7 @@ exclusive = true
 extends = "spacetheme"
 
 [compat]
-stellar = ">=0.7, <1"
+stellar = ">=0.7, <2"
 steam-profiles = ["steam-react-2023"]
 
 [[inject]]

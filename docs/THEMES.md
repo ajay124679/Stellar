@@ -30,7 +30,7 @@ authors = ["You"]
 description = "One line about what it changes."
 
 [compat]
-stellar = ">=0.3, <1"                     # advisory: warns, never refuses, if Stellar differs
+stellar = ">=1.0, <2"                     # advisory: warns, never refuses, if Stellar differs
 steam-profiles = ["steam-react-2023"]     # Steam UI generation you tested against
 
 [[inject]]
