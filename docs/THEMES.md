@@ -156,8 +156,12 @@ Stellar reads a Millennium theme folder as it is. If a folder in `themes/` has a
   `millennium-options.css`.
 * **Colours and web pages come along.** `RootColors` and `Steam-WebKit` (the Store and
   Community pages) are included.
-* **Scripts don't run.** Stellar themes are CSS only. The Library says how many scripts
-  were left out.
+* **Scripts run once you allow them.** A theme's scripts run inside Steam's own JavaScript,
+  so the theme declares `main-world` and they wait for **Allow scripts** in the Library or
+  Trust (or `stellar grant <id> main-world`). Until then its CSS works on its own. They load
+  as ES modules: relative imports and top-level `await` work, every `.js` file in the folder
+  is available to import, and each entry runs once per window. Stellar's own themes stay
+  CSS-only.
 
 Nothing is written into the folder, so you can keep updating it from its author.
 `stellar add <folder>` installs one the same way. Check the theme's licence before

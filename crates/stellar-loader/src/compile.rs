@@ -82,7 +82,30 @@ pub fn compile_themes(lib: &Library, cfg: &Config) -> Vec<InjectionSet> {
     }
 
     for (order, pkg) in themes.into_iter().enumerate() {
-        sets.push(compile_theme(pkg, base_of(lib, pkg), order));
+        let mut set = compile_theme(pkg, base_of(lib, pkg), order);
+        // A Millennium theme's scripts: only once the user has allowed them.
+        let allowed = cfg
+            .granted(&pkg.qualified_id())
+            .contains(&stellar_manifest::Permission::MainWorld);
+        if allowed {
+            for (bi, block) in pkg.scripts.iter().enumerate() {
+                let m = theme_matcher(&block.targets);
+                set.items.push(
+                    Injection::script(
+                        format!("{order:02}-js{bi}"),
+                        module_loader_js(&pkg.manifest.id, bi, &pkg.modules, &block.entries),
+                        World::Main,
+                    )
+                    .only(m.clone()),
+                );
+                if let TargetMatcher::AnyOf(ms) = &mut set.matcher {
+                    ms.push(m);
+                } else {
+                    set.matcher = TargetMatcher::AnyOf(vec![set.matcher.clone(), m]);
+                }
+            }
+        }
+        sets.push(set);
     }
     sets
 }
@@ -136,6 +159,57 @@ fn compile_theme(pkg: &Package, base: Option<&Package>, order: usize) -> Injecti
         items,
         teardown: Some((World::Isolated("stellar".into()), marker_js(id, false))),
     }
+}
+
+/// Run a Millennium theme's entry modules in the page's own world. Each
+/// module becomes a `blob:` module whose relative imports point at the
+/// others' blobs, so ES modules, imports between them and top-level `await`
+/// work as they do in Millennium. Runs once per window and block.
+pub fn module_loader_js(
+    theme: &str,
+    block: usize,
+    modules: &std::collections::BTreeMap<String, String>,
+    entries: &[String],
+) -> String {
+    let json = |v: serde_json::Value| v.to_string();
+    format!(
+        r#"(() => {{
+  const THEME = {theme}, BLOCK = {block}, SOURCES = {sources}, ENTRIES = {entries};
+  const done = (window.__stellarThemeScripts ||= new Set());
+  if (done.has(THEME + '#' + BLOCK)) return;
+  done.add(THEME + '#' + BLOCK);
+  const urls = new Map(), busy = new Set();
+  const resolve = (from, spec) => {{
+    const parts = from.split('/').slice(0, -1);
+    for (const p of spec.split('/')) {{ if (p === '..') parts.pop(); else if (p !== '.' && p !== '') parts.push(p); }}
+    return parts.join('/');
+  }};
+  const urlFor = (path) => {{
+    if (urls.has(path)) return urls.get(path);
+    if (!(path in SOURCES) || busy.has(path)) return null;
+    busy.add(path);
+    const src = SOURCES[path].replace(/(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(\.{{1,2}}\/[^"']+)\2/g, (m, pre, q, spec) => {{
+      const url = urlFor(resolve(path, spec));
+      return url ? pre + q + url + q : m;
+    }});
+    busy.delete(path);
+    const url = URL.createObjectURL(new Blob([src + '\n//# sourceURL=stellar-theme/' + THEME + '/' + path], {{ type: 'text/javascript' }}));
+    urls.set(path, url);
+    return url;
+  }};
+  const run = () => {{
+    for (const entry of ENTRIES) {{
+      const url = urlFor(entry);
+      if (url) import(url).catch((e) => console.error('[stellar] ' + THEME + ': ' + entry, e));
+    }}
+  }};
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, {{ once: true }});
+  else run();
+}})();"#,
+        theme = json(theme.into()),
+        sources = json(serde_json::json!(modules)),
+        entries = json(serde_json::json!(entries)),
+    )
 }
 
 fn marker_js(theme: &str, active: bool) -> String {

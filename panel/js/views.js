@@ -130,6 +130,7 @@ function pkgRow(p, ui) {
   const sw = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(p.enabled), 'aria-label': `${p.enabled ? 'Disable' : 'Enable'} ${p.name}`, onclick: (e) => ui.toggle(p, e.currentTarget) }, h('span', { class: 'knob' }));
   const chips = h('div', { class: 'chips' },
     p.exclusive ? h('span', { class: 'chip', 'data-full': '', title: 'Redesigns all of Steam. One full theme at a time.' }, 'full theme') : null,
+    p.kind === 'theme' && p.needs.length ? h('span', { class: 'chip', 'data-risk': 'elevated', title: 'Its CSS runs; its scripts wait until you allow them.' }, 'scripts off') : null,
     p.state !== 'disabled' ? h('span', { class: 'chip', 'data-state': p.state }, p.state) : null,
     p.permissions.filter((x) => x.risk !== 'normal').map((x) => h('span', { class: 'chip', 'data-risk': x.risk }, x.name)));
   const body = h('div', { class: 'pkg-body' }, h('div', { class: 'pkg-body-inner' },
@@ -140,6 +141,9 @@ function pkgRow(p, ui) {
       kv('Permissions', p.permissions.length ? p.permissions.map((x) => `${x.name}${x.granted ? '' : ' (not granted)'}`).join(', ') : 'None'),
       kv('Location', h('span', { class: 'mono' }, p.dir))),
     p.exclusive ? h('p', { class: 'pkg-note' }, 'A full theme redesigns all of Steam, so only one is on at a time: turning it on turns the others off. Restart Steam after switching for the cleanest result.') : null,
+    p.kind === 'theme' && p.needs.length ? h('div', { class: 'pkg-note' },
+      'This Millennium theme has scripts. Its CSS is already on; its scripts run inside Steam\'s own JavaScript, so they wait for you. ',
+      h('button', { class: 'btn btn-primary', onclick: () => ui.review(p) }, 'Allow scripts')) : null,
     p.warnings.length ? h('div', { class: 'notice' }, p.warnings.map((w) => h('div', {}, w))) : null,
     p.findings.length ? h('div', {}, h('p', { class: 'eyebrow' }, 'Code review'), h('ul', { class: 'findings' }, p.findings.map((f) =>
       h('li', {}, h('span', { class: 'sev', 'data-sev': f.severity }), h('span', { class: 'api' }, f.api), h('span', {}, `${f.note} · ${f.file}:${f.line}`))))) : null,
@@ -164,7 +168,8 @@ const PERMS = ['dom-read', 'dom-write', 'storage', 'library', 'network', 'cookie
 
 export function trust(root, state, ui) {
   const plugins = state.host.packages.filter((p) => p.kind === 'plugin');
-  const blocked = plugins.filter((p) => p.state === 'blocked');
+  // Blocked plugins, and enabled Millennium themes whose scripts wait.
+  const blocked = state.host.packages.filter((p) => p.state === 'blocked' || (p.kind === 'theme' && p.enabled && p.needs.length));
   mount(root, 
     h('p', { class: 'eyebrow reveal' }, 'Permissions'),
     h('h1', { class: 'title reveal', id: 'h-trust' }, 'Trust'),

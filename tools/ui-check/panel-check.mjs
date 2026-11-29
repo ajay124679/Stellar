@@ -52,6 +52,11 @@ cpSync(join(root, 'examples', 'plugins'), join(home, 'plugins'), { recursive: tr
 mkdirSync(join(home, 'plugins', 'account-badge'), { recursive: true });
 writeFileSync(join(home, 'plugins', 'account-badge', 'stellar.toml'), 'manifest = 1\nid = "account-badge"\nkind = "plugin"\nname = "Account Badge"\nversion = "0.2.0"\ndescription = "Reads the session cookie."\npermissions = ["dom-write", "cookies"]\n[[inject]]\ntargets = ["main-window"]\njs = ["badge.js"]\n');
 writeFileSync(join(home, 'plugins', 'account-badge', 'badge.js'), 'void document.cookie;\n');
+// A Millennium theme with a script, as downloaded (no stellar.toml).
+mkdirSync(join(home, 'themes', 'Moon-Dust-main', 'js'), { recursive: true });
+writeFileSync(join(home, 'themes', 'Moon-Dust-main', 'skin.json'), JSON.stringify({ name: 'Moon Dust', author: 'someone', Patches: [{ MatchRegexString: '^Steam$', TargetCss: 'main.css', TargetJs: 'js/main.js' }] }));
+writeFileSync(join(home, 'themes', 'Moon-Dust-main', 'main.css'), 'html { --moon: 1; }');
+writeFileSync(join(home, 'themes', 'Moon-Dust-main', 'js', 'main.js'), 'document.documentElement.dataset.moon = "on";');
 writeFileSync(join(home, 'config.toml'), 'enabled = ["theme:glacier", "plugin:session-clock", "plugin:account-badge"]\n');
 writeFileSync(join(home, 'steam-profile.toml'), `name = "ui-check"\nloopback_origins = ["${origin}", "about:blank"]\n[[rules]]\nkind = "main-window"\ntitle = { equals = "Steam" }\n[[rules]]\nkind = "friends-list"\ntitle = { equals = "Friends List" }\n[[rules]]\nkind = "big-picture"\ntitle = { equals = "Steam Big Picture Mode" }\n`);
 
@@ -156,6 +161,23 @@ try {
   check(true, 'theme toggles off and on through the daemon');
   check(off.title.startsWith('Restart Steam to finish removing') && on.title.startsWith('Restart Steam to finish switching') && on.primary === 'Restart Steam', `full theme: switching offers a restart (${on.title})`);
   check(await page.locator('.pkg[data-id="theme:glacier"] .chip[data-full]').count() === 1, 'full theme: marked in the Library');
+
+  // A Millennium theme: on, its CSS runs; its scripts wait in Trust.
+  await page.click('.nav a[data-route="library"]');
+  await page.locator('.pkg[data-id="theme:moon-dust"] .switch').click();
+  await later();
+  await page.waitForFunction(() => document.querySelector('.pkg[data-id="theme:moon-dust"] .chip[data-risk="elevated"]')?.textContent === 'scripts off');
+  check(true, 'millennium theme: on, with its scripts waiting ("scripts off")');
+  await page.click('.nav a[data-route="trust"]');
+  const listed = await page.waitForFunction(() => [...document.querySelectorAll('[data-view="trust"] .pending-row')].some((r) => r.textContent.includes('Moon Dust') && r.textContent.includes('main-world')), null, { timeout: 5000 }).then(() => true, () => false);
+  check(listed, 'millennium theme: Trust lists its scripts as waiting');
+  await page.locator('[data-view="trust"] .pending-row', { hasText: 'Moon Dust' }).getByRole('button').click();
+  check((await page.locator('#modal-title').textContent()) === "Run Moon Dust's scripts?", 'millennium theme: the dialog says what it allows');
+  await page.fill('#confirm', 'moon-dust');
+  await page.getByRole('button', { name: 'Allow scripts' }).click();
+  await later();
+  await page.waitForFunction(() => ![...document.querySelectorAll('[data-view="trust"] .pending-row')].some((r) => r.textContent.includes('Moon Dust')));
+  check(true, 'millennium theme: allowing its scripts clears it from Trust and offers a restart');
 
   await page.click('.nav a[data-route="trust"]');
   await page.click('[data-view="trust"] .pending-row button');

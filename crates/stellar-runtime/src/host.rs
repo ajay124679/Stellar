@@ -60,6 +60,10 @@ impl HostConfig {
     }
 }
 
+fn has_theme_scripts(p: &stellar_loader::Package) -> bool {
+    p.manifest.kind == Kind::Theme && !p.scripts.is_empty()
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct PermissionView {
     pub name: Permission,
@@ -384,6 +388,15 @@ impl Loop {
                     None if enabled => ("active", vec![]),
                     None => ("disabled", vec![]),
                 };
+                // A Millennium theme's scripts wait for a main-world grant;
+                // its CSS runs meanwhile, so it stays active.
+                let needs =
+                    if has_theme_scripts(p) && enabled && !granted.contains(&Permission::MainWorld)
+                    {
+                        vec![Permission::MainWorld]
+                    } else {
+                        needs
+                    };
                 let m = &p.manifest;
                 PackageView {
                     id: qid.clone(),

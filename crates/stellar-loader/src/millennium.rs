@@ -42,6 +42,9 @@ pub struct Converted {
     pub notes: Vec<String>,
     /// Stylesheets made here rather than read from the folder.
     pub generated: Vec<(String, String)>,
+    /// The theme's scripts: (targets, entry modules), in patch order. They
+    /// run only once the user grants the theme `main-world`.
+    pub scripts: Vec<(Vec<String>, Vec<String>)>,
 }
 
 /// Read the Millennium theme in `dir`.
@@ -65,6 +68,18 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
         }
     };
     let web = || WEB.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let mut script_blocks: Vec<(Vec<String>, Vec<String>)> = Vec::new();
+    let mut add_js = |targets: Vec<String>, js: &str| {
+        let js = js.trim_start_matches("./").to_owned();
+        if !js.ends_with(".js") || !dir.join(&js).is_file() {
+            return;
+        }
+        match script_blocks.iter_mut().find(|(t, _)| *t == targets) {
+            Some((_, files)) if !files.contains(&js) => files.push(js),
+            Some(_) => {}
+            None => script_blocks.push((targets, vec![js])),
+        }
+    };
     let mut scripts = 0usize;
     let mut overlay = 0usize;
 
@@ -104,13 +119,17 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
     }
     for patch in skin["Patches"].as_array().into_iter().flatten() {
         let pattern = patch["MatchRegexString"].as_str().unwrap_or(".*");
-        if patch["TargetJs"].is_string() {
+        let targets = targets_for(pattern);
+        if let Some(js) = patch["TargetJs"].as_str() {
             scripts += 1;
+            if let Some(t) = &targets {
+                add_js(t.clone(), js);
+            }
         }
         let Some(css) = patch["TargetCss"].as_str() else {
             continue;
         };
-        match targets_for(pattern) {
+        match targets {
             Some(t) => add(t, css),
             None => overlay += 1,
         }
@@ -147,10 +166,10 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
                 };
                 if key == "TargetJs" {
                     scripts += 1;
-                    continue;
                 }
                 for pattern in &affects {
                     match targets_for(pattern) {
+                        Some(t) if key == "TargetJs" => add_js(t, &src),
                         Some(t) => add(t, &src),
                         None => overlay += 1,
                     }
@@ -178,15 +197,27 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
     let q = |s: &str| serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into());
 
     let mut toml = format!(
-        "manifest = 1\nid = {}\nkind = \"theme\"\nname = {}\nversion = {}\nauthors = [{}]\ndescription = {}\nexclusive = true\n",
+        "manifest = 1\nid = {}\nkind = \"theme\"\nname = {}\nversion = {}\nauthors = [{}]\ndescription = {}\nexclusive = true\n{}",
         q(&id),
         q(name),
         q(&version),
         q(author),
         q(&format!(
-            "{about}{}Imported from a Millennium theme on this computer: its CSS runs in Stellar, its scripts don't.",
-            if about.is_empty() { "" } else { " " }
+            "{about}{}A Millennium theme on this computer: its CSS runs in Stellar{}.",
+            if about.is_empty() { "" } else { " " },
+            if script_blocks.is_empty() {
+                ""
+            } else {
+                ", and its scripts once you allow them"
+            }
         )),
+        // Its scripts run in Steam's own JavaScript: a sensitive permission
+        // the user grants per theme.
+        if script_blocks.is_empty() {
+            ""
+        } else {
+            "permissions = [\"main-world\"]\n"
+        },
     );
     if let (Some(owner), Some(repo)) = (
         skin["github"]["owner"].as_str(),
@@ -208,11 +239,18 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
     }
 
     let mut notes = Vec::new();
-    if scripts > 0 {
+    let runnable: usize = script_blocks.iter().map(|(_, f)| f.len()).sum();
+    if runnable > 0 {
         notes.push(format!(
-            "imported from a Millennium theme: its {scripts} script{} run in Stellar (themes are CSS only), so effects that need {} are missing",
-            if scripts == 1 { " doesn't" } else { "s don't" },
-            if scripts == 1 { "it" } else { "them" }
+            "a Millennium theme with {runnable} script{}: {} inside Steam's own JavaScript once you allow it (Allow scripts); until then its CSS works on its own",
+            if runnable == 1 { "" } else { "s" },
+            if runnable == 1 { "it runs" } else { "they run" }
+        ));
+    }
+    if scripts > runnable {
+        notes.push(format!(
+            "{} of its scripts can't run in Stellar (missing, or for the overlay)",
+            scripts - runnable
         ));
     }
     if overlay > 0 {
@@ -229,6 +267,7 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
         manifest: toml,
         notes,
         generated,
+        scripts: script_blocks,
     })
 }
 
@@ -393,7 +432,11 @@ mod tests {
             (m.id.as_str(), m.version.to_string().as_str()),
             ("moon-dust", "2.1.0")
         );
-        assert!(m.exclusive && m.description.ends_with("its scripts don't."));
+        assert!(
+            m.exclusive && m.description.ends_with("its CSS runs in Stellar."),
+            "{}",
+            m.description
+        );
         assert_eq!(m.homepage.as_deref(), Some("https://github.com/o/r"));
         let blocks: Vec<(String, Vec<String>)> = m
             .inject
@@ -423,7 +466,14 @@ mod tests {
                 ),
             ]
         );
-        assert!(notes.iter().any(|n| n.contains("3 scripts")), "{notes:?}");
+        // The scripts named here don't exist, so none can run.
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("3 of its scripts can't run")),
+            "{notes:?}"
+        );
+        assert!(c.scripts.is_empty() && m.permissions.is_empty());
         assert!(notes.iter().any(|n| n.contains("overlay")));
         assert_eq!(
             c.generated,

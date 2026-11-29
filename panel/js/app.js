@@ -153,18 +153,23 @@ function openGrant(pkg) {
     grant.disabled = true;
     try {
       for (const p of pkg.needs) await api.post(`/packages/${encodeURIComponent(pkg.id)}/grant/${p}`);
-      toast(`${pkg.name} can now run`, 'ok');
+      toast(theme ? `${pkg.name}'s scripts are on` : `${pkg.name} can now run`, 'ok');
       close();
+      // Theme scripts start cleanest on a fresh Steam window.
+      if (theme && pkg.exclusive) confirmFreshStart(pkg, true);
     } catch (e) { toast(e.message, 'error'); grant.disabled = false; }
-  } }, 'Grant and enable');
+  } }, pkg.kind === 'theme' ? 'Allow scripts' : 'Grant and enable');
   const cancel = h('button', { class: 'btn btn-ghost', onclick: () => close() }, 'Cancel');
   input.addEventListener('input', () => { grant.disabled = input.value.trim() !== pkg.short_id; });
   const close = () => { motion.closeModal(scrim, modal); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && !grant.disabled) grant.click(); };
+  const theme = pkg.kind === 'theme';
   mount(modal, 
-    h('p', { class: 'eyebrow' }, 'Sensitive permission'),
-    h('h2', { id: 'modal-title' }, `Allow ${pkg.name}?`),
-    ...sensitive.map((p) => h('p', {}, h('code', {}, p.name), ` lets it ${p.description}.`)),
+    h('p', { class: 'eyebrow' }, theme ? 'Theme scripts' : 'Sensitive permission'),
+    h('h2', { id: 'modal-title' }, theme ? `Run ${pkg.name}'s scripts?` : `Allow ${pkg.name}?`),
+    theme
+      ? h('p', {}, 'This Millennium theme comes with scripts for its animations and extras. They run inside Steam\'s own JavaScript, with access to its internal client APIs and your account data, the same as a plugin with ', h('code', {}, 'main-world'), '.')
+      : sensitive.map((p) => h('p', {}, h('code', {}, p.name), ` lets it ${p.description}.`)),
     h('p', {}, 'Only grant this to code you have read or whose author you trust. You can revoke it any time with ', h('code', {}, `stellar revoke ${pkg.short_id} ${pkg.needs[0]}`), '.'),
     h('div', { class: 'field' }, h('label', { for: 'confirm' }, `Type ${pkg.short_id} to confirm`), input, h('span', { id: 'confirm-help', class: 'sr-only' }, 'The grant button enables once the id matches.')),
     h('div', { class: 'actions' }, cancel, grant));

@@ -3,7 +3,25 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.7.0]
+## [0.8.0]
+
+### Added
+
+- **Millennium themes' scripts run too, once you allow them.** A Millennium theme's CSS
+  runs as soon as it's on. Its scripts (animations and extras, such as Aika's) wait for
+  **Allow scripts** in the Library or Trust, with the same typed confirmation as a
+  `main-world` plugin, because they run inside Steam's own JavaScript. They load as real
+  ES modules: imports between files and top-level `await` work as in Millennium. Each
+  runs once per window. Stellar's own themes stay CSS-only, and Millennium plugins
+  aren't supported: they need native Lua backends and Millennium's own APIs.
+
+### Fixed
+
+- A dialog that opened while another was still closing, such as approving a theme's
+  scripts and then being offered a Steam restart, could be hidden by the old one's close
+  animation.
+
+## [0.7.0] (2026-11-29)
 
 ### Fixed
 

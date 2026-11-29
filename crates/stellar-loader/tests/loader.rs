@@ -384,7 +384,9 @@ fn a_millennium_theme_folder_loads_as_a_full_theme() {
     assert_eq!(p.files["main.css"], ".a{}\n.b{}");
     assert!(p.files["millennium-options.css"].contains("--md-r: 6px;"));
     assert!(
-        p.warnings.iter().any(|w| w.0.contains("1 script ")),
+        p.warnings
+            .iter()
+            .any(|w| w.0.contains("1 of its scripts can't run")),
         "{:?}",
         p.warnings
     );

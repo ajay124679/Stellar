@@ -13,7 +13,7 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 ## What's in {{VERSION}}
 
 - **Updates now update your themes and plugins.** Earlier installers kept the themes from your first install, so 0.5 and 0.6's new themes never showed up. This one replaces them, and keeps any copy you edited in `%APPDATA%\Stellar\backups`.
-- **Millennium themes work in Stellar.** Download one, such as SpaceTheme or Aika, put its folder in Stellar's `themes` folder (Start menu → Stellar → Themes and plugins folder), and switch it on in **Library**. Its CSS runs; its scripts don't.
+- **Millennium themes work in Stellar, scripts included.** Download one, such as SpaceTheme or Aika, put its folder in Stellar's `themes` folder (Start menu → Stellar → Themes and plugins folder), and switch it on in **Library**. Its CSS runs straight away. Click **Allow scripts** to turn on its animations and extras too: they run inside Steam's own JavaScript, so they wait for you to approve them.
 - **Themes reach every part of Steam**: every window, the login window and the Store and Community pages. Each theme also reshapes Steam's title bar, tabs and Play button, and there's a startup screen while Steam loads.
 - Everything from before: update notices, 14 themes and 7 plugins, FACEIT Stats, Install Size, its own window, one-click Steam start and restart, live editing and sandboxed plugins.
 
