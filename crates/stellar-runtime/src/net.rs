@@ -167,6 +167,71 @@ pub(crate) fn get(req: &GetRequest, over: Option<&HttpOverride>) -> Result<Value
     Ok(serde_json::json!({ "status": status, "body": body }))
 }
 
+/// An HTTPS GET with the same rules as `stellar.net.get`, for Stellar's own
+/// use (the update check). Returns `(status, body)`.
+pub fn https_get(url: &str, headers: &[(&str, &str)]) -> Result<(u16, String), String> {
+    let map: serde_json::Map<String, Value> = headers
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), Value::String((*v).to_owned())))
+        .collect();
+    let req = parse(&serde_json::json!({ "url": url, "headers": map }))?;
+    curl(&req)
+}
+
+/// Download `url` to `dest` over HTTPS, following at most five redirects
+/// (all HTTPS) and stopping past `max_bytes`. For release files, which
+/// GitHub serves through a redirect to its file host.
+pub fn download(url: &str, dest: &std::path::Path, max_bytes: u64) -> Result<(), String> {
+    let req = parse(&serde_json::json!({ "url": url }))?;
+    let mut cmd = Command::new(curl_exe()?);
+    cmd.args([
+        "-q",
+        "--silent",
+        "--show-error",
+        "--fail",
+        "--location",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--max-redirs",
+        "5",
+        "--max-time",
+        "600",
+        "--max-filesize",
+    ])
+    .arg(max_bytes.to_string())
+    .arg("--output")
+    .arg(dest)
+    .args(["--config", "-"])
+    .stdin(Stdio::piped())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("could not start curl: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(curl_config(&req).as_bytes())
+            .map_err(|e| format!("could not configure curl: {e}"))?;
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(22) => Err(format!("{} answered with an error", req.host)),
+        Some(63) => Err("the download is larger than expected".into()),
+        Some(28) => Err("the download took too long".into()),
+        Some(n) => Err(format!("download from {} failed (curl exit {n})", req.host)),
+        None => Err("the download was stopped".into()),
+    }
+}
+
 fn curl(req: &GetRequest) -> Result<(u16, String), String> {
     let ip = (req.host.as_str(), 443)
         .to_socket_addrs()

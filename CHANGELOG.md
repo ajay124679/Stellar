@@ -7,6 +7,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Update notices.** When a newer Stellar is out, the app says so: a pill in the top
+  bar, a card once per version, and a dialog with the release highlights. On Windows,
+  **Install update** downloads the installer from the GitHub release, checks it against
+  the release's `SHA256SUMS.txt`, and opens it; the installer closes Stellar while it
+  updates. Elsewhere it links to the release. Stellar asks GitHub when the app starts, at
+  most every six hours, and sends nothing else. Turn it off in **System → Updates**, which
+  also has **Check now**, or with `check-updates = false` in `config.toml`.
 - **Seven new looks**, all original CSS:
   - **Deep Space**: near-black space, a faint starfield, rounded modular panels and a
     violet-blue accent. Inspired by SpaceTheme.

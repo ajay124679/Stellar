@@ -34,6 +34,13 @@ export async function getSteam() {
   return r.json();
 }
 
+/** Whether a newer Stellar is out: see `crates/stellar-cli/src/update.rs`. */
+export async function getUpdate() {
+  const r = await fetch('/api/update?token=' + token, { cache: 'no-store' });
+  if (!r.ok) throw new Error('update ' + r.status);
+  return r.json();
+}
+
 export async function post(path) {
   const r = await fetch('/api' + path, { method: 'POST', headers: { 'X-Stellar-Token': token } });
   const body = await r.json().catch(() => ({}));

@@ -777,8 +777,21 @@ async fn run(cli: &Cli, paths: &Paths, opts: RunOptions) -> Result {
     let host = stellar_runtime::Host::start(cfg)?;
 
     let home_label = paths.home.display().to_string();
-    let server =
-        crate::panel::serve(host.clone(), panel, panel_port, home_label, profile_label).await?;
+    let updater = crate::update::Updater::new(paths);
+    let server = crate::panel::serve(
+        host.clone(),
+        updater.clone(),
+        panel,
+        panel_port,
+        home_label,
+        profile_label,
+    )
+    .await?;
+    // Ask GitHub about a newer Stellar in the background (at most every six
+    // hours, and only when `check-updates` is on).
+    if panel {
+        tokio::spawn(async move { updater.check(false).await });
+    }
     let info = daemon::DaemonInfo {
         pid: std::process::id(),
         version: env!("CARGO_PKG_VERSION").into(),

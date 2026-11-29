@@ -232,6 +232,50 @@ code, .code { font-family: var(--stellar-font-mono); font-size: 0.92em; color: v
 .banner[hidden] { display: none; }
 
 /* ── Responsive ───────────────────────────────────────────────────────── */
+/* ── Updates ── */
+.update-pill {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; cursor: pointer;
+  border: 1px solid rgb(159 216 255 / 0.4); border-radius: var(--stellar-radius-full);
+  font: 500 var(--stellar-text-xs)/1 var(--stellar-font-mono); color: var(--stellar-frost);
+  background: rgb(159 216 255 / 0.1); backdrop-filter: blur(10px);
+  box-shadow: 0 0 18px -6px rgb(159 216 255 / 0.55);
+  transition: background-color var(--stellar-dur-fast) var(--stellar-ease-soft), border-color var(--stellar-dur-fast) var(--stellar-ease-soft);
+}
+.update-pill[hidden] { display: none; }
+.update-pill:hover { background: rgb(159 216 255 / 0.17); border-color: rgb(159 216 255 / 0.65); }
+.update-pill:focus-visible { outline: 2px solid var(--stellar-ice); outline-offset: 2px; }
+.update-pill svg { width: 14px; height: 14px; flex: none; }
+.update-pill b { font-weight: 500; color: var(--stellar-snow); }
+.update-card {
+  pointer-events: auto; width: min(340px, calc(100vw - 32px)); justify-self: end;
+  padding: var(--stellar-space-5); border-radius: var(--stellar-radius-md);
+  border: 1px solid var(--stellar-line-strong); border-top-color: rgb(159 216 255 / 0.4);
+  background: linear-gradient(180deg, rgb(17 26 46 / 0.96), rgb(11 17 34 / 0.97)); backdrop-filter: blur(14px);
+  box-shadow: var(--stellar-shadow-2);
+}
+.update-card .eyebrow { margin-bottom: var(--stellar-space-2); color: var(--stellar-ice); }
+.update-card h2 { margin: 0 0 6px; font-size: var(--stellar-text-md); font-weight: 500; color: var(--stellar-text-primary); }
+.update-card p:not(.eyebrow) { margin: 0 0 var(--stellar-space-4); font-size: var(--stellar-text-sm); color: var(--stellar-text-secondary); }
+.update-card .actions { display: flex; justify-content: flex-end; gap: var(--stellar-space-2); }
+.modal .versions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: var(--stellar-space-3) 0 0; font: 500 var(--stellar-text-xs)/1.4 var(--stellar-font-mono); color: var(--stellar-text-tertiary); }
+.modal .versions b { font-weight: 500; color: var(--stellar-frost); }
+.modal .versions .when { margin-left: auto; }
+.modal .notes { margin: var(--stellar-space-5) 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.modal .notes li { position: relative; padding-left: 18px; font-size: var(--stellar-text-sm); color: var(--stellar-text-secondary); }
+.modal .notes li::before { content: ""; position: absolute; left: 3px; top: 0.58em; width: 5px; height: 5px; border-radius: 50%; background: var(--stellar-ice); box-shadow: 0 0 8px rgb(159 216 255 / 0.7); }
+.modal .fineprint { font-size: var(--stellar-text-xs); color: var(--stellar-text-tertiary); margin-bottom: var(--stellar-space-5); }
+a.btn { text-decoration: none; }
+.modal .actions .link-out { margin-right: auto; align-self: center; font-size: var(--stellar-text-sm); color: var(--stellar-text-secondary); text-decoration: none; border-radius: var(--stellar-radius-xs); }
+.modal .actions .link-out:hover { color: var(--stellar-frost); }
+.modal .actions .link-out:focus-visible { outline: 2px solid var(--stellar-ice); outline-offset: 3px; }
+.setting { max-width: var(--content); display: flex; align-items: flex-start; gap: var(--stellar-space-3); margin-top: var(--stellar-space-5); font-size: var(--stellar-text-sm); color: var(--stellar-text-primary); }
+.setting .switch { margin-top: 1px; }
+.setting .hint { margin-top: 2px; font-size: var(--stellar-text-xs); color: var(--stellar-text-tertiary); }
+.section-actions { display: flex; flex-wrap: wrap; gap: var(--stellar-space-2); margin-top: var(--stellar-space-5); }
+.kv .new { color: var(--stellar-frost); }
+.kv .ok { color: var(--stellar-positive); }
+.kv .err { color: var(--stellar-caution); }
+
 @media (max-width: 900px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric:nth-child(3) { padding-left: 0; border-left: 0; }
@@ -248,6 +292,7 @@ code, .code { font-family: var(--stellar-font-mono); font-size: 0.92em; color: v
   .main { grid-row: 1; height: calc(100vh - 64px); }
   .topbar { padding: 0 var(--stellar-space-4); }
   .link-pill .detail { display: none; }
+  .update-pill .label { display: none; }
   .view { padding: var(--stellar-space-6) var(--stellar-space-4) var(--stellar-space-7); }
   .row { grid-template-columns: 1fr auto; }
   .row .kind { grid-column: 1 / -1; }

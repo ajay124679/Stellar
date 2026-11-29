@@ -22,6 +22,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use stellar_runtime::Host;
+
+use crate::update::Updater;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
@@ -56,6 +58,7 @@ fn random_token() -> String {
 
 pub async fn serve(
     host: Host,
+    updater: Updater,
     panel: bool,
     port: Option<u16>,
     home: String,
@@ -68,6 +71,7 @@ pub async fn serve(
     let token = random_token();
     let ctx = Ctx {
         host,
+        updater,
         token: token.clone(),
         addr,
         panel,
@@ -93,6 +97,7 @@ pub async fn serve(
 #[derive(Clone)]
 struct Ctx {
     host: Host,
+    updater: Updater,
     token: String,
     addr: SocketAddr,
     panel: bool,
@@ -353,6 +358,26 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
             let r = ctx.host.grant(id, p, *action == "grant").await;
             result_reply(&mut stream, r).await
         }
+        ("GET", ["update"]) => json_reply(&mut stream, 200, &json!(ctx.updater.view())).await,
+        ("POST", ["update", "check"]) => {
+            let v = ctx.updater.check(true).await;
+            json_reply(&mut stream, 200, &json!(v)).await
+        }
+        ("POST", ["update", "dismiss"]) => {
+            json_reply(&mut stream, 200, &json!(ctx.updater.dismiss())).await
+        }
+        ("POST", ["update", "auto", state @ ("on" | "off")]) => {
+            match ctx.updater.set_enabled(*state == "on") {
+                Ok(v) => json_reply(&mut stream, 200, &json!(v)).await,
+                Err(e) => json_reply(&mut stream, 500, &json!({ "error": e })).await,
+            }
+        }
+        // Download, verify and start the installer. The installer closes
+        // Stellar before it replaces any files.
+        ("POST", ["update", "install"]) => match ctx.updater.install().await {
+            Ok(()) => json_reply(&mut stream, 200, &json!({ "ok": true })).await,
+            Err(e) => json_reply(&mut stream, 409, &json!({ "error": e })).await,
+        },
         ("GET", ["steam"]) => match crate::steam::state().await {
             Ok(state) => json_reply(&mut stream, 200, &json!({ "state": state })).await,
             Err(e) => json_reply(&mut stream, 500, &json!({ "error": e })).await,

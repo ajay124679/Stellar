@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use stellar_manifest::Permission;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Config {
     /// Qualified ids (`theme:frost-glass`, `plugin:clock`), in load order.
@@ -20,6 +20,27 @@ pub struct Config {
     /// Inject `design/tokens.css` (`--stellar-*` variables) for themes.
     #[serde(default = "yes")]
     pub design_tokens: bool,
+    /// Check GitHub for a newer Stellar when the panel starts (at most every
+    /// six hours). Nothing is sent but the request itself.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub check_updates: bool,
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+impl Default for Config {
+    /// Programmatic default: nothing enabled, no design tokens. Update checks
+    /// stay on, so saving a config built from this never turns them off.
+    fn default() -> Self {
+        Self {
+            enabled: Vec::new(),
+            grants: BTreeMap::new(),
+            design_tokens: false,
+            check_updates: true,
+        }
+    }
 }
 
 fn yes() -> bool {

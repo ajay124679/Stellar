@@ -26,13 +26,13 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "
 serde.workspace = true
 serde_json.workspace = true
 toml = "1"
+semver = "1"
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 
 [dev-dependencies]
 stellar-testkit = { path = "../stellar-testkit" }
 tempfile = "3"
-semver = "1"
 
 [lints]
 workspace = true

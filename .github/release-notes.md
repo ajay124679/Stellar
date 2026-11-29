@@ -12,6 +12,7 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
+- **Update notices:** from now on, Stellar tells you when a new version is out and can install it for you (it checks the installer's checksum first). You can turn the check off in System → Updates.
 - **Seven new looks:** Deep Space (inspired by SpaceTheme), Afterglow (inspired by Aika), Classic XP (Steam as it looked on Windows XP in 2004, light or dark), Aurora, OLED, Synthwave and Sakura. Each is adjustable from Theme Tuner (<kbd>Alt</kbd>+<kbd>T</kbd>).
 - **Install Size:** a new plugin that shows, on a game's page, how much space it really takes, with Workshop content and shader cache included. Click it to open the install folder. Inspired by Size on Disk.
 - **FACEIT Stats:** a player's FACEIT CS2 level, Elo, win rate, K/D and recent results on their Steam Community profile, with your own free FACEIT API key.

@@ -5,6 +5,7 @@ mod daemon;
 mod panel;
 mod steam;
 mod ui;
+mod update;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

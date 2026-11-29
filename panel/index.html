@@ -59,6 +59,10 @@
       <symbol id="i-win-close" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
         <path d="M1 1l8 8M9 1L1 9"/>
       </symbol>
+      <symbol id="i-update" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 10.5V2.8M5 5.6l3-3 3 3"/>
+        <path d="M2.8 10v1.6c0 .9.7 1.6 1.6 1.6h7.2c.9 0 1.6-.7 1.6-1.6V10" opacity=".6"/>
+      </symbol>
       <symbol id="i-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
         <path d="m4.5 2.5 3.5 3.5-3.5 3.5"/>
       </symbol>
@@ -94,6 +98,9 @@
       <header class="topbar">
         <div class="crumb">Stellar / <b id="crumb">Overview</b></div>
         <div class="topbar-end">
+          <button type="button" class="update-pill" id="update-pill" hidden aria-haspopup="dialog">
+            <svg aria-hidden="true"><use href="#i-update"/></svg><span class="label">Update</span><b id="update-pill-version"></b>
+          </button>
           <div class="link-pill" id="link" data-state="offline" role="status" aria-live="polite">
             <span class="dot"></span><span class="label">Offline</span><span class="detail"></span>
           </div>

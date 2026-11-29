@@ -55,8 +55,18 @@ writeFileSync(join(home, 'plugins', 'account-badge', 'badge.js'), 'void document
 writeFileSync(join(home, 'config.toml'), 'enabled = ["theme:glacier", "plugin:session-clock", "plugin:account-badge"]\n');
 writeFileSync(join(home, 'steam-profile.toml'), `name = "ui-check"\nloopback_origins = ["${origin}", "about:blank"]\n[[rules]]\nkind = "main-window"\ntitle = { equals = "Steam" }\n[[rules]]\nkind = "friends-list"\ntitle = { equals = "Friends List" }\n[[rules]]\nkind = "big-picture"\ntitle = { equals = "Steam Big Picture Mode" }\n`);
 
+// A newer "release", as GitHub would describe it, so the update UI shows.
+const feed = join(home, 'latest-release.json');
+writeFileSync(feed, JSON.stringify({
+  tag_name: 'v9.9.0',
+  html_url: 'https://github.com/ajay124679/Stellar/releases/tag/v9.9.0',
+  published_at: '2026-12-01T10:00:00Z',
+  body: "## What's in 9.9.0\n\n- **Faster startup:** Stellar connects to Steam in half the time.\n- A new **Aurora Borealis** look, adjustable in Theme Tuner.\n",
+  assets: [],
+}));
+
 // 4. The real daemon.
-const daemon = spawn(bin, ['--color', 'never', '--endpoint', `127.0.0.1:${cdpPort}`, 'run', '--panel'], { env: { ...process.env, STELLAR_HOME: home } });
+const daemon = spawn(bin, ['--color', 'never', '--endpoint', `127.0.0.1:${cdpPort}`, 'run', '--panel'], { env: { ...process.env, STELLAR_HOME: home, STELLAR_UPDATE_FEED: feed } });
 const url = await new Promise((resolve, reject) => {
   let buf = '';
   const t = setTimeout(() => reject(new Error('daemon did not print a panel URL:\n' + buf)), 20000);
@@ -76,6 +86,48 @@ try {
   check(true, 'panel boots and reports a live Steam link');
   check(!/token=/.test(await page.evaluate(() => location.href)), 'token is scrubbed from the address bar');
   check((await page.locator('[data-view="overview"] .row').count()) >= 3, 'overview lists the open Steam windows');
+  // ── Update available: pill, a card once per version, a dialog ──
+  await page.waitForSelector('#update-pill:not([hidden])', { timeout: 10000 });
+  check((await page.locator('#update-pill').innerText()).includes('9.9.0'), 'update: the top bar shows the new version');
+  const card = page.locator('.update-card');
+  await card.waitFor({ timeout: 5000 });
+  check((await card.innerText()).includes('Stellar 9.9.0 is ready') && (await card.innerText()).includes('Faster startup: Stellar connects'), 'update: a card announces it with the first highlight');
+  await page.mouse.move(720, 890);
+  await page.screenshot({ path: join(out, 'update-card.png') });
+  await card.getByRole('button', { name: 'See update' }).click();
+  await page.waitForSelector('.modal .notes li');
+  await page.waitForFunction(() => document.activeElement === document.querySelector('.modal .btn-primary'), null, { timeout: 2000 }).catch(() => {});
+  const dialog = await page.evaluate(() => ({
+    title: document.querySelector('#modal-title').textContent,
+    versions: document.querySelector('.modal .versions').textContent,
+    notes: [...document.querySelectorAll('.modal .notes li')].map((li) => li.textContent),
+    primary: document.querySelector('.modal .btn-primary').textContent,
+    href: document.querySelector('.modal .btn-primary').getAttribute('href'),
+    focused: document.activeElement === document.querySelector('.modal .btn-primary'),
+  }));
+  check(dialog.title === 'Stellar 9.9.0 is ready' && dialog.versions.startsWith('v0.') && dialog.versions.includes('v9.9.0'), `update: the dialog names both versions (${dialog.versions})`);
+  check(dialog.notes.length === 2 && dialog.notes[1] === 'A new Aurora Borealis look, adjustable in Theme Tuner.', 'update: release highlights as plain text');
+  check(dialog.primary === 'Open release page' && dialog.href.endsWith('/releases/tag/v9.9.0') && dialog.focused, 'update: without an installer it offers the release page, focused');
+  check(await page.waitForFunction(() => !document.querySelector('.update-card'), null, { timeout: 3000 }).then(() => true, () => false), 'update: opening the details retires the card for this session');
+  await page.screenshot({ path: join(out, 'update-dialog.png') });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('#scrim').hidden);
+  await page.reload();
+  await page.waitForSelector('#boot[hidden]', { state: 'attached', timeout: 15000 });
+  await card.waitFor({ timeout: 10000 });
+  await card.getByRole('button', { name: 'Later' }).click();
+  await page.waitForFunction(() => !document.querySelector('.update-card'));
+  await page.reload();
+  await page.waitForSelector('#boot[hidden]', { state: 'attached', timeout: 15000 });
+  await page.waitForSelector('#update-pill:not([hidden])', { timeout: 10000 });
+  await page.waitForTimeout(400);
+  check(await page.locator('.update-card').count() === 0, 'update: "Later" is remembered, and the pill stays');
+  await page.click('#update-pill');
+  await page.waitForSelector('.modal .notes');
+  check(true, 'update: the pill reopens the dialog');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('#scrim').hidden);
+
   await page.mouse.move(720, 890);
   await page.screenshot({ path: join(out, 'overview.png') });
 
@@ -106,6 +158,23 @@ try {
 
   await page.click('.nav a[data-route="activity"]');
   check((await page.locator('.log li').count()) > 0, 'activity shows host events');
+
+  // ── System → Updates ──
+  await page.click('.nav a[data-route="system"]');
+  const upd = page.locator('[data-view="system"] .section', { hasText: 'Updates' });
+  await upd.waitFor();
+  const text = await upd.innerText();
+  check(/INSTALLED\s*v0\./i.test(text) && text.includes('v9.9.0 · new') && text.includes('Check for updates when Stellar starts'), 'system: Updates shows installed and latest versions');
+  await upd.locator('.switch').click();
+  await page.waitForFunction(() => document.querySelector('[data-view="system"] .setting .switch').getAttribute('aria-checked') === 'false');
+  const { readFileSync } = await import('node:fs');
+  check(readFileSync(join(home, 'config.toml'), 'utf8').includes('check-updates = false'), 'system: turning checks off is saved to config.toml');
+  await upd.locator('.switch').click();
+  await page.waitForFunction(() => document.querySelector('[data-view="system"] .setting .switch').getAttribute('aria-checked') === 'true');
+  await upd.getByRole('button', { name: 'Check now' }).click();
+  await page.waitForSelector('.toast');
+  await page.screenshot({ path: join(out, 'system-updates.png'), fullPage: false });
+  check(await upd.getByRole('button', { name: 'Update to v9.9.0' }).isVisible(), 'system: offers the update');
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   phone.on('pageerror', (e) => errors.push('phone: ' + e.message));
@@ -170,7 +239,7 @@ try {
   // should offer to start Steam (or restart it, on a machine where Steam is
   // open without debugging). Not clicked: on a real PC that would start Steam.
   const home2 = mkdtempSync(join(tmpdir(), 'stellar-ui-nosteam-'));
-  const lonely = spawn(bin, ['--color', 'never', '--endpoint', '127.0.0.1:1', 'run', '--panel'], { env: { ...process.env, STELLAR_HOME: home2 } });
+  const lonely = spawn(bin, ['--color', 'never', '--endpoint', '127.0.0.1:1', 'run', '--panel'], { env: { ...process.env, STELLAR_HOME: home2, STELLAR_NO_UPDATE_CHECK: '1' } });
   try {
     const url2 = await new Promise((resolve, reject) => {
       let buf = '';

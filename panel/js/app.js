@@ -51,6 +51,33 @@ const app = {
       }
     },
     review(pkg) { openGrant(pkg); },
+    update: null,      // what the daemon knows about newer releases
+    updateCardClosed: false,
+    openUpdate() { openUpdate(); },
+    async checkUpdate() {
+      if (app.update) { app.update = { ...app.update, checking: true }; applyUpdate(); }
+      try {
+        app.update = await api.post('/update/check');
+        if (app.update.error) toast(`Couldn't check for updates: ${app.update.error}`, 'error');
+        else if (!app.update.available) toast(`You're up to date (v${app.update.current})`, 'ok');
+      } catch (e) { toast(e.message, 'error'); }
+      applyUpdate();
+    },
+    async setAutoUpdate(el) {
+      const on = el.getAttribute('aria-checked') !== 'true';
+      motion.press(el);
+      el.setAttribute('aria-checked', String(on));
+      motion.knob(el, on);
+      try {
+        app.update = await api.post(`/update/auto/${on ? 'on' : 'off'}`);
+        toast(on ? 'Stellar will check for updates when it starts' : 'Automatic update checks are off', 'ok');
+      } catch (e) {
+        el.setAttribute('aria-checked', String(!on));
+        motion.knob(el, !on);
+        toast(e.message, 'error');
+      }
+      applyUpdate();
+    },
   },
 };
 
@@ -65,7 +92,7 @@ function render(animate) {
   else if (r === 'library') views.library(root, app.state, app.ui);
   else if (r === 'trust') views.trust(root, app.state, app.ui);
   else if (r === 'activity') views.activity(root, app.state, app.ui);
-  else views.system(root, app.state, app.linkUp);
+  else views.system(root, app.state, app.linkUp, app.ui);
   // Restore the segmented thumbs without animating (they re-render).
   for (const seg of root.querySelectorAll('.segmented')) {
     const pressed = seg.querySelector('[aria-pressed="true"]');
@@ -202,6 +229,123 @@ function confirmRestart() {
   setTimeout(() => restart.focus(), 50);
 }
 
+// ── Updates ────────────────────────────────────────────────────────────
+// The daemon asks GitHub when it starts (unless turned off). The panel shows
+// a pill in the top bar while a newer version is out, a card once per
+// version, and the details in a dialog.
+
+async function refreshUpdate() {
+  try { app.update = await api.getUpdate(); } catch (_) { return; /* older daemon */ }
+  applyUpdate();
+  if (app.update.checking) setTimeout(refreshUpdate, 1500);
+}
+
+function applyUpdate() {
+  const u = app.update;
+  app.ui.update = u;
+  const available = !!(u && u.available && u.latest);
+  const pill = $('#update-pill');
+  pill.hidden = !available;
+  if (available) {
+    $('#update-pill-version').textContent = u.latest.version;
+    const label = `Stellar ${u.latest.version} is available`;
+    pill.setAttribute('aria-label', label);
+    pill.title = label;
+  }
+  const wantCard = available && !u.dismissed && !app.ui.updateCardClosed;
+  if (wantCard && !app.updateCard) showUpdateCard(u);
+  else if (!wantCard && app.updateCard) { motion.toastOut(app.updateCard); app.updateCard = null; }
+  if (app.route === 'system') render(false);
+}
+
+function showUpdateCard(u) {
+  const r = u.latest;
+  const later = h('button', { class: 'btn btn-ghost', onclick: async () => {
+    app.ui.updateCardClosed = true;
+    try { app.update = await api.post('/update/dismiss'); } catch (_) {}
+    applyUpdate();
+  } }, 'Later');
+  const view = h('button', { class: 'btn btn-primary', onclick: () => openUpdate() }, 'See update');
+  const card = h('aside', { class: 'update-card', 'aria-labelledby': 'update-card-title' },
+    h('p', { class: 'eyebrow' }, 'Update available'),
+    h('h2', { id: 'update-card-title' }, `Stellar ${r.version} is ready`),
+    h('p', {}, r.notes[0] || 'A new version of Stellar is out.'),
+    h('div', { class: 'actions' }, later, view));
+  $('#toasts').prepend(card);
+  motion.toastIn(card);
+  app.updateCard = card;
+}
+
+const INSTALL_STEPS = { downloading: 'Downloading…', verifying: 'Checking download…', starting: 'Opening installer…' };
+
+function openUpdate() {
+  const u = app.update;
+  if (!u || !u.latest) return;
+  const r = u.latest;
+  const scrim = $('#scrim'), modal = $('#modal');
+  const close = () => { motion.closeModal(scrim, modal); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape' && !busy) close(); };
+  let busy = false;
+  // The card has done its job once the details are open.
+  if (app.updateCard) { app.ui.updateCardClosed = true; applyUpdate(); }
+  const notes = h('a', { class: 'link-out', href: r.url, target: '_blank', rel: 'noopener' }, 'Release notes ↗');
+  const later = h('button', { class: 'btn btn-ghost', onclick: () => close() }, 'Not now');
+  const primary = u.installable
+    ? h('button', { class: 'btn btn-primary', onclick: () => install() }, 'Install update')
+    : h('a', { class: 'btn btn-primary', href: r.setup || r.url, target: '_blank', rel: 'noopener', onclick: () => close() },
+      r.setup ? 'Download installer' : 'Open release page');
+  const published = r.published ? new Date(r.published) : null;
+
+  async function install() {
+    busy = true;
+    primary.disabled = later.disabled = true;
+    primary.textContent = INSTALL_STEPS.downloading;
+    const poll = setInterval(async () => {
+      try {
+        const v = await api.getUpdate();
+        if (INSTALL_STEPS[v.installing]) primary.textContent = INSTALL_STEPS[v.installing];
+      } catch (_) {}
+    }, 600);
+    try {
+      await api.post('/update/install');
+      clearInterval(poll);
+      const ok = h('button', { class: 'btn btn-primary', onclick: () => close() }, 'OK');
+      mount(modal,
+        h('p', { class: 'eyebrow' }, 'Update'),
+        h('h2', { id: 'modal-title' }, 'The installer is open'),
+        h('p', {}, 'Follow it to finish. It closes Stellar when it starts updating; Steam keeps running, and everything Stellar added comes back when you open Stellar again.'),
+        h('div', { class: 'actions' }, ok));
+      busy = false;
+      setTimeout(() => ok.focus(), 50);
+    } catch (e) {
+      clearInterval(poll);
+      busy = false;
+      toast(e.message, 'error');
+      primary.disabled = later.disabled = false;
+      primary.textContent = 'Try again';
+    }
+  }
+
+  mount(modal,
+    h('p', { class: 'eyebrow' }, 'Update available'),
+    h('h2', { id: 'modal-title' }, `Stellar ${r.version} is ready`),
+    h('p', { class: 'versions' },
+      h('span', {}, `v${u.current}`), h('span', { class: 'arrow', 'aria-hidden': 'true' }, '→'),
+      h('b', {}, `v${r.version}`),
+      published && !isNaN(published) ? h('span', { class: 'when' }, `released ${published.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`) : null),
+    r.notes.length ? h('ul', { class: 'notes' }, r.notes.map((n) => h('li', {}, n))) : null,
+    h('p', { class: 'fineprint' }, u.installable
+      ? 'Stellar downloads the installer from GitHub, checks it against the release\'s checksum, then opens it. The installer closes Stellar while it updates. Steam keeps running, and your themes, plugins and settings stay as they are.'
+      : r.setup
+        ? 'Run the installer once it has downloaded. It closes Stellar while it updates, and your themes, plugins and settings stay as they are.'
+        : 'Download the installer from the release page and run it. Your themes, plugins and settings stay as they are.'),
+    h('div', { class: 'actions' }, notes, later, primary));
+  document.addEventListener('keydown', onKey);
+  scrim.onclick = (e) => { if (e.target === scrim && !busy) close(); };
+  motion.openModal(scrim, modal);
+  setTimeout(() => primary.focus(), 50);
+}
+
 // ── Toasts ─────────────────────────────────────────────────────────────
 
 function toast(text, tone = 'ok') {
@@ -320,6 +464,11 @@ async function main() {
   ready = true;
   // State events can be far apart while Stellar backs off; keep the Steam button current.
   setInterval(refreshSteam, 4000);
+  // The daemon's own check may still be running at boot; look again shortly.
+  $('#update-pill').addEventListener('click', () => openUpdate());
+  refreshUpdate();
+  setTimeout(refreshUpdate, 6000);
+  setInterval(refreshUpdate, 30 * 60 * 1000);
   render(false);
   const phase = app.state.status.phase.state;
   motion.boot({

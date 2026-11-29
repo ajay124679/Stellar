@@ -208,7 +208,38 @@ export function activity(root, state, ui) {
   );
 }
 
-export function system(root, state, linkUp) {
+function ago(secs) {
+  const m = Math.max(0, Math.round((Date.now() / 1000 - secs) / 60));
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const hrs = Math.round(m / 60);
+  return hrs < 48 ? `${hrs} h ago` : `${Math.round(hrs / 24)} days ago`;
+}
+
+function updates(state, ui) {
+  const u = ui.update;
+  if (!u) return null;
+  const latest = u.latest
+    ? h('span', { class: 'mono' }, `v${u.latest.version}`, u.available ? h('span', { class: 'new' }, ' · new') : h('span', { class: 'ok' }, ' · up to date'))
+    : (u.checking ? 'checking…' : 'not checked yet');
+  const sw = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(u.enabled), 'aria-labelledby': 'auto-update-label', 'aria-describedby': 'auto-update-hint', onclick: (e) => ui.setAutoUpdate(e.currentTarget) }, h('span', { class: 'knob' }));
+  return h('div', { class: 'section reveal' },
+    h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Updates')),
+    h('dl', { class: 'kv' },
+      kv('Installed', h('span', { class: 'mono' }, `v${u.current}`)),
+      kv('Latest', latest),
+      kv('Checked', u.checkedAt ? ago(u.checkedAt) : 'never'),
+      u.error ? kv('Last check', h('span', { class: 'err' }, u.error)) : null),
+    h('div', { class: 'setting' }, sw,
+      h('div', {},
+        h('div', { id: 'auto-update-label' }, 'Check for updates when Stellar starts'),
+        h('div', { id: 'auto-update-hint', class: 'hint' }, 'Asks GitHub for the latest release, at most every six hours. Nothing else is sent.'))),
+    h('div', { class: 'section-actions' },
+      h('button', { class: 'btn', disabled: u.checking || null, onclick: () => ui.checkUpdate() }, u.checking ? 'Checking…' : 'Check now'),
+      u.available ? h('button', { class: 'btn btn-primary', onclick: () => ui.openUpdate() }, `Update to v${u.latest.version}`) : null));
+}
+
+export function system(root, state, linkUp, ui = {}) {
   const st = state.status, ep = st.endpoint;
   mount(root, 
     h('p', { class: 'eyebrow reveal' }, 'Diagnostics'),
@@ -226,6 +257,7 @@ export function system(root, state, linkUp) {
         kv('Connections', h('span', { class: 'mono' }, String(st.connections))),
         state.home ? kv('Home', h('span', { class: 'mono' }, state.home)) : null,
         state.profile ? kv('Steam profile', h('span', { class: 'mono' }, state.profile)) : null)),
+    updates(state, ui),
     h('div', { class: 'section reveal' },
       h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Page classification'), h('span', { class: 'count' }, String(st.pages.length))),
       st.pages.length ? h('ul', { class: 'rows' }, st.pages.map((p) => h('li', { class: 'row' },

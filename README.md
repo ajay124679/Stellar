@@ -352,12 +352,18 @@ Stellar sticks to the look and feel of the Steam client, and these limits are bu
   marker file.
 * **No Valve systems.** It never touches Valve's servers, the store, market, trading,
   achievements or matchmaking, or anything near anti-cheat. **It never attaches to the
-  in-game overlay**, and plugins never run on web pages.
+  in-game overlay.** Plugins run on Steam's websites only when their manifest names them
+  (FACEIT Stats does, for Community profiles), and Stellar warns about it, because those
+  pages carry your login.
 * **No credentials.** Stellar never reads your login, tokens or cookies, and a plugin can
   only reach cookies if you grant it the `cookies` permission yourself.
-* **Local only.** It connects only to a debug endpoint on your own machine that proves it
-  is Steam. The panel's API binds to `127.0.0.1` behind a per-run token, with protection
-  against DNS rebinding and cross-site requests.
+* **Local, except where it says so.** It connects only to a debug endpoint on your own
+  machine that proves it is Steam. The panel's API binds to `127.0.0.1` behind a per-run
+  token, with protection against DNS rebinding and cross-site requests. Two things reach
+  the internet: plugins you gave the `network` permission, and the **update check**, which
+  asks GitHub for Stellar's latest release when the app starts, at most every six hours,
+  and sends nothing else. Turn it off in **System → Updates**, or with
+  `check-updates = false` in `config.toml`.
 
 > [!WARNING]
 > While Steam's debug port is open, **any program on your computer** can control Steam's
