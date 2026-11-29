@@ -15,6 +15,7 @@
 //! desired state into the minimal set of page updates. Unchanged packages
 //! hash to the same revision and are not touched.
 
+mod bundle;
 mod compile;
 mod config;
 mod library;

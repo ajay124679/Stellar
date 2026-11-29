@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use stellar_manifest::{FILE_NAME, Kind, Manifest, Warning};
 
+use crate::Config;
 use crate::paths::Paths;
 
 /// Per-file size cap. Real themes are tens of KiB.
@@ -118,6 +119,30 @@ impl Library {
             .find(|p| p.qualified_id() == qualified_id)
     }
 
+    /// Turn a package on or off in `cfg`. Turning on a full (`exclusive`)
+    /// theme turns every other full theme off. Returns the ids that changed,
+    /// the one asked for first.
+    pub fn set_enabled(&self, cfg: &mut Config, qualified_id: &str, on: bool) -> Vec<String> {
+        let mut changed = Vec::new();
+        if cfg.set_enabled(qualified_id, on) {
+            changed.push(qualified_id.to_owned());
+        }
+        if on && self.get(qualified_id).is_some_and(|p| p.manifest.exclusive) {
+            let others: Vec<String> = cfg
+                .enabled
+                .iter()
+                .filter(|id| *id != qualified_id)
+                .filter(|id| self.get(id).is_some_and(|p| p.manifest.exclusive))
+                .cloned()
+                .collect();
+            for id in others {
+                cfg.set_enabled(&id, false);
+                changed.push(id);
+            }
+        }
+        changed
+    }
+
     /// Accepts `theme:x`, `plugin:x`, or a bare `x` when unambiguous.
     pub fn resolve(&self, id: &str) -> Result<&Package, String> {
         if let Some(p) = self.get(id) {
@@ -178,6 +203,18 @@ fn load_package(
             return Err(format!("package files exceed {MAX_PACKAGE} bytes in total"));
         }
         let content = std::fs::read_to_string(&real).map_err(|e| format!("`{rel}`: {e}"))?;
+        // Stylesheets are injected as text: pull in their imports, images
+        // and fonts now, while their paths still mean something.
+        let content = if rel.to_ascii_lowercase().ends_with(".css") {
+            let (css, _) = crate::bundle::bundle_css(&root, rel, &content)?;
+            total += css.len() as u64 - len.min(css.len() as u64);
+            if total > MAX_PACKAGE {
+                return Err(format!("package files exceed {MAX_PACKAGE} bytes in total"));
+            }
+            css
+        } else {
+            content
+        };
         files.insert(rel.to_owned(), content);
     }
 

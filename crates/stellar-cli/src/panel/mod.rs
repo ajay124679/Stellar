@@ -394,7 +394,11 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
                 )
                 .await;
             }
-            let r = crate::steam::start(true).await;
+            let r = if req.query("fresh") == Some("1") {
+                crate::steam::restart().await
+            } else {
+                crate::steam::start(true).await
+            };
             STARTING.store(false, Ordering::SeqCst);
             match r {
                 Ok(outcome) => {

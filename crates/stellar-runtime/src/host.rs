@@ -88,6 +88,8 @@ pub struct PackageView {
     pub warnings: Vec<String>,
     pub findings: Vec<Finding>,
     pub dir: String,
+    /// A full theme: one at a time, best applied with a Steam restart.
+    pub exclusive: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -412,6 +414,7 @@ impl Loop {
                     warnings: p.warnings.iter().map(|w| w.0.clone()).collect(),
                     findings: plan.findings.get(&qid).cloned().unwrap_or_default(),
                     dir: p.dir.display().to_string(),
+                    exclusive: p.manifest.exclusive,
                 }
             })
             .collect();
@@ -450,13 +453,22 @@ impl Loop {
         let qid = lib.resolve(id)?.qualified_id();
         let path = self.cfg.paths.config_file();
         let mut cfg = Config::load(&path).map_err(|e| e.to_string())?;
-        if cfg.set_enabled(&qid, on) {
+        let changed = lib.set_enabled(&mut cfg, &qid, on);
+        if !changed.is_empty() {
             cfg.save(&path).map_err(|e| e.to_string())?;
-            self.log(
-                "stellar",
-                "info",
-                format!("{qid} {}", if on { "enabled" } else { "disabled" }),
-            );
+            for (i, id) in changed.iter().enumerate() {
+                let now_on = on && i == 0;
+                let why = if i == 0 {
+                    ""
+                } else {
+                    " (one full theme at a time)"
+                };
+                self.log(
+                    "stellar",
+                    "info",
+                    format!("{id} {}{why}", if now_on { "enabled" } else { "disabled" }),
+                );
+            }
         }
         self.apply();
         Ok(qid)

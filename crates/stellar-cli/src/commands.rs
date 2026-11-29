@@ -514,8 +514,16 @@ async fn set_enabled(paths: &Paths, id: &str, on: bool) -> Result {
     let qid = pkg.qualified_id();
     let path = paths.config_file();
     let mut cfg = load_config(paths)?;
-    let changed = cfg.set_enabled(&qid, on);
+    let all = lib.set_enabled(&mut cfg, &qid, on);
+    let changed = all.first() == Some(&qid);
     cfg.save(&path).map_err(|e| e.to_string())?;
+    for other in all.iter().skip(1) {
+        println!(
+            "{} {} disabled (one full theme at a time)",
+            ui::paint(HAZE, "○"),
+            ui::paint(SNOW, other)
+        );
+    }
     let verb = if on { "enabled" } else { "disabled" };
     println!(
         "{} {} {}",

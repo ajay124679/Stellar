@@ -104,7 +104,30 @@ pub async fn start(restart: bool) -> Result<Outcome, String> {
         }
         SteamState::NeedsRestart => {}
     }
-    spawn_detached(&discovery::shutdown_plan(root.as_deref()))?;
+    relaunch(root.as_deref(), &plan).await
+}
+
+/// Close Steam cleanly and open it again with debugging, whatever state it
+/// is in: switching full themes is cleanest on a fresh Steam window. The
+/// panel asks the user first.
+pub async fn restart() -> Result<Outcome, String> {
+    let snap = snapshot().await?;
+    let root = steam_root(&snap);
+    let plan = discovery::launch_plan(root.as_deref());
+    if !snap.is_running() {
+        spawn_detached(&plan)?;
+        return Ok(Outcome::Started {
+            command: plan.display(),
+        });
+    }
+    relaunch(root.as_deref(), &plan).await
+}
+
+async fn relaunch(
+    root: Option<&std::path::Path>,
+    plan: &discovery::LaunchPlan,
+) -> Result<Outcome, String> {
+    spawn_detached(&discovery::shutdown_plan(root))?;
     let deadline = Instant::now() + Duration::from_secs(45);
     while snapshot().await?.is_running() {
         if Instant::now() > deadline {
@@ -117,7 +140,7 @@ pub async fn start(restart: bool) -> Result<Outcome, String> {
     }
     // Steam's updater can hold files for a moment after the last process exits.
     tokio::time::sleep(Duration::from_secs(2)).await;
-    spawn_detached(&plan)?;
+    spawn_detached(plan)?;
     Ok(Outcome::Restarted {
         command: plan.display(),
     })

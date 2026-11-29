@@ -148,6 +148,8 @@ code, .code { font-family: var(--stellar-font-mono); font-size: 0.92em; color: v
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: var(--stellar-radius-full); font: 500 var(--stellar-text-2xs)/1 var(--stellar-font-mono); color: var(--stellar-text-secondary); border: 1px solid var(--stellar-line-strong); }
 .chip[data-risk="elevated"] { color: var(--stellar-caution); border-color: rgb(239 197 138 / 0.3); }
 .chip[data-risk="sensitive"] { color: var(--stellar-critical); border-color: rgb(239 143 159 / 0.35); }
+.chip[data-full] { color: var(--stellar-frost); border-color: rgb(159 216 255 / 0.4); background: rgb(159 216 255 / 0.08); }
+.pkg-note { max-width: var(--content); margin: 0 0 var(--stellar-space-4); font-size: var(--stellar-text-sm); color: var(--stellar-text-secondary); }
 .chip[data-state="active"] { color: var(--stellar-positive); border-color: rgb(127 220 196 / 0.3); }
 .chip[data-state="blocked"] { color: var(--stellar-caution); border-color: rgb(239 197 138 / 0.3); }
 .pkg-body { overflow: hidden; height: 0; }

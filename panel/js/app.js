@@ -42,6 +42,7 @@ const app = {
       try {
         await api.post(`/packages/${encodeURIComponent(pkg.id)}/${on ? 'enable' : 'disable'}`);
         toast(`${pkg.name} ${on ? 'enabled' : 'disabled'}`, 'ok');
+        if (pkg.exclusive) confirmFreshStart(pkg, on);
       } catch (e) {
         el.setAttribute('aria-checked', String(!on));
         motion.knob(el, !on);
@@ -344,6 +345,37 @@ function openUpdate() {
   scrim.onclick = (e) => { if (e.target === scrim && !busy) close(); };
   motion.openModal(scrim, modal);
   setTimeout(() => primary.focus(), 50);
+}
+
+// ── Full themes ────────────────────────────────────────────────────────
+// They rebuild Steam's layout, which only looks right on a fresh Steam
+// window, so switching one offers a restart.
+
+function confirmFreshStart(pkg, on) {
+  if (app.state?.status.phase.state !== 'connected') return; // Steam isn't open: it'll start fresh anyway
+  const scrim = $('#scrim'), modal = $('#modal');
+  const go = h('button', { class: 'btn btn-primary', onclick: async () => {
+    close();
+    app.ui.steamBusy = true;
+    try {
+      await api.post('/steam/start?fresh=1');
+      toast('Steam is restarting. Stellar reconnects on its own', 'ok');
+    } catch (e) { toast(e.message, 'error'); }
+    finally { app.ui.steamBusy = false; render(false); }
+  } }, 'Restart Steam');
+  const later = h('button', { class: 'btn btn-ghost', onclick: () => close() }, 'Later');
+  const close = () => { motion.closeModal(scrim, modal); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  mount(modal,
+    h('p', { class: 'eyebrow' }, 'Full theme'),
+    h('h2', { id: 'modal-title' }, on ? `Restart Steam to finish switching to ${pkg.name}?` : `Restart Steam to finish removing ${pkg.name}?`),
+    h('p', {}, 'Full themes rebuild Steam\'s layout, and Steam only lays itself out again on a fresh start. Stellar closes Steam the normal way and opens it again; downloads pick up where they left off.'),
+    h('p', {}, h('strong', {}, 'Save and quit any game you\'re playing first.')),
+    h('div', { class: 'actions' }, later, go));
+  document.addEventListener('keydown', onKey);
+  scrim.onclick = (e) => { if (e.target === scrim) close(); };
+  motion.openModal(scrim, modal);
+  setTimeout(() => go.focus(), 50);
 }
 
 // ── Toasts ─────────────────────────────────────────────────────────────

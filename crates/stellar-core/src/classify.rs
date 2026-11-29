@@ -308,7 +308,10 @@ mod tests {
 
     #[test]
     fn steams_web_views_count_only_for_web_pages() {
-        let mut community = t("Ada", "https://steamcommunity.com/profiles/76561198000000001/");
+        let mut community = t(
+            "Ada",
+            "https://steamcommunity.com/profiles/76561198000000001/",
+        );
         community.kind = "webview".into();
         assert!(injectable(&community, PageKind::Web));
         let mut ui = t("", "https://steamloopback.host/index.html");
@@ -317,6 +320,9 @@ mod tests {
         let mut worker = t("", "https://steamcommunity.com/");
         worker.kind = "service_worker".into();
         assert!(!injectable(&worker, PageKind::Web));
-        assert!(injectable(&t("Steam", "https://steamloopback.host/index.html"), PageKind::MainWindow));
+        assert!(injectable(
+            &t("Steam", "https://steamloopback.host/index.html"),
+            PageKind::MainWindow
+        ));
     }
 }

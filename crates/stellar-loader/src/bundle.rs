@@ -1,0 +1,417 @@
+//! Turning a theme's stylesheet into one self-contained piece of CSS.
+//!
+//! Stellar injects CSS as text, so a stylesheet's relative references would
+//! resolve against Steam's page, not the theme's folder. When a theme is
+//! loaded, its CSS is bundled:
+//!
+//! * `@import "./part.css";` (or `url(...)`) of a file inside the package is
+//!   replaced by that file's (bundled) contents, wrapped in `@media` when
+//!   the import names a media query;
+//! * `url(...)` of an image or font inside the package becomes a `data:`
+//!   URL;
+//! * comments are dropped.
+//!
+//! Remote URLs are left alone. Nothing outside the package directory is
+//! ever read (paths are resolved and checked), every file is size-limited,
+//! and import cycles and runaway nesting are refused. This is what lets
+//! larger themes, including ones ported from other theming tools, be split
+//! across files the way their authors wrote them.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+/// Largest single imported stylesheet or asset.
+const MAX_PART: u64 = 2 * 1024 * 1024;
+/// Largest bundle, after inlining.
+pub const MAX_BUNDLE: usize = 12 * 1024 * 1024;
+const MAX_DEPTH: usize = 16;
+
+/// Bundle the stylesheet `rel` (already read as `text`) of the package at
+/// `root` (canonical). Returns the bundled CSS and the extra files it read.
+pub fn bundle_css(root: &Path, rel: &str, text: &str) -> Result<(String, Vec<String>), String> {
+    let mut b = Bundler {
+        root,
+        stack: BTreeSet::new(),
+        read: Vec::new(),
+    };
+    let file = root.join(rel);
+    let css = b.bundle(&file, text, 0)?;
+    if css.len() > MAX_BUNDLE {
+        return Err(format!(
+            "`{rel}` bundles to {} bytes; the limit is {MAX_BUNDLE}",
+            css.len()
+        ));
+    }
+    Ok((css, b.read))
+}
+
+struct Bundler<'a> {
+    root: &'a Path,
+    /// Files being bundled right now, for cycle detection.
+    stack: BTreeSet<PathBuf>,
+    read: Vec<String>,
+}
+
+impl Bundler<'_> {
+    fn bundle(&mut self, file: &Path, text: &str, depth: usize) -> Result<String, String> {
+        if depth > MAX_DEPTH {
+            return Err("stylesheets are nested too deeply".into());
+        }
+        let dir = file.parent().unwrap_or(self.root).to_path_buf();
+        self.stack.insert(file.to_path_buf());
+        let css = strip_comments(text);
+        let mut out = String::with_capacity(css.len());
+        let bytes = css.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            let rest = &css[i..];
+            match bytes[i] {
+                b'"' | b'\'' => {
+                    let end = string_end(rest);
+                    out.push_str(&rest[..end]);
+                    i += end;
+                }
+                b'@' if starts_with_ci(rest, "@import") => {
+                    let end = rest.find(';').map_or(rest.len(), |e| e + 1);
+                    let stmt = &rest[..end];
+                    out.push_str(&self.import(&dir, stmt, depth)?);
+                    i += end;
+                }
+                b'u' | b'U' if starts_with_ci(rest, "url(") && !prev_is_ident(&css, i) => {
+                    let (target, end) = url_arg(rest);
+                    out.push_str(&self.asset(&dir, &rest[..end], target.trim())?);
+                    i += end;
+                }
+                _ => {
+                    let ch = rest.chars().next().unwrap_or(' ');
+                    out.push(ch);
+                    i += ch.len_utf8();
+                }
+            }
+        }
+        self.stack.remove(file);
+        Ok(out)
+    }
+
+    /// One `@import …;` statement: inlined when it names a package file.
+    fn import(&mut self, dir: &Path, stmt: &str, depth: usize) -> Result<String, String> {
+        let body = stmt["@import".len()..].trim().trim_end_matches(';').trim();
+        let (target, rest) = if starts_with_ci(body, "url(") {
+            let (t, end) = url_arg(body);
+            (
+                t.trim().trim_matches(['"', '\'']).to_owned(),
+                body[end..].trim(),
+            )
+        } else if body.starts_with(['"', '\'']) {
+            let end = string_end(body);
+            (
+                body[1..end.saturating_sub(1)].to_owned(),
+                body[end..].trim(),
+            )
+        } else {
+            return Ok(stmt.to_owned());
+        };
+        if !is_local(&target) {
+            return Ok(stmt.to_owned());
+        }
+        let path = self.resolve(dir, &target)?;
+        if self.stack.contains(&path) {
+            return Err(format!("`{target}` imports itself"));
+        }
+        let text = self.read_text(&path, &target)?;
+        let inner = self.bundle(&path, &text, depth + 1)?;
+        Ok(if rest.is_empty() {
+            inner
+        } else {
+            format!("@media {rest} {{\n{inner}\n}}")
+        })
+    }
+
+    /// One `url(…)`: a package image or font becomes a data URL.
+    fn asset(&mut self, dir: &Path, original: &str, raw: &str) -> Result<String, String> {
+        let target = raw.trim_matches(['"', '\'']);
+        if !is_local(target) {
+            return Ok(original.to_owned());
+        }
+        // Fragments (`icons.svg#gear`) and queries don't change the file.
+        let file_part = target.split(['#', '?']).next().unwrap_or(target);
+        let Some(mime) = mime_for(file_part) else {
+            return Ok(original.to_owned());
+        };
+        let path = self.resolve(dir, file_part)?;
+        let len = path
+            .metadata()
+            .map_err(|e| format!("`{target}`: {e}"))?
+            .len();
+        if len > MAX_PART {
+            return Err(format!(
+                "`{target}` is {len} bytes; the limit is {MAX_PART}"
+            ));
+        }
+        let bytes = std::fs::read(&path).map_err(|e| format!("`{target}`: {e}"))?;
+        self.note(&path);
+        Ok(format!("url(\"data:{mime};base64,{}\")", base64(&bytes)))
+    }
+
+    fn resolve(&self, dir: &Path, target: &str) -> Result<PathBuf, String> {
+        let real = dir
+            .join(target)
+            .canonicalize()
+            .map_err(|e| format!("`{target}`: {e}"))?;
+        if !real.starts_with(self.root) {
+            return Err(format!("`{target}` resolves outside the package directory"));
+        }
+        Ok(real)
+    }
+
+    fn read_text(&mut self, path: &Path, target: &str) -> Result<String, String> {
+        let len = path
+            .metadata()
+            .map_err(|e| format!("`{target}`: {e}"))?
+            .len();
+        if len > MAX_PART {
+            return Err(format!(
+                "`{target}` is {len} bytes; the limit is {MAX_PART}"
+            ));
+        }
+        let text = std::fs::read_to_string(path).map_err(|e| format!("`{target}`: {e}"))?;
+        self.note(path);
+        Ok(text.trim_start_matches('\u{feff}').to_owned())
+    }
+
+    fn note(&mut self, path: &Path) {
+        if let Ok(rel) = path.strip_prefix(self.root) {
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            if !self.read.contains(&rel) {
+                self.read.push(rel);
+            }
+        }
+    }
+}
+
+/// A reference into the package: not a URL with a scheme, not absolute,
+/// not a fragment-only reference.
+fn is_local(target: &str) -> bool {
+    !(target.is_empty()
+        || target.starts_with('/')
+        || target.starts_with('#')
+        || target.contains("://")
+        || target.starts_with("data:")
+        || target.starts_with("//"))
+}
+
+fn mime_for(file: &str) -> Option<&'static str> {
+    let ext = file.rsplit('.').next()?.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        _ => return None,
+    })
+}
+
+fn starts_with_ci(s: &str, prefix: &str) -> bool {
+    s.len() >= prefix.len() && s.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+}
+
+/// `url(` preceded by an identifier character is something else
+/// (`--my-url(`, a function name ending in "url").
+fn prev_is_ident(css: &str, i: usize) -> bool {
+    css[..i]
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Length of the string literal at the start of `s` (quotes included).
+fn string_end(s: &str) -> usize {
+    let quote = s.as_bytes()[0];
+    let b = s.as_bytes();
+    let mut i = 1;
+    while i < b.len() {
+        match b[i] {
+            b'\\' => i += 2,
+            c if c == quote => return i + 1,
+            b'\n' => return i,
+            _ => i += 1,
+        }
+    }
+    b.len()
+}
+
+/// The argument of `url(…)` at the start of `s`, and where it ends.
+fn url_arg(s: &str) -> (&str, usize) {
+    let inner = &s[4..];
+    let t = inner.trim_start();
+    let lead = inner.len() - t.len();
+    if t.starts_with(['"', '\'']) {
+        let end = string_end(t);
+        let close = t[end..].find(')').map_or(t.len(), |c| end + c);
+        (&t[..end], 4 + lead + close + 1)
+    } else {
+        let close = t.find(')').unwrap_or(t.len());
+        (&t[..close], 4 + lead + (close + 1).min(t.len()))
+    }
+}
+
+/// Drop `/* … */` comments, leaving strings intact.
+fn strip_comments(css: &str) -> String {
+    let b = css.as_bytes();
+    let mut out = String::with_capacity(css.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'"' | b'\'' => {
+                let end = i + string_end(&css[i..]);
+                out.push_str(&css[i..end]);
+                i = end;
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                i = css[i + 2..].find("*/").map_or(b.len(), |e| i + 2 + e + 2);
+            }
+            _ => {
+                let ch = css[i..].chars().next().unwrap_or(' ');
+                out.push(ch);
+                i += ch.len_utf8();
+            }
+        }
+    }
+    out
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pkg(files: &[(&str, &[u8])]) -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        for (path, body) in files {
+            let p = d.path().join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, body).unwrap();
+        }
+        d
+    }
+
+    fn run(d: &tempfile::TempDir, rel: &str) -> Result<(String, Vec<String>), String> {
+        let root = d.path().canonicalize().unwrap();
+        let text = std::fs::read_to_string(root.join(rel)).unwrap();
+        bundle_css(&root, rel, &text)
+    }
+
+    #[test]
+    fn inlines_imports_and_assets_relative_to_each_file() {
+        let d = pkg(&[
+            ("theme.css", b"/* top */\n@import url(\"./parts/a.css\");\n@import 'parts/b.css' screen and (min-width: 600px);\nbody { color: red }"),
+            ("parts/a.css", b"\xef\xbb\xbf.a { background: url(../img/dot.svg) } /* gone */"),
+            ("parts/b.css", b".b { font: 1px x; src: url('fonts/x.woff2') format('woff2') }"),
+            ("parts/fonts/x.woff2", b"wf"),
+            ("img/dot.svg", b"<svg/>"),
+        ]);
+        let (css, read) = run(&d, "theme.css").unwrap();
+        assert!(
+            !css.contains("top") && !css.contains("gone") && !css.contains("@import"),
+            "{css}"
+        );
+        assert!(
+            css.contains(".a { background: url(\"data:image/svg+xml;base64,PHN2Zy8+\") }"),
+            "{css}"
+        );
+        assert!(
+            css.contains("@media screen and (min-width: 600px) {\n.b"),
+            "{css}"
+        );
+        assert!(
+            css.contains("url(\"data:font/woff2;base64,d2Y=\") format('woff2')"),
+            "{css}"
+        );
+        assert!(css.ends_with("body { color: red }"));
+        assert_eq!(
+            read,
+            vec![
+                "parts/a.css",
+                "img/dot.svg",
+                "parts/b.css",
+                "parts/fonts/x.woff2"
+            ]
+        );
+    }
+
+    #[test]
+    fn leaves_remote_and_special_references_alone() {
+        let d = pkg(&[(
+            "t.css",
+            b"@import url(https://fonts.example/x.css);\n.a{background:url(data:image/png;base64,AA==)}\n.b{mask:url(#m)}\n.c{content:\"url(x.svg)\"}\n.d{--my-url(x)}",
+        )]);
+        let (css, read) = run(&d, "t.css").unwrap();
+        assert!(css.contains("@import url(https://fonts.example/x.css);"));
+        assert!(css.contains("url(data:image/png;base64,AA==)") && css.contains("url(#m)"));
+        assert!(css.contains("\"url(x.svg)\""));
+        assert!(read.is_empty());
+    }
+
+    #[test]
+    fn refuses_escapes_cycles_and_missing_files() {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.css"), "x").unwrap();
+        let d = pkg(&[("t.css", b"")]);
+        let escape = format!(
+            "@import \"{}\";",
+            outside.path().join("secret.css").display()
+        );
+        std::fs::write(d.path().join("t.css"), &escape).unwrap();
+        // An absolute path isn't "local", so it's left as written, never read.
+        assert_eq!(run(&d, "t.css").unwrap().1, Vec::<String>::new());
+
+        std::fs::write(d.path().join("t.css"), "@import '../x.css';").unwrap();
+        assert!(run(&d, "t.css").is_err());
+
+        let d = pkg(&[
+            ("a.css", b"@import 'b.css';"),
+            ("b.css", b"@import 'a.css';"),
+        ]);
+        assert!(run(&d, "a.css").unwrap_err().contains("imports itself"));
+
+        let d = pkg(&[("a.css", b".x{background:url(missing.png)}")]);
+        assert!(run(&d, "a.css").is_err());
+    }
+
+    #[test]
+    fn base64_matches_the_standard() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+}

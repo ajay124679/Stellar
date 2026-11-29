@@ -57,6 +57,15 @@ pub fn compile_themes(lib: &Library, cfg: &Config) -> Vec<InjectionSet> {
         .filter_map(|id| lib.get(id))
         .filter(|p| p.manifest.kind == Kind::Theme)
         .collect();
+    // One full theme at a time: if a hand-edited config enables several,
+    // the last one wins.
+    let last_full = themes.iter().rposition(|p| p.manifest.exclusive);
+    let themes: Vec<&Package> = themes
+        .into_iter()
+        .enumerate()
+        .filter(|(i, p)| !p.manifest.exclusive || Some(*i) == last_full)
+        .map(|(_, p)| p)
+        .collect();
 
     let mut sets = Vec::new();
     if cfg.design_tokens && !themes.is_empty() {

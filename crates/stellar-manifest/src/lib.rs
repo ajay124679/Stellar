@@ -89,6 +89,11 @@ pub struct Manifest {
     pub compat: Compat,
     #[serde(default)]
     pub inject: Vec<InjectBlock>,
+    /// A full theme: it redesigns Steam's whole interface, so only one
+    /// exclusive theme is on at a time, and switching works best with a
+    /// Steam restart. Themes only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exclusive: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -243,6 +248,11 @@ impl Manifest {
                 "tested on Steam UI profile(s) {}; current is {steam_profile} — selectors may be stale",
                 self.compat.steam_profiles.join(", ")
             )));
+        }
+        if self.exclusive && self.kind != Kind::Theme {
+            w.push(Warning(
+                "`exclusive` applies to themes only; it has no effect on a plugin".into(),
+            ));
         }
         if self.kind == Kind::Theme && !self.permissions.is_empty() {
             w.push(Warning(

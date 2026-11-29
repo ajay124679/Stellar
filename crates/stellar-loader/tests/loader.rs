@@ -251,3 +251,64 @@ async fn watcher_fires_once_per_burst_and_ignores_state() {
         .unwrap()
         .unwrap();
 }
+
+#[test]
+fn one_full_theme_at_a_time() {
+    let (_d, paths) = home();
+    for id in ["space", "aero"] {
+        let dir = paths.themes().join(id);
+        write(
+            &dir.join("stellar.toml"),
+            &format!(
+                "manifest = 1\nid = \"{id}\"\nkind = \"theme\"\nname = \"{id}\"\nversion = \"1.0.0\"\nexclusive = true\n\n[[inject]]\ntargets = [\"main-window\"]\ncss = [\"main.css\"]\n"
+            ),
+        );
+        write(&dir.join("main.css"), &format!(".{id} {{}}"));
+    }
+    theme(&paths, "frost", r#"["main-window"]"#, ".frost{}");
+    let lib = Library::scan(&paths, "x");
+    let mut cfg = Config::default();
+    for id in ["theme:frost", "theme:space"] {
+        lib.set_enabled(&mut cfg, id, true);
+    }
+    // Turning on another full theme turns the first one off, and only it.
+    let changed = lib.set_enabled(&mut cfg, "theme:aero", true);
+    assert_eq!(changed, vec!["theme:aero", "theme:space"]);
+    assert_eq!(cfg.enabled, vec!["theme:frost", "theme:aero"]);
+
+    // A hand-edited config with two full themes: the last one wins.
+    cfg.enabled = vec![
+        "theme:aero".into(),
+        "theme:frost".into(),
+        "theme:space".into(),
+    ];
+    let ids: Vec<String> = compile_themes(&lib, &cfg)
+        .into_iter()
+        .map(|s| s.id)
+        .collect();
+    assert!(ids.iter().any(|i| i.contains("frost")) && ids.iter().any(|i| i.contains("space")));
+    assert!(!ids.iter().any(|i| i.contains("aero")), "{ids:?}");
+}
+
+#[test]
+fn theme_css_is_bundled_with_its_imports_and_assets() {
+    let (_d, paths) = home();
+    theme(
+        &paths,
+        "split",
+        r#"["main-window"]"#,
+        "@import './parts/nav.css';\n.b{}",
+    );
+    write(
+        &paths.themes().join("split/parts/nav.css"),
+        ".nav{mask:url(../icons/x.svg)}",
+    );
+    write(&paths.themes().join("split/icons/x.svg"), "<svg/>");
+    let lib = Library::scan(&paths, "x");
+    let css = &lib.get("theme:split").unwrap().files["main.css"];
+    assert!(
+        css.contains(".nav{mask:url(\"data:image/svg+xml;base64,PHN2Zy8+\")}")
+            && css.ends_with(".b{}"),
+        "{css}"
+    );
+}
