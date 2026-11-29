@@ -221,17 +221,31 @@ pub async fn open_page(conn: &Connection, url: &str) -> (TargetId, Session) {
         .await
         .unwrap();
     let session = conn.attach(&created.target_id).await.unwrap();
-    wait_ready(&session).await;
+    // A new tab starts on about:blank, which is already "complete" with a
+    // body; wait for the requested document itself, or a test can act on the
+    // blank page just before the real one replaces it.
+    wait_until(
+        &session,
+        &format!(
+            "location.href.startsWith({}) && document.readyState === 'complete' && !!document.body",
+            serde_json::Value::String(url.to_owned())
+        ),
+    )
+    .await;
     (created.target_id, session)
 }
 
 pub async fn wait_ready(session: &Session) {
+    wait_until(
+        session,
+        "document.readyState === 'complete' && !!document.body",
+    )
+    .await;
+}
+
+async fn wait_until(session: &Session, condition: &str) {
     for _ in 0..200 {
-        if let Ok(r) = session
-            .call(&runtime::Evaluate::value(
-                "document.readyState === 'complete' && !!document.body",
-            ))
-            .await
+        if let Ok(r) = session.call(&runtime::Evaluate::value(condition)).await
             && r.result.value == Some(serde_json::Value::Bool(true))
         {
             return;
