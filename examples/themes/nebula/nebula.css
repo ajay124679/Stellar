@@ -1,0 +1,40 @@
+/*
+ * Nebula — colour-grades the whole window instead of restyling individual
+ * components, so it needs no Steam class names and survives UI updates.
+ *
+ * Technique: a fixed, click-through layer above everything, blended with
+ * `soft-light`. Light areas pick up violet/blue, dark areas deepen; text
+ * contrast is preserved. Uses html::after (other example themes avoid it).
+ *
+ * Tunable: --nebula-tint (0–0.8, default 0.5), set by the Theme Tuner plugin.
+ */
+html[data-stellar-themes~="nebula"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483642; /* theme overlays: 2147483640–42; plugin UI sits above */
+  pointer-events: none;
+  background:
+    radial-gradient(110% 85% at 88% -5%, rgb(138 124 240 / 0.95), transparent 62%),
+    radial-gradient(95% 80% at -5% 105%, rgb(91 124 250 / 0.85), transparent 58%),
+    linear-gradient(160deg, #1a1440, #0b1a3a);
+  mix-blend-mode: soft-light;
+  opacity: var(--nebula-tint, 0.5);
+}
+
+html[data-stellar-themes~="nebula"] ::selection {
+  background: rgb(138 124 240 / 0.38);
+  color: inherit;
+}
+
+html[data-stellar-themes~="nebula"] {
+  accent-color: #a89cff;
+  caret-color: #a89cff;
+  scrollbar-color: rgb(168 156 255 / 0.4) transparent;
+}
+
+html[data-stellar-themes~="nebula"] :focus-visible {
+  outline: 1px solid #a89cff !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(138 124 240 / 0.16);
+}

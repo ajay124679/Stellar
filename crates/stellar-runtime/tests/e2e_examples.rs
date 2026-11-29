@@ -1,0 +1,292 @@
+//! Every example theme and plugin, enabled together, in a live Chromium
+//! standing in for Steam, then driven the way a person would use them.
+
+#![allow(clippy::unwrap_used)]
+
+use std::path::Path;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use stellar_core::{IdentityPolicy, LocatorConfig, SupervisorConfig};
+use stellar_loader::{Config, Paths};
+use stellar_runtime::{Host, HostConfig, RouteTable};
+use stellar_testkit::{self as kit, Browser, Fixtures, require_chrome};
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        std::fs::copy(e.path(), to.join(e.file_name())).unwrap();
+    }
+}
+
+fn examples() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+}
+
+/// Evaluate in the page's main world and parse a JSON string result.
+async fn probe(page: &stellar_core::cdp::Session, expr: &str) -> Value {
+    let v = kit::eval(page, &format!("JSON.stringify(({expr}))")).await;
+    serde_json::from_str(v.as_str().unwrap_or("null")).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn all_examples_work_together() {
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+
+    let mut ids = Vec::new();
+    for kind in ["themes", "plugins"] {
+        for e in std::fs::read_dir(examples().join(kind)).unwrap() {
+            let dir = e.unwrap().path();
+            let id = dir.file_name().unwrap().to_string_lossy().into_owned();
+            copy_dir(&dir, &paths.home.join(kind).join(&id));
+            ids.push(format!("{}:{id}", &kind[..kind.len() - 1]));
+        }
+    }
+    let cfg = Config {
+        enabled: ids.clone(),
+        design_tokens: true,
+        ..Config::default()
+    };
+    cfg.save(&paths.config_file()).unwrap();
+
+    // Pre-seed storage: a tuned Nebula, and a break reminder due almost at once.
+    let storage = paths.state().join("storage");
+    std::fs::create_dir_all(&storage).unwrap();
+    std::fs::write(
+        storage.join("theme-tuner.json"),
+        r#"{"values":{"--nebula-tint":0.5}}"#,
+    )
+    .unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    std::fs::write(
+        storage.join("break-reminder.json"),
+        format!(r#"{{"state":{{"intervalMin":0.01,"sessionStart":{now},"lastSeen":{now}}}}}"#),
+    )
+    .unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, page) = kit::open_page(&test, &fixtures.url("/library")).await;
+
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable {
+            library: "/library".into(),
+            game: r"/library/app/(\d+)".into(),
+        },
+        watch: false,
+        debounce: Duration::from_millis(100),
+    })
+    .unwrap();
+
+    // Everything loads and is active.
+    let mut watch = host.watch_state();
+    let state = tokio::time::timeout(
+        Duration::from_secs(10),
+        watch.wait_for(|s| s.generation > 0),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .clone();
+    assert!(state.errors.is_empty(), "{:?}", state.errors);
+    assert_eq!(state.packages.len(), ids.len());
+    for p in &state.packages {
+        assert_eq!(p.state, "active", "{} is {}", p.id, p.state);
+    }
+    kit::eventually(
+        &page,
+        "document.querySelectorAll('[data-stellar-plugin]').length",
+        json!(5),
+    )
+    .await;
+
+    // ── Themes ──
+    let themes = probe(
+        &page,
+        "(document.documentElement.dataset.stellarThemes || '').split(' ').sort()",
+    )
+    .await;
+    assert_eq!(
+        themes,
+        json!([
+            "glacier",
+            "instant",
+            "nebula",
+            "noir",
+            "snowfall",
+            "system-type"
+        ])
+    );
+    let look = probe(&page, r#"{
+        nebula: [getComputedStyle(document.documentElement, '::after').mixBlendMode, getComputedStyle(document.documentElement, '::after').opacity],
+        noir: getComputedStyle(document.documentElement, '::before').mixBlendMode,
+        snow: [getComputedStyle(document.body, '::before').animationName, getComputedStyle(document.body, '::after').animationName],
+        snowStilledByInstant: getComputedStyle(document.body, '::before').animationDuration,
+        font: getComputedStyle(document.body).fontFamily.split(',')[0],
+    }"#)
+    .await;
+    assert_eq!(
+        look["nebula"],
+        json!(["soft-light", "0.5"]),
+        "Nebula blends, with Theme Tuner's stored tint"
+    );
+    assert_eq!(look["noir"], "saturation");
+    assert_eq!(
+        look["snow"],
+        json!(["stellar-snowfall-far", "stellar-snowfall-near"])
+    );
+    assert_eq!(
+        look["snowStilledByInstant"], "1e-05s",
+        "Instant overrides every animation, as documented"
+    );
+    assert_eq!(look["font"], "system-ui");
+
+    // ── Command Palette: Ctrl+K, type, Enter → clicks the real button ──
+    let sr = "document.querySelector('[data-stellar-plugin=\"command-palette\"]').shadowRoot";
+    kit::eval(&page, "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true })); true").await;
+    kit::eventually(
+        &page,
+        &format!("{sr}.querySelector('.scrim').classList.contains('open')"),
+        json!(true),
+    )
+    .await;
+    kit::eval(&page, &format!("const i = {sr}.querySelector('input'); i.value = 'instgam'; i.dispatchEvent(new Event('input')); true")).await;
+    kit::eventually(
+        &page,
+        &format!("{sr}.querySelector('li .label') && {sr}.querySelector('li .label').textContent"),
+        json!("Install Game"),
+    )
+    .await;
+    kit::eval(&page, &format!("{sr}.querySelector('input').dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true }})); true")).await;
+    kit::eventually(
+        &page,
+        "document.getElementById('install').dataset.clicked || null",
+        json!("yes"),
+    )
+    .await;
+    assert_eq!(
+        kit::eval(
+            &page,
+            &format!("{sr}.querySelector('.scrim').classList.contains('open')")
+        )
+        .await,
+        json!(false)
+    );
+    for _ in 0..40 {
+        if std::fs::read_to_string(storage.join("command-palette.json"))
+            .is_ok_and(|s| s.contains("Install Game"))
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(
+        std::fs::read_to_string(storage.join("command-palette.json"))
+            .unwrap()
+            .contains("Install Game"),
+        "recent picks persist"
+    );
+
+    // ── Field Notes: Alt+N, type, saved; game pages get their own notes ──
+    let notes = "document.querySelector('[data-stellar-plugin=\"field-notes\"]').shadowRoot";
+    kit::eval(&page, "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', altKey: true, bubbles: true })); true").await;
+    kit::eventually(
+        &page,
+        &format!("{notes}.querySelector('aside').classList.contains('open')"),
+        json!(true),
+    )
+    .await;
+    kit::eval(&page, &format!("const t = {notes}.querySelector('textarea'); t.value = 'Remember the cake'; t.dispatchEvent(new Event('input')); true")).await;
+    for _ in 0..60 {
+        if std::fs::read_to_string(storage.join("field-notes.json"))
+            .is_ok_and(|s| s.contains("Remember the cake"))
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let saved: Value =
+        serde_json::from_str(&std::fs::read_to_string(storage.join("field-notes.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved["notes:general"], "Remember the cake");
+    kit::eval(&page, "history.pushState({}, '', '/library/app/730'); true").await;
+    let editor = format!(
+        "[{notes}.querySelector('.title').textContent, {notes}.querySelector('textarea').value, {notes}.querySelector('textarea').readOnly]"
+    );
+    kit::eventually(&page, &editor, json!(["App 730", "", false])).await;
+    kit::eval(&page, "history.pushState({}, '', '/library'); true").await;
+    kit::eventually(
+        &page,
+        &editor,
+        json!(["General", "Remember the cake", false]),
+    )
+    .await;
+
+    // ── Break Reminder: due almost immediately with the seeded interval ──
+    kit::eventually(&page, "document.querySelector('[data-stellar-plugin=\"break-reminder\"]').shadowRoot.querySelector('.toast').classList.contains('show')", json!(true)).await;
+
+    // ── Theme Tuner: stored value applied; Alt+T shows controls for the active themes ──
+    assert_eq!(
+        kit::eval(
+            &page,
+            "document.documentElement.style.getPropertyValue('--nebula-tint')"
+        )
+        .await,
+        json!("0.5")
+    );
+    kit::eval(&page, "window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', code: 'KeyT', altKey: true, bubbles: true })); true").await;
+    kit::eventually(&page, "document.querySelector('[data-stellar-plugin=\"theme-tuner\"]').shadowRoot.querySelectorAll('input[type=range]').length", json!(3)).await;
+
+    // No plugin threw.
+    let errors: Vec<_> = host
+        .state()
+        .logs
+        .into_iter()
+        .filter(|l| l.level == "error")
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+
+    // ── Disable everything: the page is left exactly as it was ──
+    Config {
+        enabled: vec![],
+        ..cfg
+    }
+    .save(&paths.config_file())
+    .unwrap();
+    host.reload();
+    kit::eventually(
+        &page,
+        "document.querySelectorAll('[data-stellar-plugin], style[data-stellar]').length",
+        json!(0),
+    )
+    .await;
+    let after = probe(
+        &page,
+        r#"{
+        themes: document.documentElement.hasAttribute('data-stellar-themes'),
+        vars: document.documentElement.style.length,
+        overlay: getComputedStyle(document.documentElement, '::after').content,
+        font: getComputedStyle(document.body).fontFamily.split(',')[0],
+    }"#,
+    )
+    .await;
+    assert_eq!(after["themes"], false);
+    assert_eq!(after["vars"], 0, "Theme Tuner removed its variables");
+    assert_eq!(after["overlay"], "none");
+    assert_ne!(after["font"], "system-ui");
+    host.shutdown().await;
+}

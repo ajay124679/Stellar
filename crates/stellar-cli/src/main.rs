@@ -63,10 +63,16 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Enable a theme or plugin (`theme:id`, `plugin:id`, or an unambiguous id).
-    Enable { id: String },
-    /// Disable a theme or plugin.
-    Disable { id: String },
+    /// Enable themes or plugins (`theme:id`, `plugin:id`, or unambiguous ids).
+    Enable {
+        #[arg(required = true)]
+        ids: Vec<String>,
+    },
+    /// Disable themes or plugins.
+    Disable {
+        #[arg(required = true)]
+        ids: Vec<String>,
+    },
     /// Show a package's manifest, permissions and code findings.
     Inspect {
         id: String,

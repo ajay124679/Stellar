@@ -1,0 +1,16 @@
+manifest = 1
+id = "instant"
+kind = "theme"
+name = "Instant"
+version = "0.1.0"
+authors = ["Stellar contributors"]
+description = "Makes Steam feel snappier by removing UI transitions and animations everywhere. Also stills other animated themes (that is the point)."
+license = "MIT"
+
+[compat]
+stellar = "^0.1"
+steam-profiles = ["steam-react-2023"]
+
+[[inject]]
+targets = ["*"]
+css = ["instant.css"]

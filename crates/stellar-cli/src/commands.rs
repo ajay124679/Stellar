@@ -26,8 +26,8 @@ pub async fn dispatch(cli: Cli) -> Result {
     match &cli.command {
         Command::Status { json } => status(&cli, &paths, *json).await,
         Command::List { json } => list(&paths, *json),
-        Command::Enable { id } => set_enabled(&paths, id, true).await,
-        Command::Disable { id } => set_enabled(&paths, id, false).await,
+        Command::Enable { ids } => set_many(&paths, ids, true).await,
+        Command::Disable { ids } => set_many(&paths, ids, false).await,
         Command::Inspect { id, json } => inspect(&paths, id, *json),
         Command::Grant {
             id,
@@ -472,6 +472,26 @@ fn list(paths: &Paths, json: bool) -> Result {
         }
     }
     Ok(())
+}
+
+/// Enable/disable several packages; reports each, fails if any failed.
+async fn set_many(paths: &Paths, ids: &[String], on: bool) -> Result {
+    let mut failed = 0;
+    for id in ids {
+        if let Err(e) = set_enabled(paths, id, on).await {
+            ui::error(&e);
+            failed += 1;
+        }
+    }
+    if failed > 0 {
+        Err(format!(
+            "{failed} of {} could not be {}",
+            ids.len(),
+            if on { "enabled" } else { "disabled" }
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 async fn set_enabled(paths: &Paths, id: &str, on: bool) -> Result {

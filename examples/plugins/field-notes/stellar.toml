@@ -1,0 +1,16 @@
+manifest = 1
+id = "field-notes"
+kind = "plugin"
+name = "Field Notes"
+version = "0.1.0"
+authors = ["Stellar contributors"]
+description = "Alt+N opens a notes panel. Notes follow what you're looking at: each game page gets its own, everything else shares a general page. Saved as you type."
+license = "MIT"
+permissions = ["dom-write", "storage"]
+
+[compat]
+stellar = "^0.1"
+
+[[inject]]
+targets = ["main-window", "big-picture"]
+js = ["notes.js"]

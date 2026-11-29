@@ -7,7 +7,7 @@
 
 const host = document.createElement('div');
 host.setAttribute('data-stellar-plugin', 'session-clock');
-host.style.cssText = 'position:fixed;right:14px;bottom:12px;z-index:2147483000;pointer-events:auto';
+host.style.cssText = 'position:fixed;right:14px;bottom:12px;z-index:2147483645;pointer-events:auto';
 const root = host.attachShadow({ mode: 'closed' });
 root.innerHTML = `
   <style>

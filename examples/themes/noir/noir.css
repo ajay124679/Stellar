@@ -1,0 +1,36 @@
+/*
+ * Noir — removes colour from the whole window.
+ *
+ * A white layer blended with `saturation` takes the saturation of white (0)
+ * and keeps the page's hue-less luminance: a true greyscale that costs one
+ * composited layer, needs no class names, and leaves layout untouched.
+ * Uses html::before (other example themes avoid it).
+ *
+ * Tunable: --noir-strength (0–1, default 1), set by the Theme Tuner plugin.
+ */
+html[data-stellar-themes~="noir"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483641; /* theme overlays: 2147483640–42; plugin UI sits above */
+  pointer-events: none;
+  background: #fff;
+  mix-blend-mode: saturation;
+  opacity: var(--noir-strength, 1);
+}
+
+html[data-stellar-themes~="noir"] {
+  accent-color: #e6e6e6;
+  caret-color: #fff;
+  scrollbar-color: rgb(255 255 255 / 0.28) transparent;
+}
+
+html[data-stellar-themes~="noir"] ::selection {
+  background: rgb(255 255 255 / 0.85);
+  color: #000;
+}
+
+html[data-stellar-themes~="noir"] :focus-visible {
+  outline: 1px solid #fff !important;
+  outline-offset: 2px;
+}

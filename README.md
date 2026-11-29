@@ -49,19 +49,11 @@ stellar launch
 plugin, enable them, and start Stellar:
 
 ```bash
-stellar add examples/themes/glacier
+for d in examples/themes/* examples/plugins/*; do stellar add "$d"; done
 ```
 
 ```bash
-stellar add examples/plugins/session-clock
-```
-
-```bash
-stellar enable glacier
-```
-
-```bash
-stellar enable session-clock
+stellar enable nebula snowfall command-palette field-notes theme-tuner
 ```
 
 ```bash
@@ -86,6 +78,14 @@ stellar doctor
 | `stellar add <dir>` | Validate a package folder and install it |
 | `stellar new theme\|plugin <id>` | Scaffold a package |
 | `stellar launch` / `doctor` | Start Steam with debugging / diagnose every step |
+
+**Included examples** ([catalogue](examples/README.md)):
+
+* **Themes:** Glacier, Nebula (a deep-space colour grade), Noir (monochrome), Snowfall
+  (pure-CSS snow), Instant (no UI animation), System Type (your OS font).
+* **Plugins:** Command Palette (`Ctrl+K` to search and activate anything), Field Notes
+  (`Alt+N`, per-game notes), Break Reminder, Theme Tuner (`Alt+T`, live sliders for the
+  themes), Session Clock.
 
 Writing your own: **[themes](docs/THEMES.md)** · **[plugins](docs/PLUGINS.md)**.
 
