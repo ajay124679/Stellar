@@ -42,7 +42,9 @@ They combine. Try Nebula + Snowfall + Glacier, or Noir + System Type.
 | **Theme Tuner** | `Alt+T` | Live sliders for Nebula's tint, Noir's strength and Snowfall's density. Only shows controls for active themes | dom-write, storage |
 | **Session Clock** | — | Time and session length in the library corner. Click to switch 12/24h | dom-write, storage |
 
-![Command Palette open over Nebula, searching for "col"](../docs/media/example-command-palette.webp)
+| | |
+|---|---|
+| ![Command Palette open over Nebula, searching for "col"](../docs/media/example-command-palette.webp) | ![Field Notes holding a note, with the Theme Tuner open at bottom left](../docs/media/example-notes-tuner.webp) |
 
 None of them need sensitive permissions, use the network, or read cookies.
 

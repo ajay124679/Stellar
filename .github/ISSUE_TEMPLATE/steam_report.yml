@@ -1,0 +1,39 @@
+name: Steam compatibility report
+description: Tried Stellar on a real Steam client? Tell us what it saw, whether it worked or not.
+labels: [steam-compat]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Stellar has been tested against Chromium standing in for Steam, but not yet
+        against every Steam build. Reports like this tell us how Steam really names its
+        windows and routes, and they are the most useful contribution right now.
+
+        `stellar targets` prints window titles and page addresses. Look through it before
+        posting, and remove anything you'd rather not share.
+  - type: textarea
+    id: targets
+    attributes:
+      label: Output of `stellar targets`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What worked and what didn't
+      description: For example, which themes showed up, whether Field Notes recognised game pages, and any shortcut clashes.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, macOS, Linux, Steam Deck]
+    validations:
+      required: true
+  - type: input
+    id: steam
+    attributes:
+      label: Steam client build
+      description: Steam → Help → About Steam (the built date is enough).

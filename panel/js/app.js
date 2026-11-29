@@ -3,7 +3,7 @@
 import * as api from './api.js';
 import * as motion from './motion.js';
 import * as views from './views.js';
-import { h, clear } from './dom.js';
+import { h, mount } from './dom.js';
 import { loadModel, GalaxyRenderer } from './galaxy.js';
 import { Snow } from './snow.js';
 
@@ -131,7 +131,7 @@ function openGrant(pkg) {
   input.addEventListener('input', () => { grant.disabled = input.value.trim() !== pkg.short_id; });
   const close = () => { motion.closeModal(scrim, modal); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && !grant.disabled) grant.click(); };
-  clear(modal).append(
+  mount(modal, 
     h('p', { class: 'eyebrow' }, 'Sensitive permission'),
     h('h2', { id: 'modal-title' }, `Allow ${pkg.name}?`),
     ...sensitive.map((p) => h('p', {}, h('code', {}, p.name), ` lets it ${p.description}.`)),

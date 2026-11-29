@@ -113,6 +113,10 @@ try {
   await phone.waitForSelector('#boot[hidden]', { state: 'attached', timeout: 15000 });
   check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'no horizontal scroll at 390px');
   await phone.screenshot({ path: join(out, 'phone.png') });
+  const stray = await phone.evaluate(() => [...document.querySelectorAll('main *')]
+    .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && /^(null|undefined)$/.test(n.textContent.trim())))
+    .map((el) => el.outerHTML.slice(0, 120)));
+  check(stray.length === 0, `no stray null/undefined text${stray.length ? ': ' + stray.join(' | ') : ''}`);
 
   const calm = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   calm.on('pageerror', (e) => errors.push('reduced: ' + e.message));
