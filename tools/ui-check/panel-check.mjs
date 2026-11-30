@@ -287,10 +287,14 @@ try {
 
   // ── Remove: the folder goes to backups/, never deleted ──
   await paper.locator('.expand').click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(out, 'library-row.png') });
   await paper.locator('[data-remove]').click();
   await page.waitForSelector('#modal-title');
   const keepFocused = await page.waitForFunction(() => document.activeElement?.textContent === 'Keep it', null, { timeout: 2000 }).then(() => true, () => false);
   check((await page.locator('#modal-title').textContent()) === 'Remove Paper?' && keepFocused, 'remove: asks first, with "Keep it" focused');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(out, 'remove.png') });
   await page.locator('.modal').getByRole('button', { name: 'Remove theme', exact: true }).click();
   const gone = await page.waitForFunction(() => !document.querySelector('.pkg[data-id="theme:paper"]'), null, { timeout: 8000 }).then(() => true, () => false);
   const { readdirSync, existsSync } = await import('node:fs');
