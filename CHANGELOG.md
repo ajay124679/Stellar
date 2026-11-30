@@ -3,7 +3,35 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.4]
+## [1.0.5]
+
+### Fixed
+
+- **Plugins notice game pages in real Steam.** Steam's main window keeps one address
+  (`about:blank?createflags=…`) whatever it shows, so plugins never heard that a game's page
+  had opened: Install Size, Field Notes' per-game notes and anything else using
+  `onGamePageLoad` stayed idle. Where the address doesn't say, the SDK now reads the page
+  from the screen (a game's page shows its banner art, `…/apps/<id>/…library_hero…`, not a
+  class name) and reports `steam://library/app/<id>` or `steam://library/home`.
+- **Dropdowns no longer get cut off.** Steam sizes each dropdown window (the top menus, the
+  Store/Library/Community dropdowns, context menus) to its content as it opens; a theme
+  that makes menus bigger, arriving a moment later, left them clipped. While a theme is
+  on, Stellar grows those windows to fit their content, up to the screen's edge, through
+  Steam's own window call. It never shrinks a window, and measures the layout rather than
+  Steam's class names.
+
+### Changed
+
+- **Install Size** (0.8.0): the pill now sits on the game's banner (found by its art, and
+  it follows the page as it scrolls and resizes), hovering shows the breakdown and clicking
+  keeps it open. It no longer opens the install folder. Its position can't be overridden
+  by a theme's CSS.
+- **Faster rescans.** Bundled stylesheets are cached until a file they were built from
+  changes, so switching something on or off no longer re-encodes a theme's fonts and
+  images: with Aika and every example installed, a rescan went from about 106 ms to 7 ms.
+  Release builds use full link-time optimisation.
+
+## [1.0.4] (2026-11-30)
 
 ### Fixed
 

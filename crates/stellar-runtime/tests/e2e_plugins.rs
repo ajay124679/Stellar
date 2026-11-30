@@ -263,3 +263,84 @@ async fn sensitive_permissions_are_blocked_until_granted() {
     kit::eventually(&lib, "document.body.getAttribute('data-spy')", json!("ran")).await;
     host.shutdown().await;
 }
+
+/// Real Steam's main window is a blank popup (`about:blank?createflags=…`)
+/// whose address never changes: plugins still hear about game pages, read
+/// from the game's banner on screen, and about going back to the library.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn game_pages_are_recognised_in_steams_blank_main_window() {
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    plugin(&paths, "probe", "\"dom-write\", \"storage\"", PROBE);
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, shared) = kit::open_page(&test, &fixtures.url("/library")).await;
+    // As Steam does: the hidden context opens the main window, then renders into it.
+    kit::eval(&shared, "document.title = 'SharedJSContext'; true").await;
+    shared
+        .call_raw(
+            "Runtime.evaluate",
+            json!({ "expression": "(() => { const w = window.open('about:blank?createflags=274&minwidth=1010', '_blank', 'width=900,height=600'); w.document.title = 'Steam'; w.document.body.innerHTML = '<div id=\"home\">Home</div>'; return true; })()", "userGesture": true, "returnByValue": true }),
+        )
+        .await
+        .unwrap();
+    let main = loop {
+        let targets = test
+            .call(&stellar_core::cdp::commands::target::GetTargets {})
+            .await
+            .unwrap();
+        if let Some(t) = targets.target_infos.iter().find(|t| t.title == "Steam") {
+            break test.attach(&t.target_id).await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+
+    let host = host(&browser, &fixtures, &paths).await;
+    host.set_enabled("probe", true).await.unwrap();
+    kit::eventually(
+        &main,
+        "!!document.getElementById('stellar-probe')",
+        json!(true),
+    )
+    .await;
+    kit::eventually(
+        &main,
+        "document.body.getAttribute('data-probe-library')",
+        json!("yes"),
+    )
+    .await;
+
+    // A game page: its banner, art URL with the app id (and Steam's hash folder).
+    kit::eval(
+        &main,
+        "const i = document.createElement('img'); i.id = 'hero'; i.src = 'https://shared.steamstatic.com/store_item_assets/steam/apps/730/8f1c0a/library_hero.jpg?t=1'; document.body.append(i); true",
+    )
+    .await;
+    kit::eventually(
+        &main,
+        "document.body.getAttribute('data-probe-game')",
+        json!("730"),
+    )
+    .await;
+    // Another game, the same element reused.
+    kit::eval(&main, "document.getElementById('hero').src = 'https://steamloopback.host/assets/440/library_hero.jpg'; true").await;
+    kit::eventually(
+        &main,
+        "document.body.getAttribute('data-probe-game')",
+        json!("440"),
+    )
+    .await;
+    // Back to the library: no banner.
+    kit::eval(&main, "document.body.removeAttribute('data-probe-library'); document.getElementById('hero').remove(); true").await;
+    kit::eventually(
+        &main,
+        "document.body.getAttribute('data-probe-library')",
+        json!("yes"),
+    )
+    .await;
+    host.shutdown().await;
+}

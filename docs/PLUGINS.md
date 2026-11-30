@@ -46,6 +46,15 @@ stellar.onGamePageLoad(({ appId, url }) => {})  // a game's library page
 stellar.onNavigate(({ url, previous }) => {})   // any route change
 stellar.onUnload(({ reason }) => {})            // disabled, updated, or Stellar stopping
 stellar.addCleanup(() => {})                    // run on unload (timers, observers…)
+```
+
+Steam's main window keeps one address (`about:blank?createflags=…`) whatever it
+shows. Where the address doesn't name the page, the SDK reads it from the screen: a
+game's page shows its banner art (`…/apps/<id>/…library_hero…`), and the hooks get
+`steam://library/app/<id>` (or `steam://library/home`) as `url`. Match `/app/<id>`
+in it rather than a full Steam path.
+
+```js
 
 await stellar.storage.get(key)                  // host-backed, per plugin (needs "storage")
 await stellar.storage.set(key, jsonValue)

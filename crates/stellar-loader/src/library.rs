@@ -355,7 +355,7 @@ fn load_package(
         // Stylesheets are injected as text: pull in their imports, images
         // and fonts now, while their paths still mean something.
         let content = if rel.to_ascii_lowercase().ends_with(".css") {
-            let b = crate::bundle::bundle_css(&root, rel, &content)?;
+            let b = crate::bundle::bundle_css_cached(&root, rel, &content)?;
             for m in b.missing {
                 bundle_warnings.push(Warning(format!(
                     "`{rel}` refers to `{m}`, which isn't in the package"

@@ -125,6 +125,7 @@ pub fn compile_themes_with(
         });
     }
 
+    let any_theme = !themes.is_empty();
     for (order, pkg) in themes.into_iter().enumerate() {
         let mut set = compile_theme(pkg, base_of(lib, pkg), order, delivery);
         if let (Some(m), Some(classes)) = (&pkg.millennium, classes) {
@@ -150,7 +151,70 @@ pub fn compile_themes_with(
         }
         sets.push(set);
     }
+    if any_theme {
+        sets.push(menu_fit_set());
+    }
     sets
+}
+
+/// Set id for fitting Steam's dropdown windows to a theme's menus.
+pub const MENU_FIT_SET_ID: &str = "stellar:menu-fit";
+
+/// Steam's dropdowns ("Steam Root Menu", "Store Supernav", context menus) are
+/// small windows Steam sizes to their content as they open. A theme that
+/// makes a menu bigger (padding, fonts) and lands a moment later leaves the
+/// window too small, and the menu is cut off. While a theme is on, each such
+/// window is grown to fit its content (never shrunk; capped at the screen's
+/// edge) through Steam's own window call, which lives in the page's world.
+/// Measures the layout, not Steam's class names.
+fn menu_fit_set() -> InjectionSet {
+    const JS: &str = r#"(() => {
+  if (window.__stellarMenuFit) return;
+  const DROPDOWN = /(?:Menu|Supernav)$/;
+  const rejectScrolling = (el) => {
+    const o = getComputedStyle(el);
+    return /auto|scroll/.test(o.overflowY + o.overflowX) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+  };
+  const fit = () => {
+    const win = window.SteamClient && SteamClient.Window;
+    if (!win || typeof win.ResizeTo !== 'function' || !document.body) return;
+    if (!DROPDOWN.test(document.title) || document.visibilityState !== 'visible') return;
+    // How far the content reaches; a list that scrolls counts as its own box.
+    let w = 0, h = 0, n = 0;
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, { acceptNode: (el) => (el === document.body ? NodeFilter.FILTER_ACCEPT : rejectScrolling(el)) });
+    for (let el = walk.currentNode; el && n < 3000; el = walk.nextNode(), n++) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) { if (r.right > w) w = r.right; if (r.bottom > h) h = r.bottom; }
+    }
+    const maxW = Math.floor((screen.availLeft || 0) + screen.availWidth - window.screenX - 4);
+    const maxH = Math.floor((screen.availTop || 0) + screen.availHeight - window.screenY - 4);
+    const needW = Math.min(Math.ceil(w), Math.max(maxW, innerWidth));
+    const needH = Math.min(Math.ceil(h), Math.max(maxH, innerHeight));
+    if (needW > innerWidth + 1 || needH > innerHeight + 1) {
+      try { win.ResizeTo(Math.max(needW, innerWidth), Math.max(needH, innerHeight), true); } catch (_) {}
+    }
+  };
+  let timers = [];
+  const soon = () => { timers.forEach(clearTimeout); timers = [0, 60, 160, 320, 520].map((t) => setTimeout(fit, t)); };
+  const seen = new MutationObserver(soon);
+  const start = () => {
+    seen.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
+    soon();
+  };
+  document.addEventListener('visibilitychange', soon);
+  window.__stellarMenuFit = { stop() { seen.disconnect(); timers.forEach(clearTimeout); document.removeEventListener('visibilitychange', soon); delete window.__stellarMenuFit; } };
+  if (document.documentElement) start(); else document.addEventListener('readystatechange', start, { once: true });
+})();"#;
+    let windows = TargetMatcher::Kinds(vec![PageKind::Menu, PageKind::Other]);
+    InjectionSet {
+        id: MENU_FIT_SET_ID.into(),
+        matcher: windows,
+        items: vec![Injection::script("fit", JS, World::Main)],
+        teardown: Some((
+            World::Main,
+            "if (window.__stellarMenuFit) window.__stellarMenuFit.stop();".into(),
+        )),
+    }
 }
 
 /// The theme `pkg` extends, if it's installed and doesn't itself extend
@@ -259,18 +323,9 @@ fn add_class_aliases(
 }
 
 /// A Millennium theme's stylesheet, bundled for inline delivery (imports,
-/// images and fonts pulled in, as for Stellar themes). Kept per theme
-/// revision, so unchanged themes aren't bundled again on every change.
+/// images and fonts pulled in, as for Stellar themes). The bundle cache keeps
+/// unchanged themes from being bundled again on every change.
 fn inline_css(m: &crate::library::MillenniumTheme, file: &str) -> String {
-    use std::collections::HashMap;
-    use std::sync::{Mutex, OnceLock};
-    type Key = (std::path::PathBuf, String, String);
-    static CACHE: OnceLock<Mutex<HashMap<Key, String>>> = OnceLock::new();
-    let key = (m.root.clone(), m.rev.clone(), file.to_owned());
-    let cache = CACHE.get_or_init(Default::default);
-    if let Some(css) = cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
-        return css;
-    }
     let read = || -> Result<String, String> {
         let real = m
             .root
@@ -285,21 +340,12 @@ fn inline_css(m: &crate::library::MillenniumTheme, file: &str) -> String {
             return Err(format!("`{file}` is {len} bytes"));
         }
         let text = std::fs::read_to_string(&real).map_err(|e| e.to_string())?;
-        Ok(crate::bundle::bundle_css(&m.root, file, &text)?.css)
+        Ok(crate::bundle::bundle_css_cached(&m.root, file, &text)?.css)
     };
-    let css = read().unwrap_or_else(|e| {
+    read().unwrap_or_else(|e| {
         tracing::warn!(theme = %m.name, %e, "couldn't read a stylesheet");
         String::new()
-    });
-    if let Ok(mut c) = cache.lock() {
-        // Another revision of this theme is stale now.
-        c.retain(|(root, rev, _), _| root != &m.root || rev == &m.rev);
-        if c.values().map(String::len).sum::<usize>() > 128 << 20 {
-            c.clear();
-        }
-        c.insert(key, css.clone());
-    }
-    css
+    })
 }
 
 /// Add a Millennium theme's patches to its set, as Millennium applies them.

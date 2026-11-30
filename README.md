@@ -232,7 +232,7 @@ Community pages. There's also a startup screen in the main window while Steam lo
 | **Command Palette** | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> | Fuzzy-search every button, tab and link in the window, then press Enter. Remembers your picks |
 | **Field Notes** | <kbd>Alt</kbd>+<kbd>N</kbd> | A notes panel that saves as you type, with separate notes for each game |
 | **FACEIT Stats** | none | On a Steam Community profile: the player's FACEIT CS2 level, Elo, win rate, K/D, headshots and recent results. Uses your own free FACEIT API key. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
-| **Install Size** | none | On a game's page: how much space it really takes (game, DLC, Workshop, shader cache) and which drive. Click to open the folder. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) |
+| **Install Size** | none | On a game's page: how much space it really takes (game, DLC, Workshop, shader cache) and which drive, in a pill on the game's banner. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) |
 | **Theme Tuner** | <kbd>Alt</kbd>+<kbd>T</kbd> | Live sliders for every adjustable theme: tints, glows, stars, petals and snow |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
 | **Session Clock** | none | The time, and how long Steam has been open. Click to switch 12/24h |

@@ -83,6 +83,10 @@ const emit = (kind, payload) => {
   }
 };
 const route = (url) => {
+  // Addresses Stellar makes up for pages it recognised on screen (below).
+  const seen = /^steam:\/\/library\/app\/(\d+)/.exec(url);
+  if (seen) return { type: 'game', appId: Number(seen[1]) };
+  if (url.startsWith('steam://library')) return { type: 'library' };
   const game = CFG.routes.game ? new RegExp(CFG.routes.game).exec(url) : null;
   if (game) return { type: 'game', appId: Number(game[1]) };
   if (CFG.routes.library && url.includes(CFG.routes.library)) return { type: 'library' };
@@ -99,10 +103,13 @@ const visit = (url) => {
   else if (r.type === 'game') emit('game', { appId: r.appId, url });
 };
 
+// Set below: checks the screen for the page (main window only).
+let lookSoon = () => {};
+
 const instance = {
   dispatch(event, data) {
     if (event === 'navigate' || event === 'page') {
-      if (data && data.kind) page.kind = data.kind;
+      if (data && data.kind) { page.kind = data.kind; lookSoon(); }
       if (data && data.title) page.title = data.title;
       if (data && data.url) visit(data.url);
     } else if (event === 'unload') instance.unload(data && data.reason || 'unload');
@@ -132,6 +139,38 @@ if (document.readyState === 'loading') {
   cleanups.push(() => document.removeEventListener('DOMContentLoaded', start));
 } else {
   queueMicrotask(start); // after the plugin has registered its handlers
+}
+
+// Steam's main window keeps one address (about:blank?createflags=…) whatever
+// it shows, so where the address doesn't say, the page is read from what's on
+// screen: a game's page shows its banner, an image at …/apps/<id>/…library_hero…
+// (Steam's own art URLs, not its class names). Reported as steam://library/…
+{
+  const HERO = /\/(?:apps|assets)\/(\d+)\/(?:[^/?#"')]+\/)*library_hero/;
+  let timer = 0, watching = false;
+  const watch = new MutationObserver(() => soon());
+  const look = () => {
+    timer = 0;
+    if (!alive || !document.documentElement) return;
+    // Other windows: nothing to watch (their kind arrives just after start).
+    if (page.kind && page.kind !== 'main-window') { if (watching) { watch.disconnect(); watching = false; } return; }
+    if (!watching) {
+      watch.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+      watching = true;
+    }
+    if (page.kind !== 'main-window' || route(location.href).type !== 'other') return;
+    let id = null;
+    for (const el of document.querySelectorAll('img[src*="library_hero"], [style*="library_hero"]')) {
+      const m = HERO.exec(el.getAttribute('src') || el.getAttribute('style') || '');
+      if (m) { id = m[1]; break; }
+    }
+    visit(id ? 'steam://library/app/' + id : 'steam://library/home');
+  };
+  const soon = () => { if (!timer && alive) timer = setTimeout(look, 120); };
+  lookSoon = soon;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', soon, { once: true });
+  else soon();
+  cleanups.push(() => { watch.disconnect(); clearTimeout(timer); });
 }
 
 const subscribe = (kind) => (cb) => {

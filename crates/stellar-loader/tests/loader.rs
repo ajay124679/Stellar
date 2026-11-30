@@ -135,7 +135,15 @@ fn compiles_only_enabled_themes_in_order_with_tokens_and_markers() {
     cfg.set_enabled("theme:ghost", true); // enabled but not installed: ignored
     let sets = compile_themes(&lib, &cfg);
     let ids: Vec<&str> = sets.iter().map(|s| s.id.as_str()).collect();
-    assert_eq!(ids, vec![TOKENS_SET_ID, "theme:aurora", "theme:frost"]);
+    assert_eq!(
+        ids,
+        vec![
+            TOKENS_SET_ID,
+            "theme:aurora",
+            "theme:frost",
+            "stellar:menu-fit"
+        ]
+    );
 
     let frost = &sets[2];
     assert!(frost.matcher.matches(PageKind::FriendsList, "", ""));

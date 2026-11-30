@@ -538,3 +538,69 @@ async fn millennium_themes_get_readable_class_names_on_hashed_steam_builds() {
     .await;
     host.shutdown().await;
 }
+
+/// Steam sizes a dropdown window to its content as it opens; a theme that
+/// makes the menu bigger would leave it cut off. With a theme on, Stellar
+/// grows the window to fit (through Steam's own window call), never shrinks
+/// it, and leaves other windows alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dropdown_windows_grow_to_fit_a_themes_bigger_menus() {
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    let dir = paths.themes().join("Moon-Dust-main");
+    write(
+        &dir.join("skin.json"),
+        r#"{"name": "Moon Dust", "author": "someone", "Patches": [{"MatchRegexString": "Menu$", "TargetCss": "menu.css"}]}"#,
+    );
+    write(&dir.join("menu.css"), ".item { height: 240px; }");
+    Config {
+        enabled: vec!["theme:moon-dust".into()],
+        ..Config::default()
+    }
+    .save(&paths.config_file())
+    .unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, main) = kit::open_page(&test, &fixtures.url("/library")).await;
+    let fake = "window.SteamClient = { Window: { ResizeTo(w, h, css) { window.__resized = [Math.round(w), Math.round(h), css]; } } }; true";
+    let items = "<div class=\"item\">Library</div><div class=\"item\">Store</div><div class=\"item\">Sign out</div>";
+    let menu = open_popup(&test, &main, "Steam Root Menu", items).await;
+    kit::eval(&menu, fake).await;
+    let other = open_popup(&test, &main, "Properties", items).await;
+    kit::eval(&other, fake).await;
+
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+        http: None,
+    })
+    .unwrap();
+
+    // Rows taller than the window: it grows, to the screen's edge at most.
+    kit::eventually(
+        &menu,
+        "(window.__resized || [0, 0])[1] > innerHeight && window.__resized[1] <= screen.availHeight",
+        json!(true),
+    )
+    .await;
+    assert_eq!(kit::eval(&menu, "window.__resized[2]").await, json!(true));
+    // Not a dropdown: untouched.
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(
+        kit::eval(&other, "window.__resized || null").await,
+        json!(null)
+    );
+    host.shutdown().await;
+}

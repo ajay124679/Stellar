@@ -36,8 +36,79 @@ pub struct Bundle {
     pub missing: Vec<String>,
 }
 
+/// A file a bundle was built from, as it was then.
+type Stamp = (PathBuf, u64, Option<std::time::SystemTime>);
+
+fn stamp(path: &Path) -> Stamp {
+    let m = path.metadata().ok();
+    (
+        path.to_path_buf(),
+        m.as_ref().map(|m| m.len()).unwrap_or(u64::MAX),
+        m.and_then(|m| m.modified().ok()),
+    )
+}
+
+/// [`bundle_css`], reusing the last bundle of the same stylesheet while none
+/// of the files it was built from (imports, fonts, images) has changed. A
+/// theme with megabytes of fonts isn't re-encoded on every rescan.
+pub fn bundle_css_cached(root: &Path, rel: &str, text: &str) -> Result<Bundle, String> {
+    use std::collections::HashMap;
+    use std::hash::{Hash, Hasher};
+    use std::sync::{Mutex, OnceLock};
+    struct Entry {
+        text_hash: u64,
+        deps: Vec<Stamp>,
+        css: String,
+        missing: Vec<String>,
+    }
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Entry>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    let key = root.join(rel);
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    let text_hash = h.finish();
+    if let Ok(c) = cache.lock()
+        && let Some(e) = c.get(&key)
+        && e.text_hash == text_hash
+        && e.deps.iter().all(|d| stamp(&d.0) == *d)
+    {
+        return Ok(Bundle {
+            css: e.css.clone(),
+            missing: e.missing.clone(),
+        });
+    }
+    let mut b = Bundler {
+        root,
+        stack: BTreeSet::new(),
+        read: Vec::new(),
+        missing: Vec::new(),
+    };
+    let built = bundle_with(&mut b, root, rel, text)?;
+    // A file it refers to that's missing may turn up: build it again then.
+    if !built.missing.is_empty() {
+        return Ok(built);
+    }
+    if let Ok(mut c) = cache.lock() {
+        // Bounded: a handful of themes' stylesheets in practice.
+        if c.values().map(|e| e.css.len()).sum::<usize>() > 96 << 20 {
+            c.clear();
+        }
+        c.insert(
+            key,
+            Entry {
+                text_hash,
+                deps: b.read.iter().map(|r| stamp(&root.join(r))).collect(),
+                css: built.css.clone(),
+                missing: built.missing.clone(),
+            },
+        );
+    }
+    Ok(built)
+}
+
 /// Bundle the stylesheet `rel` (already read as `text`) of the package at
 /// `root` (canonical).
+#[cfg(test)]
 pub fn bundle_css(root: &Path, rel: &str, text: &str) -> Result<Bundle, String> {
     let mut b = Bundler {
         root,
@@ -45,6 +116,10 @@ pub fn bundle_css(root: &Path, rel: &str, text: &str) -> Result<Bundle, String> 
         read: Vec::new(),
         missing: Vec::new(),
     };
+    bundle_with(&mut b, root, rel, text)
+}
+
+fn bundle_with(b: &mut Bundler<'_>, root: &Path, rel: &str, text: &str) -> Result<Bundle, String> {
     let file = root.join(rel);
     let css = merge_font_faces(&b.bundle(&file, text, 0)?);
     if css.len() > MAX_BUNDLE {
@@ -55,7 +130,7 @@ pub fn bundle_css(root: &Path, rel: &str, text: &str) -> Result<Bundle, String> 
     }
     Ok(Bundle {
         css,
-        missing: b.missing,
+        missing: std::mem::take(&mut b.missing),
     })
 }
 
@@ -567,6 +642,32 @@ mod tests {
                 "parts/b.css",
                 "parts/fonts/x.woff2"
             ]
+        );
+    }
+
+    #[test]
+    fn cached_bundles_are_rebuilt_when_any_file_they_used_changes() {
+        let d = pkg(&[
+            ("t.css", b"@import './p.css';\n.t{}"),
+            ("p.css", b".p{background:url(i.png)}"),
+            ("i.png", b"one"),
+        ]);
+        let root = d.path().canonicalize().unwrap();
+        let text = std::fs::read_to_string(root.join("t.css")).unwrap();
+        let first = bundle_css_cached(&root, "t.css", &text).unwrap().css;
+        assert_eq!(bundle_css_cached(&root, "t.css", &text).unwrap().css, first);
+        // An imported image changes (size too, so even coarse clocks see it).
+        std::fs::write(root.join("i.png"), b"two!").unwrap();
+        let second = bundle_css_cached(&root, "t.css", &text).unwrap().css;
+        assert_ne!(second, first);
+        assert!(second.contains(&base64(b"two!")), "{second}");
+        // So does an imported stylesheet.
+        std::fs::write(root.join("p.css"), b".p{color:red}").unwrap();
+        assert!(
+            bundle_css_cached(&root, "t.css", &text)
+                .unwrap()
+                .css
+                .contains("color:red")
         );
     }
 

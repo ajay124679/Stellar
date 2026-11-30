@@ -12,8 +12,12 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **Millennium themes like Aika now change the library, top bar, menus and dialogs.** Current Steam builds only give the client's elements scrambled class names, and Millennium themes are written for the readable ones, so before this only the Store and Community pages looked themed. Stellar now reads the name list from Steam's own files (read only) and adds the readable names in Steam's windows while the theme is on. Restart Steam once after updating.
-- From 1.0.3: Stellar serves Millennium theme files the way Millennium does, checks each window loads them (falling back to inline CSS if not), and matches patches exactly as Millennium does, including `UseDefaultPatches`.
+- **Plugins work in real Steam.** Steam's main window never changes its address, so plugins couldn't tell when you opened a game's page. Stellar now recognises it from the game's banner, so Install Size, Field Notes and others wake up on game pages.
+- **Dropdowns aren't cut off any more.** When a theme makes Steam's menus bigger, Stellar grows the menu window to fit.
+- **Install Size, redone**: a pill on the game's banner; hover for the breakdown, click to keep it open. No more opening the install folder.
+- **Faster**: switching themes and plugins on and off is about 15 times quicker with big themes like Aika installed, and the engine is built with full optimisation.
+- From 1.0.4: Millennium themes like Aika change the library, top bar, menus and dialogs on current Steam builds (readable class names, read from Steam's own files).
+- From 1.0.3: Millennium theme files are served the way Millennium does, with a check in each window and an inline fallback.
 - From 1.0.2: Millennium themes load each file once and cache it, instead of copying megabytes into every window.
 - Everything from 1.0: Open themes folder in the Library, Stellar running in the background and starting when you sign in, *Steam starts ready*, Millennium themes with their scripts, and 13 themes and 7 plugins.
 
