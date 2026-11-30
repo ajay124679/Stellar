@@ -52,3 +52,24 @@ export function fmtTime(ms) {
   const d = new Date(ms);
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 }
+
+// Views redraw as Steam's state streams in, replacing their elements. A
+// control is remembered by where it is: the nearest element with a stable
+// key, and its place among that element's controls. Focus and dialogs use
+// this to find "the same" control after a redraw.
+const KEYS = ['id', 'data-settings', 'data-remove', 'data-update', 'data-featured', 'data-route', 'data-key', 'data-id', 'data-filter'];
+const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]';
+
+export function placeOf(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    const k = KEYS.find((x) => n.hasAttribute(x));
+    if (k) return { sel: `[${k}="${CSS.escape(n.getAttribute(k))}"]`, i: n === el ? -1 : [...n.querySelectorAll(CONTROLS)].indexOf(el) };
+  }
+  return null;
+}
+
+export function findPlace(p) {
+  const n = p && document.querySelector(p.sel);
+  if (!n) return null;
+  return p.i < 0 ? n : n.querySelectorAll(CONTROLS)[p.i] || null;
+}

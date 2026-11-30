@@ -184,6 +184,14 @@ try {
   await page.waitForFunction(() => document.querySelector('.pkg[data-id="theme:spacetheme-for-steam"] .chip[data-state="active"]'));
   const on = await later();
   check(true, 'theme toggles off and on through the daemon');
+  // With the keyboard: the switch keeps focus while the Library redraws.
+  await page.locator('.pkg[data-id="plugin:session-clock"] .switch').focus();
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => document.querySelector('.pkg[data-id="plugin:session-clock"] .switch').getAttribute('aria-checked') === 'false');
+  await page.waitForTimeout(800);
+  check(await page.evaluate(() => document.activeElement === document.querySelector('.pkg[data-id="plugin:session-clock"] .switch')), 'keyboard: a switch keeps focus through the redraws that follow');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => document.querySelector('.pkg[data-id="plugin:session-clock"] .switch').getAttribute('aria-checked') === 'true');
   check(off.title.startsWith('Restart Steam to finish removing') && on.title.startsWith('Restart Steam to finish switching') && on.primary === 'Restart Steam', `full theme: switching offers a restart (${on.title})`);
   check(await page.locator('.pkg[data-id="theme:spacetheme-for-steam"] .chip[data-full]').count() === 1, 'full theme: marked in the Library');
 
@@ -284,6 +292,8 @@ try {
   check(reset, 'settings: Reset puts the theme back to its defaults');
   await page.getByRole('button', { name: 'Done' }).click();
   await page.waitForFunction(() => document.querySelector('#scrim').hidden);
+  const backTo = await page.evaluate(() => (document.activeElement?.outerHTML || '').slice(0, 80) + ' inert=' + document.querySelector('.shell').inert);
+  check(backTo.includes('data-settings="theme:paper"') && backTo.endsWith('inert=false'), `dialogs: closing one puts focus back on what opened it (${backTo})`);
 
   // ── Remove: the folder goes to backups/, never deleted ──
   await paper.locator('.expand').click();
@@ -295,6 +305,9 @@ try {
   check((await page.locator('#modal-title').textContent()) === 'Remove Paper?' && keepFocused, 'remove: asks first, with "Keep it" focused');
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(out, 'remove.png') });
+  // Tab stays in the dialog: the page behind is inert.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
+  check(await page.evaluate(() => !document.querySelector('.shell').contains(document.activeElement) && document.querySelector('.shell').inert), 'dialogs: Tab stays in the dialog while it is open');
   await page.locator('.modal').getByRole('button', { name: 'Remove theme', exact: true }).click();
   const gone = await page.waitForFunction(() => !document.querySelector('.pkg[data-id="theme:paper"]'), null, { timeout: 8000 }).then(() => true, () => false);
   const { readdirSync, existsSync } = await import('node:fs');

@@ -1,6 +1,8 @@
 // All motion goes through here, so it stays consistent and every animation
 // respects prefers-reduced-motion. GSAP is loaded as a classic script.
 
+import { placeOf, findPlace } from './dom.js';
+
 const gsap = window.gsap;
 const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
 export const reduced = () => mq.matches;
@@ -59,8 +61,16 @@ export function thumb(thumbEl, button, { instant = false } = {}) {
 // the next) must not be hidden when the old close animation finishes.
 let closing = null;
 
+// While a dialog is open, the page behind it is inert: Tab stays in the
+// dialog, and a screen reader reads only the dialog. Focus goes back to what
+// opened it when it closes.
+let opener = null;
+const shell = () => document.querySelector('.shell');
 export function openModal(scrim, modal) {
   if (closing) { closing.kill(); closing = null; }
+  const a = document.activeElement;
+  if (a && a !== document.body && !scrim.contains(a)) opener = { el: a, at: placeOf(a) };
+  shell()?.setAttribute('inert', '');
   scrim.hidden = false;
   if (reduced()) return gsap.fromTo(scrim, { opacity: 0 }, { opacity: 1, duration: dur.fast });
   return gsap.timeline()
@@ -69,6 +79,11 @@ export function openModal(scrim, modal) {
 }
 
 export function closeModal(scrim, modal) {
+  shell()?.removeAttribute('inert');
+  const back = opener;
+  opener = null;
+  const el = back && (back.el.isConnected ? back.el : findPlace(back.at));
+  if (el) el.focus({ preventScroll: true });
   closing = gsap.timeline({ onComplete: () => { scrim.hidden = true; closing = null; } });
   return closing
     .to(modal, { opacity: 0, y: reduced() ? 0 : 6, duration: dur.fast, ease: ease.soft })

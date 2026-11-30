@@ -3,7 +3,7 @@
 import * as api from './api.js';
 import * as motion from './motion.js';
 import * as views from './views.js';
-import { h, icon, mount } from './dom.js';
+import { h, icon, mount, placeOf, findPlace } from './dom.js';
 import { loadModel, GalaxyRenderer } from './galaxy.js';
 import { Snow } from './snow.js';
 
@@ -160,6 +160,19 @@ function render(animate) {
   if (!app.state) return;
   const root = document.querySelector(`[data-view="${app.route}"]`);
   const r = app.route;
+  // Keep keyboard focus on the same control through the redraw.
+  const focused = document.activeElement;
+  const at = !animate && focused && root.contains(focused) ? placeOf(focused) : null;
+  try { renderView(root, r, animate); } finally {
+    const now = document.activeElement;
+    if (at && (!now || now === document.body || !now.isConnected)) {
+      const el = findPlace(at);
+      if (el) el.focus({ preventScroll: true });
+    }
+  }
+}
+
+function renderView(root, r, animate) {
   const scrollY = app.lenis ? app.lenis.scroll : $('#scroller').scrollTop;
   if (r === 'overview') views.overview(root, app.state, app.linkUp, go, app.ui, steamAction);
   else if (r === 'library') views.library(root, app.state, app.ui);
