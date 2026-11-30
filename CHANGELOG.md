@@ -16,6 +16,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Downloads refuse hosts on this computer or the local network.** Workshop previews
+  and themes, and Stellar's own updates, are now checked the way plugins' requests always
+  were: a host whose address is private or local is refused, and the checked address is
+  the one connected to. (A preview address in the catalogue could otherwise have pointed
+  at something on your network.) A host that can't be looked up locally is still reached
+  through your proxy, as before.
 - The Workshop's preview cache stays under 200 MB; the oldest previews go first.
 - Piping Stellar's output (`stellar list | head`) no longer ends with a panic message when
   the reader stops early.

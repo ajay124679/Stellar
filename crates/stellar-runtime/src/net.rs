@@ -207,9 +207,21 @@ pub fn https_get(url: &str, headers: &[(&str, &str)]) -> Result<(u16, String), S
 /// GitHub serves through a redirect to its file host.
 pub fn download(url: &str, dest: &std::path::Path, max_bytes: u64) -> Result<(), String> {
     let req = parse(&serde_json::json!({ "url": url }))?;
+    // A host that resolves to a private address (this computer, the local
+    // network) is refused, as for plugins. One that doesn't resolve here is
+    // left to curl, which may reach it through a proxy. Redirects (GitHub
+    // sends release files to its storage host) stay HTTPS.
+    let pin = match public_pin(&req.host) {
+        Ok(pin) => Some(pin),
+        Err(e) if e.ends_with("is not a public host") => return Err(e),
+        Err(_) => None,
+    };
     let mut cmd = Command::new(curl_exe()?);
+    cmd.arg("-q"); // first, or curl reads ~/.curlrc
+    if let Some(pin) = &pin {
+        cmd.args(["--resolve", pin]);
+    }
     cmd.args([
-        "-q",
         "--silent",
         "--show-error",
         "--fail",
@@ -256,19 +268,25 @@ pub fn download(url: &str, dest: &std::path::Path, max_bytes: u64) -> Result<(),
     }
 }
 
-fn curl(req: &GetRequest) -> Result<(u16, String), String> {
-    let ip = (req.host.as_str(), 443)
+/// Resolve `host` and check every address is public; the `--resolve` pin
+/// that makes curl connect to the address checked (no second lookup).
+fn public_pin(host: &str) -> Result<String, String> {
+    let ip = (host, 443)
         .to_socket_addrs()
-        .map_err(|_| format!("could not look up {}", req.host))?
+        .map_err(|_| format!("could not look up {host}"))?
         .map(|a| a.ip())
         .collect::<Vec<_>>();
     if ip.is_empty() || !ip.iter().all(|a| is_public(*a)) {
-        return Err(format!("{} is not a public host", req.host));
+        return Err(format!("{host} is not a public host"));
     }
-    let pin = match ip[0] {
-        IpAddr::V4(a) => format!("{}:443:{a}", req.host),
-        IpAddr::V6(a) => format!("{}:443:[{a}]", req.host),
-    };
+    Ok(match ip[0] {
+        IpAddr::V4(a) => format!("{host}:443:{a}"),
+        IpAddr::V6(a) => format!("{host}:443:[{a}]"),
+    })
+}
+
+fn curl(req: &GetRequest) -> Result<(u16, String), String> {
+    let pin = public_pin(&req.host)?;
 
     let mut cmd = Command::new(curl_exe()?);
     cmd.args([
