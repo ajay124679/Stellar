@@ -23,21 +23,26 @@
 
 **Stellar is a fast, lightweight Steam theme changer written in Rust, and it runs
 Millennium themes.** It connects to Steam's built-in Chromium through the DevTools protocol
-and injects CSS and JavaScript into every Steam window: the library, store, friends list,
+and applies themes and plugins to every Steam window: the library, store, friends list,
 Big Picture, menus and sign-in. Steam's own files are never changed, so a Steam update
 can't break your install. Quit Stellar and Steam is exactly as it was.
 
+* **Millennium themes, no Millennium needed.** Any Millennium theme works: drop its folder
+  in and switch it on. Stellar reads `skin.json` the way Millennium does (patches, default
+  patches, root colours, Store and Community styles, options at their defaults) and runs a
+  theme's scripts once you allow them. [How to install Millennium themes](docs/MILLENNIUM-THEMES.md).
+* **Two ready-made themes.** [SpaceTheme](https://github.com/SpaceTheme/Steam) comes with
+  Stellar, and [Aika](https://github.com/hatewxb/Aika) downloads from its author's GitHub
+  in one click. Get the rest from Millennium's theme store,
+  [steambrew.app](https://steambrew.app/themes).
 * **Fast and light.** One small native program beside Steam, not inside it: no DLL in
-  Steam's process, no Python or Node runtime. A theme's files are bundled into one
-  stylesheet when it loads, so each window gets a single injection.
-* **Millennium themes.** Drop a Millennium theme folder into your themes folder and it
-  works: its CSS straight away, its scripts once you allow them. Stellar's own themes and
-  plugins run alongside.
+  Steam's process, no Python or Node runtime. Theme files are served once and cached, not
+  copied into every window.
 * **Always on.** Closing the window leaves Stellar running in the background, and it can
   start when you sign in, so Steam is themed from the moment it opens.
-* **Live.** Save a theme file and every open Steam window updates in place.
-* **Sandboxed.** Every plugin runs in its own isolated JavaScript world. Plugins can't see
-  Steam's code, each other, or your cookies unless you explicitly grant it.
+* **Plugins, sandboxed.** Six built-in plugins (Command Palette, Install Size, FACEIT Stats
+  and more). Each runs in its own isolated JavaScript world and can't see Steam's code,
+  other plugins or your cookies unless you allow it.
 
 > [!NOTE]
 > Stellar is an independent project built from scratch in Rust. It reads
@@ -49,53 +54,22 @@ can't break your install. Quit Stellar and Steam is exactly as it was.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/example-plain.webp" alt="A Steam-like library page with no theme"></td>
-    <td width="50%"><img src="docs/media/example-nebula-snowfall.webp" alt="The same page with the Nebula, Snowfall and Glacier themes: a deep violet-blue grade with drifting snow"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Before</sub></td>
-    <td align="center"><sub><b>Nebula + Snowfall + Glacier</b> and the Session Clock</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/media/example-command-palette.webp" alt="The Command Palette open over a blurred library, matching 'col' to Collections"></td>
-    <td><img src="docs/media/example-notes-tuner.webp" alt="The Field Notes panel holding a note, and the Theme Tuner with sliders for Nebula tint and snow density"></td>
+    <td width="50%"><img src="docs/media/example-command-palette.webp" alt="The Command Palette open over a blurred library, matching 'col' to Collections"></td>
+    <td width="50%"><img src="docs/media/example-install-size.webp" alt="Install Size: a 53.1 GB pill on a game banner, with a breakdown of game, DLC, Workshop and shader cache"></td>
   </tr>
   <tr>
     <td align="center"><sub><b>Command Palette</b>: <kbd>Ctrl</kbd>+<kbd>K</kbd>, type, Enter</sub></td>
-    <td align="center"><sub><b>Field Notes</b> and the <b>Theme Tuner</b></sub></td>
+    <td align="center"><sub><b>Install Size</b> on a game's page</sub></td>
   </tr>
-</table>
-
-<details>
-<summary><b>The looks:</b> Deep Space, OLED, Aurora, Synthwave, Sakura, Install Size and FACEIT Stats</summary>
-<br>
-<sub>These show each theme's colours and effects on a test page.</sub>
-<br>
-<table>
-  <tr>
-    <td><img src="docs/media/theme-deep-space.webp" alt="Deep Space: near-black with faint stars, rounded outlined panels and violet gradient buttons"></td>
-    <td><img src="docs/media/theme-oled.webp" alt="OLED: true black surfaces with hairline borders and a white Play button"></td>
-  </tr>
-  <tr><td align="center"><sub><b>Deep Space</b></sub></td><td align="center"><sub><b>OLED</b></sub></td></tr>
-  <tr>
-    <td><img src="docs/media/theme-aurora.webp" alt="Aurora: green and violet light along the top of the window"></td>
-    <td><img src="docs/media/theme-synthwave.webp" alt="Synthwave: a magenta glow, pink-to-orange Play button and a faint grid along the bottom"></td>
-  </tr>
-  <tr><td align="center"><sub><b>Aurora</b></sub></td><td align="center"><sub><b>Synthwave</b></sub></td></tr>
-  <tr>
-    <td><img src="docs/media/theme-sakura.webp" alt="Sakura: pink petals drifting over the library"></td>
-    <td><img src="docs/media/example-install-size.webp" alt="Install Size: a 53.1 GB chip on a game banner, with a breakdown of game, DLC, Workshop and shader cache"></td>
-  </tr>
-  <tr><td align="center"><sub><b>Sakura</b></sub></td><td align="center"><sub><b>Install Size</b> on Deep Space</sub></td></tr>
   <tr>
     <td colspan="2"><img src="docs/media/example-faceit-stats.webp" alt="FACEIT Stats on a Steam Community profile: level 8, 2,145 Elo, 1,204 matches, 54% win rate, 1.21 K/D, 48% headshots and recent results"></td>
   </tr>
   <tr><td align="center" colspan="2"><sub><b>FACEIT Stats</b> on a Community profile</sub></td></tr>
 </table>
-</details>
 
 <sub>Screenshots are of a Steam-like test page in Chromium, the same engine Steam's UI
-runs on. See <a href="#status">Status</a>.</sub>
+runs on. For themes, see each theme's own page: [SpaceTheme](https://github.com/SpaceTheme/Steam),
+[Aika](https://github.com/hatewxb/Aika), or any theme on [steambrew.app](https://steambrew.app/themes).</sub>
 
 ## Install
 
@@ -104,7 +78,9 @@ runs on. See <a href="#status">Status</a>.</sub>
 Download **Stellar-Setup-*version*.exe** from the [latest release](https://github.com/ajay124679/Stellar/releases/latest)
 and run it. You don't need Rust or anything else, and it installs just for you without
 admin rights. Then open **Stellar** from the Start menu. It runs in its own window, with a
-custom title bar that matches the panel, and a starter look already switched on.
+custom title bar that matches the panel. The installer downloads Aika from its author's
+GitHub and switches it on (SpaceTheme, if you're offline), with the Command Palette and
+the Session Clock.
 
 **It keeps running in the background.** Closing the window leaves your themes on; open
 Stellar from the Start menu to come back. **Quit Stellar** in **System → Background**
@@ -159,14 +135,18 @@ That starts Steam with the `-cef-enable-debugging` launch flag. If Steam is alre
 | macOS | `open -a Steam --args -cef-enable-debugging` |
 | Linux | `steam -cef-enable-debugging` |
 
-**2. Add the examples** and turn some on:
+**2. Add a theme and the plugins**, and turn some on:
 
 ```bash
 for d in examples/themes/* examples/plugins/*; do stellar add "$d"; done
 ```
 
 ```bash
-stellar enable nebula snowfall command-palette field-notes theme-tuner
+stellar get aika
+```
+
+```bash
+stellar enable aika command-palette field-notes
 ```
 
 **3. Run Stellar.** `--panel --open` also opens the control panel in your browser:
@@ -180,50 +160,22 @@ If something doesn't connect, `stellar doctor` checks each step and says which o
 
 ## What's included
 
-Twenty-one examples, all tested end to end. Only FACEIT Stats uses the network, and none reads
-cookies. Details are in the [catalogue](examples/README.md).
+**Themes: Millennium's.** Stellar's themes are Millennium themes, and it supports their
+features: patches by window title or class, Millennium's default patches, root colours,
+Store and Community styles, options at their defaults, and scripts once you allow them.
+Only one theme is on at a time; switching offers to restart Steam.
 
-**Full themes.** Every look restyles all of Steam (colours, surfaces, corners, the selected
-game, the Play button, menus and dialogs) on one shared base, **Stellar**, without
-rearranging it: game names, buttons and lists stay where Steam puts them. Each look has its
-own palette and atmosphere on top. Only one is on at a time: turning one on turns the others
-off, and the app offers to restart Steam. They style Steam's readable class names only, so a
-Steam update can at worst leave a part unstyled.
-
-| Theme | What it does |
+| Theme | Where it comes from |
 |---|---|
-| **Stellar** | The base and starter look: calm graphite surfaces, a soft blue accent, rounded panels and a clear selection in your game list |
-| **Afterglow** | A calm, warm dark with one violet accent, a violet pill Play button, rounder corners and soft amber light. Inspired by [Aika](https://github.com/hatewxb/Aika) (no Aika code) |
-| **Glacier** | Deep navy panels, ice-blue accents, frosted scrollbars and visible focus rings |
-| **Nebula** | Violet and blue panels with a soft deep-space colour grade over every window |
-| **Deep Space** | Near-black with a faint starfield and a violet-blue accent |
-| **Noir** | Fully monochrome, game art included |
-| **OLED** | True black everywhere, hairline borders and slightly dimmed artwork |
-| **Aurora** | Dark teal with slow green and violet aurora light across the top |
-| **Synthwave** | Deep purple with a neon sunset glow, a faint horizon grid and a hot-pink Play button |
-| **Snowfall** | Icy navy with two layers of drifting snow |
-| **Sakura** | Dusky rose with cherry blossom petals drifting down |
-| **SpaceTheme** | [SpaceTheme](https://github.com/SpaceTheme/Steam) by SpaceEnergy (MIT), ported as it is: a full layout redesign. It targets the Steam build it was made for, so on newer builds parts can misbehave until it's updated |
+| **SpaceTheme** | [SpaceTheme/Steam](https://github.com/SpaceTheme/Steam) by SpaceEnergy (MIT). Comes with Stellar, unchanged |
+| **Aika** | [hatewxb/Aika](https://github.com/hatewxb/Aika). Aika isn't licensed for redistribution, so Stellar never ships it: **Library → Get Aika** (or `stellar get aika`) downloads the author's latest release from GitHub onto your computer. The installer does this for you |
 
-The animated effects (snow, petals, aurora) are pure CSS, click-through, and still when you
-prefer reduced motion.
+**More themes.** Get any theme from Millennium's theme store,
+[steambrew.app/themes](https://steambrew.app/themes), or from GitHub, and drag its folder
+into **Library → Open themes folder**. Step by step:
+**[How to install Millennium themes](docs/MILLENNIUM-THEMES.md)**.
 
-**Millennium themes work too.** Click **Open themes folder** in the Library and drag a
-Millennium theme folder (one with a `skin.json`) in. It appears in the Library as a full theme, such as
-[Aika](https://github.com/hatewxb/Aika) or another theme from Steambrew. Its CSS runs at
-once. Its scripts run after you click **Allow scripts**, because they run inside Steam's own
-JavaScript. Millennium *plugins* aren't supported: they need native backends and
-Millennium's own APIs. See [Writing a theme](docs/THEMES.md#millennium-themes).
-
-**Every theme reaches all of Steam**: every window, the login window, and the Store and
-Community pages. There's also a startup screen in the main window while Steam loads.
-
-**Add-ons** work on top of any full theme:
-
-| Add-on | What it does |
-|---|---|
-| **Instant** | Turns off Steam's UI animations so it feels snappier |
-| **System Type** | Uses your operating system's font everywhere |
+Millennium *plugins* aren't supported: they need Millennium's native backend.
 
 **Plugins**
 
@@ -233,7 +185,6 @@ Community pages. There's also a startup screen in the main window while Steam lo
 | **Field Notes** | <kbd>Alt</kbd>+<kbd>N</kbd> | A notes panel that saves as you type, with separate notes for each game |
 | **FACEIT Stats** | none | On a Steam Community profile: the player's FACEIT CS2 level, Elo, win rate, K/D, headshots and recent results. Uses your own free FACEIT API key. Allow its `web` permission in the Library first. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
 | **Install Size** | none | On a game's page: how much space it really takes (game, DLC, Workshop, shader cache) and which drive, in a pill on the game's banner. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) |
-| **Theme Tuner** | <kbd>Alt</kbd>+<kbd>T</kbd> | Live sliders for every adjustable theme: tints, glows, stars, petals and snow |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
 | **Session Clock** | none | The time, and how long Steam has been open. Click to switch 12/24h |
 
@@ -431,7 +382,7 @@ against, so you get a warning when that changes.
 | Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
 | Manifests, hot reload, theme switching | ✅ End-to-end tests |
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
-| All 21 examples (14 themes, 7 plugins) | ✅ End-to-end test |
+| SpaceTheme and the six plugins | ✅ End-to-end test |
 | CLI and local API | ✅ Integration tests against the real binary |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
 | **A live Steam client** | ⚠️ **Not verified yet.** Steam's UI is Chromium, so the mechanics are the same, but Steam's exact window titles and routes still need confirming on a real install. That is why they're configurable |
@@ -447,8 +398,9 @@ territory as other long-standing Steam UI mods. Valve doesn't publish rules on c
 modding, though, so no one can promise anything. Use your own judgement.
 
 **Can it replace Millennium?** For themes, yes: Stellar loads Millennium theme folders,
-including their scripts once you allow them. Millennium plugins with native backends
-aren't supported.
+including their scripts once you allow them; see
+[How to install Millennium themes](docs/MILLENNIUM-THEMES.md). Millennium plugins with
+native backends aren't supported.
 
 **Does it work alongside Millennium?** Both use the same debug port, so they can connect
 at the same time. That combination hasn't been tested, and two sets of themes on the

@@ -110,9 +110,9 @@ probably be gone next month. Your theme lasts longest if you prefer, in this ord
    description.
 
 Need more? The [theme reference](THEMES.md) covers design tokens like `var(--stellar-ice)`,
-full-window effects, making your theme adjustable from the Theme Tuner, and respecting
-reduced motion. The examples in [`examples/themes`](../examples/themes) are complete,
-working themes you can copy from.
+full-window effects, making your theme adjustable, and respecting reduced motion.
+[SpaceTheme](../examples/themes/SpaceTheme), which comes with Stellar, is a complete
+Millennium theme you can read through.
 
 ## 2. Make a plugin
 
@@ -190,8 +190,8 @@ Run through this list before you publish:
       uses with the permissions you declared. Fix anything it flags.
 - [ ] **Fill in `stellar.toml`:** a clear `name`, a one-line `description`, your name in
       `authors`, and a `license`, for example `license = "MIT"`.
-- [ ] **Try it alongside other themes or plugins**, such as Nebula or Snowfall, to check
-      nothing clashes.
+- [ ] **Try it alongside the built-in plugins** (Command Palette, Session Clock, Install
+      Size) to check nothing clashes.
 - [ ] **Keep it legitimate.** No automating Valve's servers (store, market, trading,
       achievements, matchmaking), nothing near anti-cheat, nothing in the in-game overlay,
       and never read logins, tokens or cookies. Stellar is for customising Steam's

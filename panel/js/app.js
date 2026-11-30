@@ -24,6 +24,20 @@ const app = {
     open: new Set(),
     libraryFilter: 'all',
     logFilter: 'all',
+    featured: [],        // themes Stellar can download for you
+    getting: null,       // the one being downloaded
+    async getFeatured(f) {
+      app.ui.getting = f.name;
+      render(false);
+      try {
+        const r = await api.post(`/featured/${f.name}/get`);
+        toast(`${f.title} v${r.version} is installed. Switch it on below`, 'ok');
+      } catch (e) {
+        toast(`Couldn't get ${f.title}: ${e.message}`, 'error');
+      }
+      app.ui.getting = null;
+      await refreshFeatured();
+    },
     setFilter(f) { app.ui.libraryFilter = f; render(false); },
     setLogFilter(f) { app.ui.logFilter = f; render(false); },
     expand(id, row, btn) {
@@ -427,6 +441,11 @@ function askRestart(eyebrow, title, text) {
 // Stellar keeps running after its window closes, so themes stay on. Quitting
 // is a deliberate act, here and in `stellar stop`.
 
+async function refreshFeatured() {
+  try { app.ui.featured = await api.getFeatured(); } catch (_) { app.ui.featured = []; }
+  if (app.route === 'library') render(false);
+}
+
 async function refreshSystem() {
   try { app.ui.system = await api.getSystem(); } catch (_) { return; /* older daemon */ }
   if (app.route === 'system') render(false);
@@ -587,6 +606,7 @@ async function main() {
   $('#update-pill').addEventListener('click', () => openUpdate());
   refreshUpdate();
   refreshSystem();
+  refreshFeatured();
   setTimeout(refreshUpdate, 6000);
   setInterval(refreshUpdate, 30 * 60 * 1000);
   render(false);

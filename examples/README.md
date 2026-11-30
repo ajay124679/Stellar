@@ -1,69 +1,30 @@
-# Example themes and plugins
+# Ready-made theme and example plugins
 
-Install one or all of them with `stellar add`:
+Stellar's themes are [Millennium](https://steambrew.app) themes. One comes with Stellar,
+one more downloads in a click, and any other Millennium theme works the same way.
+
+Install the theme and plugins here with `stellar add`:
 
 ```bash
 for d in examples/themes/* examples/plugins/*; do stellar add "$d"; done
 ```
 
-Then turn one on:
+Then turn some on:
 
 ```bash
-stellar enable nebula
+stellar enable spacetheme-for-steam command-palette session-clock
 ```
 
 ## Themes
 
-### Full themes
-
-Every look is a **full theme**, so only one is on at a time. Turning one on turns the others
-off, and the Stellar app offers to restart Steam after a switch.
-
-They share one base, **Stellar**, which restyles Steam without rearranging it: surfaces,
-colours, corners, the selected game in your list, the Play button, menus and dialogs. Steam's
-own layout stays exactly where Steam draws it, so game names, buttons and lists are where you
-expect them. It styles Steam's readable class names only (`.TopBar`, `.BottomBar`,
-`.PlayButton`…); on Steam builds that only ship generated names, Stellar adds the readable
-ones from Steam's own files while a theme is on. Each other look says `extends = "stellar"`
-and sets the base's palette variables (`--sl-bg`, `--sl-panel`, `--sl-accent`, `--sl-play`,
-`--sl-radius`, …), then adds its own atmosphere.
-
-| Theme | What it does | Its own layer |
-|---|---|---|
-| **Stellar** | Calm graphite surfaces, a soft blue accent, rounded panels, a clear selection in your game list | The base itself |
-| **Afterglow** | A calm, warm dark with one violet accent, a violet pill Play button, rounder corners and soft amber light | Palette and a `screen`-blended warm glow. Inspired by [Aika](https://github.com/hatewxb/Aika); Aika has no licence, so none of its code is used |
-| **Glacier** | Deep navy panels, ice-blue accents, frosted scrollbars, visible focus rings | Palette, scrollbars, selection and focus |
-| **Nebula** | Violet and blue panels under a deep-space colour grade | Palette and a `soft-light` blend layer. Tint adjustable with Theme Tuner |
-| **Deep Space** | Near-black with a faint starfield and a violet-blue accent | Palette and a `screen`-blended starfield that shows only on dark areas. Star brightness adjustable |
-| **Noir** | Monochrome, artwork included, sharp corners | Grey palette and a `saturation` blend layer. Strength adjustable |
-| **OLED** | True black, hairline borders, slightly dimmed artwork | Black palette. Artwork brightness adjustable |
-| **Aurora** | Dark teal with green and violet aurora light across the top | Palette and a 2×-wide `screen` layer moved by a compositor-only `transform`. Glow adjustable |
-| **Synthwave** | Deep purple, a neon sunset, a faint horizon grid, glowing cyan tabs, a hot-pink Play button | Palette and a `screen` layer, where black is neutral, so the grid fades with a plain gradient. Glow adjustable |
-| **Snowfall** | Icy navy with two layers of drifting snow | Palette and two compositor-only snow layers that loop seamlessly. Density adjustable |
-| **Sakura** | Dusky rose, a pink pill Play button, cherry blossom petals drifting down | Palette and two compositor-only petal layers. Density adjustable |
-| **SpaceTheme** | [SpaceTheme](https://github.com/SpaceTheme/Steam) by SpaceEnergy (MIT), ported as it is: a full layout redesign | Its own. It targets Steam's generated class names from the build it was made for, so on newer Steam builds parts of it can misbehave until SpaceTheme updates and the port (`tools/ports/spacetheme.py`) is re-run |
-
-The animated effects are pure CSS, click-through, and still when you prefer reduced motion.
-
-**When Steam updates.** The looks use only Steam's readable class names and their own
-palette variables, so a renamed component at worst stays unstyled; nothing is hidden or moved.
-Every manifest declares `steam-profiles = ["steam-react-2023"]`, so Stellar warns when it sees
-a different Steam UI generation.
-
-| Deep Space | Sakura |
+| Theme | Where it comes from |
 |---|---|
-| ![Deep Space's colours and stars](../docs/media/theme-deep-space.webp) | ![Sakura's colours and petals](../docs/media/theme-sakura.webp) |
+| **SpaceTheme** (`themes/SpaceTheme`) | [SpaceTheme/Steam](https://github.com/SpaceTheme/Steam) by SpaceEnergy, MIT (its `LICENSE` is in the folder). Included exactly as published for Millennium: a dark, modular redesign of the whole client |
+| **Aika** | [hatewxb/Aika](https://github.com/hatewxb/Aika). Not in this folder: Aika isn't licensed for redistribution. `stellar get aika` (or **Library → Get Aika**) downloads the author's latest release from GitHub onto your computer |
 
-*These show each theme's colours and effects on a stand-in page.*
-
-### Add-ons
-
-These aren't looks, so they stack on any full theme:
-
-| Add-on | What it does | How |
-|---|---|---|
-| **Instant** | Removes UI transitions and animations so Steam feels snappier | Global duration override. Still fires `transitionend`. Also stills animated themes, by design |
-| **System Type** | Your OS interface font everywhere | Global `font-family`. Monospace text left alone |
+Every other theme comes from Millennium's theme store,
+[steambrew.app/themes](https://steambrew.app/themes), or from GitHub:
+**[How to install Millennium themes](../docs/MILLENNIUM-THEMES.md)**.
 
 ## Plugins
 
@@ -72,14 +33,11 @@ These aren't looks, so they stack on any full theme:
 | **Command Palette** | `Ctrl+K` / `⌘K` | Fuzzy-search every button, tab and link in the current window and activate it from the keyboard. Remembers recent picks | dom-read, dom-write, storage |
 | **Field Notes** | `Alt+N` | A notes panel. Each game page gets its own notes, and everything else shares a general page. Saved as you type | dom-write, storage |
 | **Break Reminder** | — | A gentle nudge every 30, 45, 60 or 90 minutes in Steam (click to cycle). Counts across window reloads and resets after a real break | dom-write, storage |
-| **Theme Tuner** | `Alt+T` | Live sliders for every adjustable theme: Nebula's tint, Noir's strength, snow and petal density, stars, glows, the XP tint and OLED artwork brightness. Only shows controls for active themes | dom-write, storage |
 | **FACEIT Stats** | — | On a Steam Community profile, a card with the player's FACEIT CS2 level, Elo, matches, win rate, K/D, headshot rate and last five results. Add your own free key from [developers.faceit.com](https://developers.faceit.com/) in the card once. Reads the SteamID from the page and makes no requests to Steam; runs only on profile pages, never in the overlay. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) | dom-read, dom-write, storage, network, **web** |
 | **Install Size** | — | On a game's page, a chip with the space the game really takes: Steam's own figure plus Workshop content and shader cache, with a breakdown (game, DLC, Workshop, shader cache) and the drive. Hover for the breakdown, click to keep it open. Hidden for games that aren't installed. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) | dom-write, library |
 | **Session Clock** | — | Time and session length in the library corner. Click to switch 12/24h | dom-write, storage |
 
-| | |
-|---|---|
-| ![Command Palette open over Nebula, searching for "col"](../docs/media/example-command-palette.webp) | ![Field Notes holding a note, with the Theme Tuner open at bottom left](../docs/media/example-notes-tuner.webp) |
+![Command Palette searching for "col"](../docs/media/example-command-palette.webp)
 
 ![Install Size on a game page, with its breakdown open](../docs/media/example-install-size.webp)
 
@@ -95,10 +53,8 @@ folder), never talks to Steam or Valve's servers, and never sees a full path.
 
 ## Screen layout
 
-Theme overlays sit at z-index `2147483640`–`2147483642` (Snowfall and Sakura, Noir,
-Nebula and the other colour layers). Plugin
-UI sits above them, so snow and tints never cover a panel. Each plugin keeps to its own
-zone:
+Plugin UI sits at the top of the stacking order (z-index `2147483644` and up), above
+anything a theme draws. Each plugin keeps to its own zone:
 
 ```
  ┌──────────────── palette (top centre) ────────────────┐
@@ -107,22 +63,21 @@ zone:
  │                                          │  notes   ││
  │                                          │ (right)  ││
  │                                          └──────────┘│
- │ tuner (bottom left)   reminder (bottom centre)  clock│
+ │                       reminder (bottom centre)  clock│
  └──────────────────────────────────────────────────────┘
 ```
 
 ## Caveats
 
-* Shortcuts are captured before Steam sees them. If Steam ever uses `Ctrl+K`, `Alt+N` or
-  `Alt+T` for something you need, disable the plugin or change the key in its JS.
-* Field Notes and the game-page features rely on Stellar's route table for Steam's
-  library URLs, which hasn't been verified on a live client yet. Without it, notes stay on
-  the general page.
+* Shortcuts are captured before Steam sees them. If Steam ever uses `Ctrl+K` or `Alt+N`
+  for something you need, disable the plugin or change the key in its JS.
+* Field Notes and Install Size know a game's page by its banner art when Steam's address
+  doesn't say (it never does in Steam's main window).
 * All of these are tested together in `crates/stellar-runtime/tests/e2e_examples.rs`,
   against a Chromium standing in for Steam, not against Steam itself.
 
 ## Make your own
 
-Copy any of these as a starting point. [Make your own theme or plugin, and share it](../docs/MAKE-AND-SHARE.md)
+Copy a plugin here as a starting point. [Make your own theme or plugin, and share it](../docs/MAKE-AND-SHARE.md)
 covers the whole process, from the first line of CSS to publishing on GitHub. Community
 packages are listed in [COMMUNITY.md](../COMMUNITY.md).

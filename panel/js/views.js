@@ -106,6 +106,30 @@ function metric(value, label) {
   return h('div', { class: 'metric', role: 'listitem' }, h('div', { class: 'value' }, String(value).padStart(2, '0')), h('div', { class: 'label' }, label));
 }
 
+const GALLERY = 'https://steambrew.app/themes';
+const GUIDE = 'https://github.com/ajay124679/Stellar/blob/main/docs/MILLENNIUM-THEMES.md';
+
+/** Ready-made themes: the ones Stellar fetches from their authors, and where to find more. */
+function featuredThemes(ui) {
+  return h('div', { class: 'section featured reveal' },
+    h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Ready-made themes')),
+    h('p', { class: 'add-hint' }, 'Stellar runs Millennium themes. SpaceTheme comes with it; Aika downloads from its author\'s GitHub with one click. Any other Millennium theme works too.'),
+    h('ul', { class: 'featured-list' }, ui.featured.map((f) => {
+      const busy = ui.getting === f.name;
+      return h('li', { class: 'featured-card' },
+        h('div', { class: 'featured-text' },
+          h('div', { class: 'name' }, f.title, h('span', { class: 'meta' }, ` by ${f.author}`)),
+          h('p', { class: 'featured-blurb' }, f.blurb),
+          h('a', { class: 'link-out', href: `https://github.com/${f.repo}`, target: '_blank', rel: 'noopener' }, `github.com/${f.repo} ↗`)),
+        h('button', { class: f.installed ? 'btn' : 'btn btn-primary', 'data-featured': f.name, disabled: busy || null, 'aria-busy': busy ? 'true' : null, onclick: () => ui.getFeatured(f) },
+          busy ? 'Downloading…' : f.installed ? `Update ${f.title}` : `Get ${f.title}`),
+        f.installed ? h('span', { class: 'meta mono' }, `v${f.installed} installed`) : null);
+    })),
+    h('div', { class: 'add-actions' },
+      h('a', { class: 'btn', href: GALLERY, target: '_blank', rel: 'noopener' }, 'Browse Millennium themes ↗'),
+      h('a', { class: 'btn btn-ghost', href: GUIDE, target: '_blank', rel: 'noopener' }, 'How to install them ↗')));
+}
+
 export function library(root, state, ui) {
   const filter = ui.libraryFilter;
   const pkgs = state.host.packages.filter((p) => filter === 'all' || p.kind === filter);
@@ -121,7 +145,8 @@ export function library(root, state, ui) {
       h('div', { class: 'add-actions' },
         h('button', { class: 'btn btn-primary', id: 'open-themes', onclick: () => ui.openFolder('themes') }, icon('i-folder', 'btn-icon'), 'Open themes folder'),
         h('button', { class: 'btn', id: 'open-plugins', onclick: () => ui.openFolder('plugins') }, icon('i-folder', 'btn-icon'), 'Open plugins folder')),
-      h('p', { class: 'add-hint' }, 'Drag a theme\'s folder in, a Stellar theme or a Millennium one, and it shows up here on its own. Then switch it on.')),
+      h('p', { class: 'add-hint' }, 'Drag a Millennium theme\'s folder in and it shows up here on its own. Then switch it on.')),
+    filter !== 'plugin' ? featuredThemes(ui) : null,
     h('div', { class: 'section reveal' },
       h('div', { class: 'section-head' }, seg, h('span', { class: 'count' }, `${pkgs.length} ${pkgs.length === 1 ? 'package' : 'packages'}`)),
       pkgs.length ? h('div', {}, pkgs.map((p) => pkgRow(p, ui))) : h('p', { class: 'empty' },

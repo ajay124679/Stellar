@@ -185,6 +185,15 @@ code, .code { font-family: var(--stellar-font-mono); font-size: 0.92em; color: v
 .add-actions { display: flex; flex-wrap: wrap; gap: var(--stellar-space-2); }
 .add-hint { margin: 0; flex: 1 1 240px; font-size: var(--stellar-text-xs); color: var(--stellar-text-tertiary); }
 .btn-ghost { border-color: transparent; background: none; color: var(--stellar-text-secondary); }
+.featured { margin-bottom: var(--stellar-space-5); }
+.featured .add-hint { margin-bottom: var(--stellar-space-3); }
+.featured-list { list-style: none; margin: 0 0 var(--stellar-space-3); padding: 0; display: grid; gap: var(--stellar-space-2); }
+.featured-card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--stellar-space-1) var(--stellar-space-4); padding: var(--stellar-space-3) var(--stellar-space-4); border: 1px solid var(--stellar-line); border-radius: var(--stellar-radius-md); background: var(--stellar-surface); max-width: var(--content); }
+.featured-card > .meta { grid-column: 2; justify-self: end; font-size: var(--stellar-text-2xs); color: var(--stellar-text-tertiary); }
+.featured-text { min-width: 0; }
+.featured-text .name { font-weight: 600; }
+.featured-blurb { margin: 2px 0 4px; font-size: var(--stellar-text-xs); color: var(--stellar-text-secondary); }
+@media (max-width: 560px) { .featured-card { grid-template-columns: 1fr; } .featured-card > .meta { grid-column: 1; justify-self: start; } }
 
 /* ── Trust ────────────────────────────────────────────────────────────── */
 .matrix { width: 100%; max-width: var(--content); border-collapse: collapse; font-size: var(--stellar-text-sm); }

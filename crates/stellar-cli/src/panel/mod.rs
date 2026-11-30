@@ -426,6 +426,41 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
             )
             .await
         }
+        // Featured Millennium themes Stellar can download from their authors'
+        // GitHub. The page only names one of them; it never gives a URL.
+        ("GET", ["featured"]) => {
+            let list: Vec<Value> = crate::featured::FEATURED
+                .iter()
+                .map(|f| {
+                    json!({
+                        "name": f.name, "title": f.title, "author": f.author,
+                        "repo": f.repo, "id": f.id, "blurb": f.blurb,
+                        "installed": crate::featured::installed(&ctx.paths, f),
+                    })
+                })
+                .collect();
+            json_reply(&mut stream, 200, &json!(list)).await
+        }
+        ("POST", ["featured", name, "get"]) => match crate::featured::find(name) {
+            None => json_reply(&mut stream, 404, &json!({ "error": "no such theme" })).await,
+            Some(f) => {
+                let paths = ctx.paths.clone();
+                let got = tokio::task::spawn_blocking(move || crate::featured::get(&paths, &f))
+                    .await
+                    .unwrap_or_else(|e| Err(e.to_string()));
+                match got {
+                    Ok(g) => {
+                        json_reply(
+                            &mut stream,
+                            200,
+                            &json!({ "ok": true, "version": g.version, "id": f.id }),
+                        )
+                        .await
+                    }
+                    Err(e) => json_reply(&mut stream, 502, &json!({ "error": e })).await,
+                }
+            }
+        },
         // Background settings: start at sign-in, and Steam starting ready.
         ("GET", ["system"]) => {
             let ready = crate::steam::ready().await.unwrap_or(None);

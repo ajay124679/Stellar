@@ -95,6 +95,17 @@ FunctionEnd
 ; Stop a running Stellar first so its files can be replaced. `stellar stop`
 ; asks the engine to clean Steam up and exit; then the window is closed (it
 ; no longer owns the engine), and anything left is ended.
+; A bundled example that's no longer bundled: switch it off and move the
+; installed copy (one with Stellar's manifest) to backups.
+!macro RetireExample KIND ID
+  ${If} ${FileExists} "$APPDATA\Stellar\${KIND}\${ID}\stellar.toml"
+    nsExec::Exec '"$INSTDIR\stellar.exe" --color never disable ${ID}'
+    Pop $0
+    CreateDirectory "$APPDATA\Stellar\backups\${KIND}"
+    Rename "$APPDATA\Stellar\${KIND}\${ID}" "$APPDATA\Stellar\backups\${KIND}\${ID}-removed-in-1.1.0"
+  ${EndIf}
+!macroend
+
 !macro StopStellar
   ${If} ${FileExists} "$INSTDIR\stellar.exe"
     nsExec::Exec '"$INSTDIR\stellar.exe" --color never stop'
@@ -149,7 +160,7 @@ Section "Stellar (required)" SecCore
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
 SectionEnd
 
-Section "Example themes and plugins" SecExamples
+Section "Themes and example plugins" SecExamples
   ; `stellar add --force` validates each package and copies it into
   ; %APPDATA%\Stellar, so an update brings the new versions of the bundled
   ; themes and plugins. Identical copies are left alone; a copy that differs
@@ -175,11 +186,27 @@ Section "Example themes and plugins" SecExamples
     FindNext $0 $1
   ${Loop}
   FindClose $0
+  ; Aika isn't licensed for redistribution, so it isn't in this installer:
+  ; Stellar downloads it from its author's GitHub (github.com/hatewxb/Aika),
+  ; as you would yourself. Without internet, SpaceTheme is there anyway.
+  StrCpy $3 1
+  ${IfNot} ${FileExists} "$APPDATA\Stellar\themes\Aika\skin.json"
+    DetailPrint "Downloading Aika from github.com/hatewxb/Aika..."
+    nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never get aika'
+    Pop $3
+  ${Else}
+    StrCpy $3 0
+  ${EndIf}
   ; A starter look, on first install only, so a reinstall never re-enables
   ; something you turned off.
   ${If} $FreshConfig == 1
-    DetailPrint "Turning on the Stellar look, the Command Palette and the Session Clock..."
-    nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never enable stellar command-palette session-clock'
+    ${If} $3 == 0
+      DetailPrint "Turning on Aika, the Command Palette and the Session Clock..."
+      nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never enable aika command-palette session-clock'
+    ${Else}
+      DetailPrint "Turning on SpaceTheme, the Command Palette and the Session Clock..."
+      nsExec::ExecToLog '"$INSTDIR\stellar.exe" --color never enable spacetheme-for-steam command-palette session-clock'
+    ${EndIf}
     Pop $2
   ${EndIf}
 SectionEnd
@@ -216,6 +243,24 @@ Section "-Apply background choices"
     CreateDirectory "$APPDATA\Stellar\backups\themes"
     Rename "$APPDATA\Stellar\themes\classic-xp" "$APPDATA\Stellar\backups\themes\classic-xp-removed-in-1.0.0"
   ${EndIf}
+  ; 1.1.0: Stellar's own looks, the old SpaceTheme port and Theme Tuner left
+  ; the bundle (themes are Millennium ones now). Switched off and kept in
+  ; backups, never deleted.
+  !insertmacro RetireExample themes afterglow
+  !insertmacro RetireExample themes aurora
+  !insertmacro RetireExample themes deep-space
+  !insertmacro RetireExample themes glacier
+  !insertmacro RetireExample themes nebula
+  !insertmacro RetireExample themes noir
+  !insertmacro RetireExample themes oled
+  !insertmacro RetireExample themes sakura
+  !insertmacro RetireExample themes snowfall
+  !insertmacro RetireExample themes synthwave
+  !insertmacro RetireExample themes instant
+  !insertmacro RetireExample themes system-type
+  !insertmacro RetireExample themes stellar
+  !insertmacro RetireExample themes spacetheme
+  !insertmacro RetireExample plugins theme-tuner
 SectionEnd
 
 Section "Add stellar to PATH (for terminals)" SecPath
@@ -233,7 +278,7 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "The Stellar app and engine, Start menu shortcuts and an uninstaller."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecExamples} "Twenty-one themes and plugins: Stellar, Afterglow, Nebula, Synthwave, SpaceTheme, Command Palette, Install Size, FACEIT Stats and more. A starter set is switched on the first time. Millennium themes work too: drop them in your themes folder."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecExamples} "SpaceTheme and six plugins (Command Palette, Install Size, FACEIT Stats and more), plus Aika, downloaded from its author's GitHub. A starter set is switched on the first time. Any Millennium theme works: drop it in your themes folder."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecStartup} "Starts Stellar in the background, with no window, when you sign in to Windows, so your themes are on as soon as Steam opens."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecReady} "Steam turns on debugging by itself however it's opened, so it never needs restarting for Stellar. Adds one empty file (.cef-enable-remote-debugging) to Steam's folder; Steam's own files don't change."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPath} "Lets you type stellar in Command Prompt or PowerShell. Only changes your own user PATH."

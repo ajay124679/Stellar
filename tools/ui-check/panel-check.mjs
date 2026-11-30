@@ -57,7 +57,7 @@ mkdirSync(join(home, 'themes', 'Moon-Dust-main', 'js'), { recursive: true });
 writeFileSync(join(home, 'themes', 'Moon-Dust-main', 'skin.json'), JSON.stringify({ name: 'Moon Dust', author: 'someone', Patches: [{ MatchRegexString: '^Steam$', TargetCss: 'main.css', TargetJs: 'js/main.js' }] }));
 writeFileSync(join(home, 'themes', 'Moon-Dust-main', 'main.css'), 'html { --moon: 1; }');
 writeFileSync(join(home, 'themes', 'Moon-Dust-main', 'js', 'main.js'), 'document.documentElement.dataset.moon = "on";');
-writeFileSync(join(home, 'config.toml'), 'enabled = ["theme:glacier", "plugin:session-clock", "plugin:account-badge"]\n');
+writeFileSync(join(home, 'config.toml'), 'enabled = ["theme:spacetheme-for-steam", "plugin:session-clock", "plugin:account-badge"]\n');
 writeFileSync(join(home, 'steam-profile.toml'), `name = "ui-check"\nloopback_origins = ["${origin}", "about:blank"]\n[[rules]]\nkind = "main-window"\ntitle = { equals = "Steam" }\n[[rules]]\nkind = "friends-list"\ntitle = { equals = "Friends List" }\n[[rules]]\nkind = "big-picture"\ntitle = { equals = "Steam Big Picture Mode" }\n`);
 
 // A newer "release", as GitHub would describe it, so the update UI shows.
@@ -143,8 +143,8 @@ try {
   check(true, 'every route renders and marks its nav item current');
 
   await page.click('.nav a[data-route="library"]');
-  const sw = page.locator('.pkg[data-id="theme:glacier"] .switch');
-  // Glacier is a full theme: switching it either way offers a Steam restart.
+  const sw = page.locator('.pkg[data-id="theme:spacetheme-for-steam"] .switch');
+  // SpaceTheme (a Millennium theme, so a full one): switching it either way offers a Steam restart.
   const later = async () => {
     await page.waitForSelector('.modal .btn-primary', { timeout: 5000 });
     const fresh = await page.evaluate(() => ({ title: document.querySelector('#modal-title').textContent, primary: document.querySelector('.modal .btn-primary').textContent }));
@@ -153,14 +153,20 @@ try {
     return fresh;
   };
   await sw.click();
-  await page.waitForFunction(() => document.querySelector('.pkg[data-id="theme:glacier"] .switch').getAttribute('aria-checked') === 'false');
+  await page.waitForFunction(() => document.querySelector('.pkg[data-id="theme:spacetheme-for-steam"] .switch').getAttribute('aria-checked') === 'false');
   const off = await later();
   await sw.click();
-  await page.waitForFunction(() => document.querySelector('.pkg[data-id="theme:glacier"] .chip[data-state="active"]'));
+  await page.waitForFunction(() => document.querySelector('.pkg[data-id="theme:spacetheme-for-steam"] .chip[data-state="active"]'));
   const on = await later();
   check(true, 'theme toggles off and on through the daemon');
   check(off.title.startsWith('Restart Steam to finish removing') && on.title.startsWith('Restart Steam to finish switching') && on.primary === 'Restart Steam', `full theme: switching offers a restart (${on.title})`);
-  check(await page.locator('.pkg[data-id="theme:glacier"] .chip[data-full]').count() === 1, 'full theme: marked in the Library');
+  check(await page.locator('.pkg[data-id="theme:spacetheme-for-steam"] .chip[data-full]').count() === 1, 'full theme: marked in the Library');
+
+  // Library → Ready-made themes: Aika, fetched from its author's GitHub on request.
+  await page.waitForSelector('.featured-card [data-featured="aika"]', { timeout: 5000 });
+  const getAika = (await page.locator('.featured-card [data-featured="aika"]').innerText()).trim();
+  const links = await page.locator('.featured a[href]').evaluateAll((as) => as.map((a) => a.href));
+  check(getAika === 'Get Aika' && links.includes('https://github.com/hatewxb/Aika') && links.some((h) => h.startsWith('https://steambrew.app')) && links.some((h) => h.endsWith('MILLENNIUM-THEMES.md')), `library: ready-made themes offer Aika, Millennium's gallery and the guide (${getAika})`);
 
   // Library → Open themes folder, then a theme dragged into it shows up on its own.
   await page.click('.nav a[data-route="library"]');

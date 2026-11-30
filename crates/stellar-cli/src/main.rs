@@ -2,6 +2,7 @@
 
 mod commands;
 mod daemon;
+mod featured;
 mod panel;
 mod startup;
 mod steam;
@@ -152,6 +153,9 @@ pub enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Download a featured Millennium theme from its author's GitHub and add
+    /// it to your themes (leave the name out to see which there are).
+    Get { name: Option<String> },
     /// Stop a running Stellar: it removes everything it injected, then exits.
     Stop,
     /// Let Steam start with debugging on by itself, without the launch flag

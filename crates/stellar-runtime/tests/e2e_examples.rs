@@ -38,24 +38,9 @@ fn examples() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
-/// The full themes, tested one at a time.
-const SOLO_THEMES: [&str; 12] = [
-    "afterglow",
-    "aurora",
-    "deep-space",
-    "glacier",
-    "nebula",
-    "noir",
-    "oled",
-    "sakura",
-    "snowfall",
-    "spacetheme",
-    "stellar",
-    "synthwave",
-];
-
-/// What runs together: one full theme, the add-ons, and every plugin.
-const TOGETHER_THEMES: [&str; 3] = ["instant", "snowfall", "system-type"];
+/// The ready-made theme that ships with Stellar: SpaceTheme, as published
+/// for Millennium (Aika is downloaded from its author, so it isn't here).
+const SPACETHEME: &str = "theme:spacetheme-for-steam";
 
 /// A Steam install with one game, for Install Size.
 fn fake_steam(root: &Path) {
@@ -99,15 +84,16 @@ async fn all_examples_work_together() {
         for e in std::fs::read_dir(examples().join(kind)).unwrap() {
             let dir = e.unwrap().path();
             let id = dir.file_name().unwrap().to_string_lossy().into_owned();
-            // Every package is installed (Snowfall builds on Stellar's base).
+            // Every package is installed, and every one is switched on.
             copy_dir(&dir, &paths.home.join(kind).join(&id));
-            if kind == "plugins" || TOGETHER_THEMES.contains(&id.as_str()) {
-                ids.push(format!("{}:{id}", &kind[..kind.len() - 1]));
+            if kind == "plugins" {
+                ids.push(format!("plugin:{id}"));
             }
         }
     }
     let steam = tempfile::tempdir().unwrap();
     fake_steam(steam.path());
+    ids.push(SPACETHEME.into());
     let mut cfg = Config {
         enabled: ids.clone(),
         design_tokens: true,
@@ -117,14 +103,9 @@ async fn all_examples_work_together() {
     cfg.grant("plugin:faceit-stats", Permission::Web);
     cfg.save(&paths.config_file()).unwrap();
 
-    // Pre-seed storage: a tuned Nebula, and a break reminder due almost at once.
+    // Pre-seed storage: a break reminder due almost at once.
     let storage = paths.state().join("storage");
     std::fs::create_dir_all(&storage).unwrap();
-    std::fs::write(
-        storage.join("theme-tuner.json"),
-        r#"{"values":{"--nebula-tint":0.5}}"#,
-    )
-    .unwrap();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -173,7 +154,8 @@ async fn all_examples_work_together() {
         let p = state.packages.iter().find(|p| &p.id == id).unwrap();
         assert_eq!(p.state, "active", "{} is {}", p.id, p.state);
         assert!(
-            p.warnings.is_empty() || p.id == "plugin:faceit-stats",
+            // SpaceTheme ships exactly as its authors publish it, warnings and all.
+            p.warnings.is_empty() || p.id == "plugin:faceit-stats" || p.id == SPACETHEME,
             "{}: {:?}",
             p.id,
             p.warnings
@@ -182,42 +164,23 @@ async fn all_examples_work_together() {
     kit::eventually(
         &page,
         "document.querySelectorAll('[data-stellar-plugin]').length",
-        json!(6),
+        json!(5),
     )
     .await;
 
-    // ── Themes ──
-    let themes = probe(
+    // ── Theme: SpaceTheme, read from its skin.json, its files linked ──
+    kit::eventually(
         &page,
-        "(document.documentElement.dataset.stellarThemes || '').split(' ').sort()",
+        "(document.documentElement.dataset.stellarThemes || '')",
+        json!("spacetheme-for-steam"),
     )
     .await;
-    assert_eq!(themes, json!(["instant", "snowfall", "system-type"]));
-    let look = probe(&page, r#"{
-        snow: [getComputedStyle(document.body, '::before').animationName, getComputedStyle(document.body, '::after').animationName],
-        snowStilledByInstant: getComputedStyle(document.body, '::before').animationDuration,
-        font: getComputedStyle(document.body).fontFamily.split(',')[0],
-        palette: getComputedStyle(document.documentElement).getPropertyValue('--sl-accent').trim(),
-        layout: [...document.querySelectorAll('style[data-stellar]')].some((s) => (s.dataset.stellar || s.id).includes('base-')),
-    }"#)
+    kit::eventually(
+        &page,
+        "[...document.querySelectorAll('link[data-stellar-millennium]')].some((l) => l.href.includes('/src/css/root.css'))",
+        json!(true),
+    )
     .await;
-    assert_eq!(
-        look["layout"], true,
-        "Stellar's base comes in under Snowfall"
-    );
-    assert_eq!(
-        look["palette"], "rgb(205 238 255)",
-        "with Snowfall's palette on top"
-    );
-    assert_eq!(
-        look["snow"],
-        json!(["stellar-snowfall-far", "stellar-snowfall-near"])
-    );
-    assert_eq!(
-        look["snowStilledByInstant"], "1e-05s",
-        "Instant overrides every animation, as documented"
-    );
-    assert_eq!(look["font"], "system-ui");
 
     // ── Command Palette: Ctrl+K, type, Enter → clicks the real button ──
     let sr = "document.querySelector('[data-stellar-plugin=\"command-palette\"]').shadowRoot";
@@ -336,18 +299,6 @@ async fn all_examples_work_together() {
     // ── Break Reminder: due almost immediately with the seeded interval ──
     kit::eventually(&page, "document.querySelector('[data-stellar-plugin=\"break-reminder\"]').shadowRoot.querySelector('.toast').classList.contains('show')", json!(true)).await;
 
-    // ── Theme Tuner: stored value applied; Alt+T shows controls for the active themes ──
-    assert_eq!(
-        kit::eval(
-            &page,
-            "document.documentElement.style.getPropertyValue('--nebula-tint')"
-        )
-        .await,
-        json!("0.5")
-    );
-    kit::eval(&page, "window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', code: 'KeyT', altKey: true, bubbles: true })); true").await;
-    kit::eventually(&page, "document.querySelector('[data-stellar-plugin=\"theme-tuner\"]').shadowRoot.querySelectorAll('input[type=range]').length", json!(1)).await;
-
     // No plugin threw.
     let errors: Vec<_> = host
         .state()
@@ -371,224 +322,14 @@ async fn all_examples_work_together() {
         json!(0),
     )
     .await;
-    let after = probe(
-        &page,
-        r#"{
-        themes: document.documentElement.hasAttribute('data-stellar-themes'),
-        vars: document.documentElement.style.length,
-        overlay: getComputedStyle(document.documentElement, '::after').content,
-        font: getComputedStyle(document.body).fontFamily.split(',')[0],
-    }"#,
-    )
-    .await;
-    assert_eq!(after["themes"], false);
-    assert_eq!(after["vars"], 0, "Theme Tuner removed its variables");
-    assert_eq!(after["overlay"], "none");
-    assert_ne!(after["font"], "system-ui");
-    host.shutdown().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
-    let _serial = SERIAL.lock().await;
-    let chrome = require_chrome!();
-    let home = tempfile::tempdir().unwrap();
-    let paths = Paths::new(home.path());
-    paths.ensure().unwrap();
-    for id in SOLO_THEMES {
-        copy_dir(
-            &examples().join("themes").join(id),
-            &paths.home.join("themes").join(id),
-        );
-    }
-    Config::default().save(&paths.config_file()).unwrap();
-
-    let fixtures = Fixtures::start().await;
-    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
-    let test = browser.connect().await;
-    let (_id, page) = kit::open_page(&test, &fixtures.url("/library")).await;
-    // Stand-ins for the Steam components the themes style by their readable
-    // class names (the real ones carry generated classes alongside).
-    kit::eval(
-        &page,
-        r#"document.body.insertAdjacentHTML('beforeend', `
-          <div class="DesktopUI _3xKZ1" id="ui">
-            <div class="Wrapper ForceOpaqueBackground" id="wrap"><div class="OuterFrame">
-              <div class="TopBar _7aQ" id="topbar"><div class="TitleBar _9aZq" id="title"></div></div>
-            </div></div>
-            <button class="DialogButton _1fRl" id="btn">Settings</button>
-            <button class="DialogButton Primary _1fRl" id="primary">OK</button>
-            <div class="PlayButtonContainer"><button class="PlayButton _2hYt" id="play"><svg class="SVGIcon_Play"></svg>Play</button></div>
-          </div>`); true"#,
-    )
-    .await;
-    let before = probe(&page, SIGNATURE).await;
-
-    let host = Host::start(HostConfig {
-        paths: paths.clone(),
-        supervisor: SupervisorConfig {
-            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
-            profile: fixtures.profile(),
-            ..Default::default()
-        },
-        routes: RouteTable::default(),
-        watch: false,
-        debounce: Duration::from_millis(100),
-        steam_root: None,
-        http: None,
-    })
-    .unwrap();
-
-    for id in SOLO_THEMES {
-        Config {
-            enabled: vec![format!("theme:{id}")],
-            ..Config::default()
-        }
-        .save(&paths.config_file())
-        .unwrap();
-        host.reload();
-        kit::eventually(
-            &page,
-            "document.documentElement.dataset.stellarThemes || ''",
-            json!(id),
-        )
-        .await;
-        let look = probe(&page, SIGNATURE).await;
-        let expect = |key: &str, want: Value| {
-            assert_eq!(look[key], want, "{id}: {key} in {look:#}");
-        };
-        // SpaceTheme is its own layout; every other full look builds on Stellar's base.
-        expect(
-            "base",
-            json!(if id == "spacetheme" {
-                "spacetheme"
-            } else {
-                "stellar"
-            }),
-        );
-        let accent = |want: &str| expect("slAccent", json!(want));
-        let radius = |want: &str| expect("slRadius", json!(want));
-        let play_gradient = || expect("playGradient", json!(true));
-        match id {
-            "spacetheme" => {
-                expect("stAccent", json!("102, 108, 255"));
-                expect("stRadius", json!("8px"));
-            }
-            "stellar" => {
-                accent("#7aa7ff");
-                radius("10px");
-                play_gradient();
-                expect("topbarLine", json!(true));
-            }
-            "afterglow" => {
-                accent("rgb(180 155 255)");
-                radius("14px");
-                expect("playRadius", json!("999px"));
-                play_gradient();
-                expect("after", json!(["screen", "0.7"]));
-            }
-            "aurora" => {
-                accent("rgb(127 220 196)");
-                radius("16px");
-                play_gradient();
-                expect("after", json!(["screen", "0.6"]));
-                expect("afterAnimation", json!("stellar-aurora-drift"));
-            }
-            "deep-space" => {
-                accent("rgb(143 124 255)");
-                play_gradient();
-                expect("after", json!(["screen", "0.6"]));
-            }
-            "glacier" => {
-                accent("rgb(159 216 255)");
-                play_gradient();
-            }
-            "nebula" => {
-                accent("rgb(168 156 255)");
-                expect("after", json!(["soft-light", "0.5"]));
-            }
-            "noir" => {
-                accent("rgb(235 235 235)");
-                radius("3px");
-                expect("before", json!("saturation"));
-            }
-            "oled" => {
-                accent("rgb(235 235 235)");
-                expect("wrapBg", json!("rgb(0, 0, 0)"));
-            }
-            "sakura" => {
-                accent("rgb(255 159 195)");
-                expect("playRadius", json!("999px"));
-                expect(
-                    "petals",
-                    json!(["stellar-sakura-far", "stellar-sakura-near"]),
-                );
-            }
-            "snowfall" => {
-                accent("rgb(205 238 255)");
-                expect(
-                    "petals",
-                    json!(["stellar-snowfall-far", "stellar-snowfall-near"]),
-                );
-            }
-            "synthwave" => {
-                accent("rgb(255 79 216)");
-                radius("4px");
-                play_gradient();
-                expect("after", json!(["screen", "0.5"]));
-            }
-            other => panic!("no checks for {other}"),
-        }
-        assert_ne!(look, before, "{id} changed nothing");
-    }
-
-    // Off again: back exactly to how the page looked before any theme.
-    Config::default().save(&paths.config_file()).unwrap();
-    host.reload();
     kit::eventually(
         &page,
-        "document.querySelectorAll('style[data-stellar]').length",
-        json!(0),
+        "document.documentElement.hasAttribute('data-stellar-themes') || document.querySelectorAll('link[data-stellar-millennium]').length > 0",
+        json!(false),
     )
     .await;
-    assert_eq!(probe(&page, SIGNATURE).await, before);
     host.shutdown().await;
 }
-
-/// The computed styles the solo themes change.
-const SIGNATURE: &str = r#"(() => {
-  const html = document.documentElement;
-  const after = getComputedStyle(html, '::after');
-  const s = (id) => getComputedStyle(document.getElementById(id));
-  return {
-    after: after.content === 'none' ? null : [after.mixBlendMode, after.opacity],
-    afterAnimation: after.content === 'none' ? null : after.animationName,
-    petals: getComputedStyle(document.body, '::before').content === 'none' ? null
-      : [getComputedStyle(document.body, '::before').animationName, getComputedStyle(document.body, '::after').animationName],
-    font: getComputedStyle(document.body).fontFamily.split(',')[0].replaceAll('"', ''),
-    bodyBg: getComputedStyle(document.body).backgroundColor,
-    uiBg: s('ui').backgroundColor,
-    buttonRadius: s('btn').borderTopLeftRadius,
-    buttonColor: s('btn').color,
-    primaryBg: s('primary').backgroundColor,
-    primaryImage: s('primary').backgroundImage.includes('gradient'),
-    playStyle: s('play').fontStyle,
-    titleImage: s('title').backgroundImage,
-    uiFilter: s('ui').filter,
-    stAccent: getComputedStyle(document.body).getPropertyValue('--st-accent-1').trim() || null,
-    before: getComputedStyle(html, '::before').content === 'none' ? null : getComputedStyle(html, '::before').mixBlendMode,
-    base: (() => { const keys = [...document.querySelectorAll('style[data-stellar]')].map((st) => st.dataset.stellar || st.id || '');
-      return keys.some((k) => k.includes('src/css/regular.css') || k.includes('src-css-regular.css')) ? 'spacetheme' : keys.some((k) => k.includes('stellar.css')) ? 'stellar' : null; })(),
-    stRadius: getComputedStyle(html).getPropertyValue('--st-border-radius').trim() || null,
-    slAccent: getComputedStyle(html).getPropertyValue('--sl-accent').trim() || null,
-    slRadius: getComputedStyle(html).getPropertyValue('--sl-radius').trim() || null,
-    playGradient: s('play').backgroundImage.includes('gradient'),
-    playRadius: s('play').borderTopLeftRadius,
-    wrapBg: s('wrap').backgroundColor,
-    topbarLine: s('topbar').borderBottomWidth === '1px',
-    titleFilter: s('title').filter,
-  };
-})()"#;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn faceit_stats_on_a_community_profile() {

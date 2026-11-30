@@ -3,7 +3,40 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.7]
+## [1.1.0]
+
+Stellar's themes are Millennium themes now.
+
+### Changed
+
+- **The bundled themes are gone; two Millennium themes take their place.** Stellar's own
+  looks (Stellar, Afterglow, Aurora, Deep Space, Glacier, Nebula, Noir, OLED, Sakura,
+  Snowfall, Synthwave), the Instant and System Type add-ons, the old SpaceTheme port and
+  the Theme Tuner plugin that adjusted them are removed. Instead:
+  - **SpaceTheme** ships as SpaceTheme publishes it for Millennium
+    ([SpaceTheme/Steam](https://github.com/SpaceTheme/Steam), MIT, licence included), in
+    `examples/themes/SpaceTheme`. Stellar runs it the way it runs any Millennium theme.
+  - **Aika** ([hatewxb/Aika](https://github.com/hatewxb/Aika)) isn't licensed for
+    redistribution, so it isn't shipped: Stellar downloads the author's latest release from
+    GitHub onto your computer when you ask.
+  - Every other theme comes from Millennium's theme store,
+    [steambrew.app](https://steambrew.app/themes), or GitHub. A new guide,
+    [How to install Millennium themes](docs/MILLENNIUM-THEMES.md), walks through it.
+- The installer downloads Aika and switches it on, with the Command Palette and the Session
+  Clock, on a first install (SpaceTheme instead if there's no internet). On an upgrade, the
+  removed looks and Theme Tuner are switched off and moved to `backups/`, never deleted.
+
+### Added
+
+- **`stellar get [name]`** downloads a featured theme (Aika) from its author's GitHub: the
+  `.zip` attached to its latest release, accepted only from that repository's own releases,
+  unpacked by the system's own tool into a staging folder, checked to stay inside it, then
+  moved into `themes/`. A copy it replaces is kept in `backups/`. Without a name it lists
+  what it can get.
+- **Library → Ready-made themes**: **Get Aika** (or **Update Aika**), and links to
+  Millennium's theme store and the install guide.
+
+## [1.0.7] (2026-11-30)
 
 ### Fixed
 

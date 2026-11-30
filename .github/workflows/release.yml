@@ -68,7 +68,7 @@ jobs:
             & $exe --home $home_ --color never add $_.FullName
             if ($LASTEXITCODE -ne 0) { throw "stellar add failed for $($_.Name)" }
           }
-          & $exe --home $home_ --color never enable glacier nebula snowfall command-palette session-clock
+          & $exe --home $home_ --color never enable spacetheme-for-steam command-palette session-clock
           if ($LASTEXITCODE -ne 0) { throw "stellar enable failed" }
           & $exe --home $home_ --color never list
           # Only DLLs that ship with Windows: no Visual C++ runtime, and the

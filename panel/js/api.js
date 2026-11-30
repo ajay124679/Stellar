@@ -48,6 +48,13 @@ export async function getSystem() {
   return r.json();
 }
 
+/** Themes Stellar can download from their authors' GitHub. */
+export async function getFeatured() {
+  const r = await fetch('/api/featured?token=' + token, { cache: 'no-store' });
+  if (!r.ok) throw new Error('featured ' + r.status);
+  return r.json();
+}
+
 export async function post(path) {
   const r = await fetch('/api' + path, { method: 'POST', headers: { 'X-Stellar-Token': token } });
   const body = await r.json().catch(() => ({}));

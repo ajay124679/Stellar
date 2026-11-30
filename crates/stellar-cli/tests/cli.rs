@@ -24,6 +24,19 @@ fn examples() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
+/// A small Stellar theme, `glacier`, to install and switch (the bundled
+/// themes are Millennium ones now).
+fn glacier() -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(
+        d.path().join("stellar.toml"),
+        "manifest = 1\nid = \"glacier\"\nkind = \"theme\"\nname = \"Glacier\"\nversion = \"1.0.0\"\n[[inject]]\ntargets = [\"*\"]\ncss = [\"glacier.css\"]\n",
+    )
+    .unwrap();
+    std::fs::write(d.path().join("glacier.css"), "html { --glacier: 1; }").unwrap();
+    d
+}
+
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for e in std::fs::read_dir(from).unwrap() {
@@ -36,10 +49,8 @@ fn copy_dir(from: &Path, to: &Path) {
 fn package_management_round_trip() {
     let home = tempfile::tempdir().unwrap();
     let h = home.path();
-    copy_dir(
-        &examples().join("themes/glacier"),
-        &h.join("themes/glacier"),
-    );
+    let theme = glacier();
+    copy_dir(theme.path(), &h.join("themes/glacier"));
     copy_dir(
         &examples().join("plugins/session-clock"),
         &h.join("plugins/session-clock"),
@@ -163,7 +174,8 @@ fn status_without_steam_explains_what_to_do() {
 fn add_installs_validated_packages() {
     let home = tempfile::tempdir().unwrap();
     let h = home.path();
-    let glacier = examples().join("themes/glacier");
+    let theme = glacier();
+    let glacier = theme.path();
     let (ok, out, err) = stellar(h, &["add", glacier.to_str().unwrap()]);
     assert!(ok, "{err}");
     assert!(out.contains("theme:glacier"));

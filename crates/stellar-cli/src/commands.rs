@@ -64,6 +64,7 @@ pub async fn dispatch(cli: Cli) -> Result {
         Command::Stop => stop(&paths).await,
         Command::SteamReady { switch } => steam_ready(*switch).await,
         Command::Startup { switch } => startup(*switch),
+        Command::Get { name } => get(&paths, name.as_deref()),
     }
 }
 
@@ -167,6 +168,54 @@ fn startup(switch: Option<Switch>) -> Result {
             );
         }
     }
+    Ok(())
+}
+
+fn get(paths: &Paths, name: Option<&str>) -> Result {
+    use crate::featured::{self, FEATURED};
+    let Some(name) = name else {
+        println!("Themes Stellar can get for you, from their authors' GitHub:");
+        for f in FEATURED {
+            let state = featured::installed(paths, &f)
+                .map(|v| format!("installed, v{v}"))
+                .unwrap_or_else(|| "not installed".into());
+            println!(
+                "  {}  {} by {} ({state})\n      {}\n      github.com/{}",
+                ui::paint(ICE, f.name),
+                f.title,
+                f.author,
+                f.blurb,
+                f.repo
+            );
+        }
+        println!(
+            "More: https://steambrew.app/themes (any Millennium theme works; see docs/MILLENNIUM-THEMES.md)"
+        );
+        return Ok(());
+    };
+    let f = featured::find(name).ok_or_else(|| {
+        let names: Vec<&str> = FEATURED.iter().map(|f| f.name).collect();
+        format!(
+            "Stellar doesn't know a theme called `{name}` (it can get: {}). Any Millennium theme works: \
+             download it and drop its folder into {}",
+            names.join(", "),
+            paths.themes().display()
+        )
+    })?;
+    paths.ensure().map_err(|e| e.to_string())?;
+    println!("Downloading {} from github.com/{} ...", f.title, f.repo);
+    let got = featured::get(paths, &f)?;
+    println!(
+        "{} {} v{} is in {}",
+        ui::paint(AURORA, "✓"),
+        f.title,
+        got.version,
+        got.dir.display()
+    );
+    if let Some(b) = got.backup {
+        println!("  the copy it replaced is kept in {}", b.display());
+    }
+    println!("  switch it on in the Library, or: stellar enable {}", f.id);
     Ok(())
 }
 

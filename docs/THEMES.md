@@ -77,22 +77,20 @@ Themes cannot ship JavaScript. For behaviour, write a plugin.
   make your rules *lose* to Steam's unlayered CSS, so avoid them.
 * **Full-window overlays** (colour grades, particles) go on a fixed, `pointer-events: none`
   pseudo-element with a z-index between `2147483640` and `2147483642`. Plugin UIs sit
-  above that range, so your overlay never covers a plugin's panel. The examples use
-  `html::before` (Noir), `html::after` (Nebula) and `body::before/::after` (Snowfall), so
-  they can coexist. Those are the only three slots that don't depend on Steam's markup, so
-  whole-window looks share them: Deep Space, Afterglow, Aurora and Synthwave
-  reuse `html::after`, and Sakura reuses Snowfall's. Two themes on the same slot don't
-  break anything, but only one of them shows, so say in your description which slot you
-  use.
+  above that range, so your overlay never covers a plugin's panel. `html::before`,
+  `html::after` and `body::before/::after` are the only slots that don't depend on Steam's
+  markup, so whole-window effects share them. Two themes on the same slot don't break
+  anything, but only one of them shows, so say in your description which slot you use.
 * **Readable class names are the middle ground.** Steam also carries plain-English class
   names such as `DialogButton`, `TitleBar`, `PlayButton` and `LibraryItemBox` alongside
   its generated ones. They've been stable for years and community themes rely on them,
   but they're still internal. Put anything that needs them in a separate section of your
   stylesheet, so that if one is renamed the theme loses that touch and keeps the rest.
-  The looks in `examples/themes` are written this way.
+  On Steam builds that only ship generated names, Stellar adds the readable ones your
+  CSS uses while your theme is on.
 * **Make it tunable.** Read strengths from custom properties with a default
-  (`opacity: var(--nebula-tint, 0.5)`). A plugin like Theme Tuner can then adjust the
-  theme live, and the theme stays pure CSS.
+  (`opacity: var(--my-theme-glow, 0.5)`). A plugin can then adjust the theme live by
+  setting the variable, and the theme stays pure CSS.
 * **Respect reduced motion.** Wrap any transition or animation in
   `@media (prefers-reduced-motion: no-preference)`.
 
@@ -120,27 +118,16 @@ exclusive = true   # a full theme: one at a time
 
 ### Building on another theme
 
-A full theme can build on another theme instead of copying it:
+A full theme can build on another installed Stellar theme instead of copying it:
 
 ```toml
 exclusive = true
-extends = "stellar"   # load Stellar's base first, then mine
+extends = "my-base"   # load my-base's CSS first, then mine
 ```
 
 Stellar injects the base theme's stylesheets (with their own targets) before yours, so
-your rules win ties. That's how Stellar's own looks share one base. Each look's own
-stylesheet mostly sets the base's palette variables:
-
-```css
-html[data-stellar-themes~="frost"] {
-  --sl-bg: #060a12;              /* the window */
-  --sl-panel: #0b1220;           /* the game list, bars */
-  --sl-surface: #0f1828;         /* inputs, cards */
-  --sl-accent: #9fd8ff;          /* the selection, the current tab, primary buttons */
-  --sl-play: linear-gradient(180deg, #8fd0ff, #3f8fd0);   /* the Play button */
-  --sl-radius: 10px;
-}
-```
+your rules win ties. A common pattern is a base that styles Steam through palette
+variables, and small themes on top that only set those variables.
 
 It's one level deep: the base can't itself extend another theme. If the base isn't
 installed, `stellar inspect` says so and only your own CSS applies.
@@ -191,15 +178,10 @@ Nothing is written into the folder, so you can keep updating it from its author.
 sharing a copy of it: using a theme you downloaded is fine, but re-publishing one needs
 its author's permission.
 
-### Porting a Millennium theme
+### Installing Millennium themes
 
-Many Millennium themes are mostly CSS, organised the way Stellar now bundles it.
-[`tools/ports/spacetheme.py`](../tools/ports/spacetheme.py) is a worked example. It maps
-the theme's `skin.json` patches (which window gets which CSS) onto Stellar targets, sets
-options to their defaults, writes slider options as CSS variables, and trims the icon
-font. Check the licence before porting: SpaceTheme is MIT, but a theme without a licence
-can't be copied. JavaScript that changes Steam's React components needs a plugin with
-the sensitive `main-world` permission.
+Most people don't need to port anything: Stellar runs Millennium themes as they are.
+See [How to install Millennium themes](MILLENNIUM-THEMES.md).
 
 ## Transitions between themes
 
@@ -215,5 +197,5 @@ document.addEventListener('stellar:themechange', (e) => {
 
 ## See also
 
-* [`examples/themes/glacier`](../examples/themes/glacier): a selector-independent example.
+* [How to install Millennium themes](MILLENNIUM-THEMES.md), and [SpaceTheme](../examples/themes/SpaceTheme), the Millennium theme that comes with Stellar.
 * `stellar inspect <id>` shows how Stellar reads your manifest.
