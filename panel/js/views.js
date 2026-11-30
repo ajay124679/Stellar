@@ -183,7 +183,9 @@ function pkgRow(p, ui) {
     p.warnings.length ? h('div', { class: 'notice' }, p.warnings.map((w) => h('div', {}, w))) : null,
     p.findings.length ? h('div', {}, h('p', { class: 'eyebrow' }, 'Code review'), h('ul', { class: 'findings' }, p.findings.map((f) =>
       h('li', {}, h('span', { class: 'sev', 'data-sev': f.severity }), h('span', { class: 'api' }, f.api), h('span', {}, `${f.note} · ${f.file}:${f.line}`))))) : null,
-    p.state === 'blocked' ? h('div', {}, h('button', { class: 'btn btn-primary', onclick: () => ui.review(p) }, 'Review permissions')) : null));
+    p.state === 'blocked' ? h('div', {}, h('button', { class: 'btn btn-primary', onclick: () => ui.review(p) }, 'Review permissions')) : null,
+    h('div', { class: 'pkg-actions' },
+      h('button', { class: 'btn btn-ghost btn-sm btn-remove', 'data-remove': p.id, onclick: () => ui.remove(p) }, `Remove ${p.kind}…`))));
   if (open) body.style.height = 'auto';
   const el = h('div', { class: 'pkg', 'data-open': open || null, 'data-id': p.id },
     h('div', { class: 'pkg-head' },

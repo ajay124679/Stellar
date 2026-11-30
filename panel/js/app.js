@@ -62,6 +62,7 @@ const app = {
     openTheme(t) { openTheme(t); },
     themeUpdate(p) { return workshopFor(p); },
     openSettings(p) { openSettings(p); },
+    remove(p) { confirmRemove(p); },
     setLogFilter(f) { app.ui.logFilter = f; render(false); },
     expand(id, row, btn) {
       const open = !app.ui.open.has(id);
@@ -564,6 +565,7 @@ function openTheme(t0) {
       if (pkg && pkg.options && pkg.options.length) actions.push(h('button', { class: 'btn', onclick: () => { close(); setTimeout(() => openSettings(pkg), 260); } }, icon('i-sliders', 'btn-icon'), 'Settings'));
       if (pkg && !pkg.enabled) actions.push(h('button', { class: t.update ? 'btn' : 'btn btn-primary', 'data-ws-action': 'switch-on', onclick: () => switchOn(t) }, 'Switch on'));
       if (pkg && pkg.enabled) actions.push(h('span', { class: 'ws-state' }, '● On in Steam'));
+      if (pkg) actions.unshift(h('button', { class: 'btn btn-ghost btn-remove', onclick: () => { close(); setTimeout(() => confirmRemove(pkg), 260); } }, 'Remove'));
     }
     const links = [
       h('a', { class: 'link-out', href: t.source, target: '_blank', rel: 'noopener' }, 'Source code ↗'),
@@ -736,6 +738,44 @@ function openSettings(p0) {
   scrim.onclick = (e) => { if (e.target === scrim) close(); };
   motion.openModal(scrim, modal);
   setTimeout(() => { const f = modal.querySelector('.opt-groups button, .opt-groups input, .opt-groups select'); if (f) f.focus(); }, 50);
+}
+
+// ── Remove ─────────────────────────────────────────────────────────────
+// Nothing is deleted: the folder moves to backups/, and putting it back is
+// moving it again.
+
+function confirmRemove(pkg) {
+  const scrim = $('#scrim'), modal = $('#modal');
+  const close = () => { motion.closeModal(scrim, modal); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const keep = h('button', { class: 'btn btn-ghost', onclick: () => close() }, 'Keep it');
+  const go = h('button', { class: 'btn btn-danger', onclick: async () => {
+    go.disabled = keep.disabled = true;
+    try {
+      const r = await api.post(`/packages/${encodeURIComponent(pkg.id)}/remove`);
+      close();
+      toast(`${pkg.name} is removed. A copy is kept in ${r.kept}`, 'ok');
+      app.ui.open.delete(pkg.id);
+      // The Workshop shows it as not installed again.
+      if (app.ui.workshop.data) {
+        try { app.ui.workshop.data = await api.getWorkshop(false); applyWorkshopBadge(); } catch (_) {}
+      }
+      refreshThemeViews(true);
+    } catch (e) {
+      toast(e.message, 'error');
+      go.disabled = keep.disabled = false;
+    }
+  } }, `Remove ${pkg.kind}`);
+  mount(modal,
+    h('p', { class: 'eyebrow' }, 'Remove'),
+    h('h2', { id: 'modal-title' }, `Remove ${pkg.name}?`),
+    h('p', {}, pkg.enabled ? `It comes off Steam straight away, ${pkg.kind === 'theme' ? 'and Steam goes back to how it looks without it' : 'with anything it added'}.` : `It's switched off already; this takes it out of your library.`),
+    h('p', {}, 'Nothing is deleted: its folder moves to Stellar\'s ', h('code', {}, 'backups'), ' folder, and its settings and permissions are forgotten.'),
+    h('div', { class: 'actions' }, keep, go));
+  document.addEventListener('keydown', onKey);
+  scrim.onclick = (e) => { if (e.target === scrim) close(); };
+  motion.openModal(scrim, modal);
+  setTimeout(() => keep.focus(), 50);
 }
 
 // ── Full themes ────────────────────────────────────────────────────────

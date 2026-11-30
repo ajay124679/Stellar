@@ -126,6 +126,24 @@ and sections:
 Steam restyles as you change them, with no restart. Your choices are saved in `config.toml`
 under `[theme-options]`, and only values the theme itself offers are accepted.
 
+From a terminal, `stellar options <theme>` lists them, and these change one or put them all
+back:
+
+```bash
+stellar options spacetheme-for-steam "What's New" Hide
+```
+
+```bash
+stellar options spacetheme-for-steam --reset
+```
+
+## Removing a theme
+
+**Library → expand the theme → Remove theme…** (or **Remove** in its Workshop details, or
+`stellar remove <id>`). It comes off Steam straight away. Nothing is deleted: its folder
+moves to Stellar's `backups/themes` folder, and its settings are forgotten. To put it back,
+move the folder back into `themes/`.
+
 ## What works
 
 Stellar reads a theme's `skin.json` the way Millennium does:

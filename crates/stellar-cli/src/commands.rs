@@ -70,7 +70,146 @@ pub async fn dispatch(cli: Cli) -> Result {
             install,
             refresh,
         } => workshop(&paths, query, install.as_deref(), *refresh),
+        Command::Remove { ids } => remove(&paths, ids),
+        Command::Options {
+            id,
+            name,
+            value,
+            reset,
+        } => options(&paths, id, name.as_deref(), value.as_deref(), *reset),
     }
+}
+
+// ── remove, options ────────────────────────────────────────────────────
+
+fn remove(paths: &Paths, ids: &[String]) -> Result {
+    let mut failed = 0;
+    for id in ids {
+        let r = (|| {
+            let mut cfg = load_config(paths)?;
+            let lib = Library::scan_with(paths, &profile_name(), &cfg.theme_options);
+            let pkg = lib.resolve(id)?;
+            let r = stellar_loader::remove::remove(paths, &mut cfg, pkg)?;
+            cfg.save(&paths.config_file()).map_err(|e| e.to_string())?;
+            Ok::<_, String>(r)
+        })();
+        match r {
+            Ok(r) => println!(
+                "{} removed {} {}",
+                ui::paint(AURORA, "✓"),
+                ui::paint(SNOW, &r.id),
+                ui::paint(MIST, format!("(kept in {})", r.kept.display()))
+            ),
+            Err(e) => {
+                ui::error(&e);
+                failed += 1;
+            }
+        }
+    }
+    if failed > 0 {
+        return Err(format!("{failed} of {} could not be removed", ids.len()));
+    }
+    ui::hint("a running Stellar takes them off Steam on its own");
+    Ok(())
+}
+
+fn options(
+    paths: &Paths,
+    id: &str,
+    name: Option<&str>,
+    value: Option<&str>,
+    reset: bool,
+) -> Result {
+    let mut cfg = load_config(paths)?;
+    let lib = Library::scan_with(paths, &profile_name(), &cfg.theme_options);
+    let pkg = lib.resolve(id)?;
+    let qid = pkg.qualified_id();
+    let opts = pkg
+        .millennium
+        .as_ref()
+        .map(|m| m.options.clone())
+        .unwrap_or_default();
+    if opts.is_empty() {
+        println!("{} has no settings", ui::paint(SNOW, &qid));
+        return Ok(());
+    }
+    match (name, value, reset) {
+        (None, None, false) => {
+            use stellar_loader::millennium::OptionKind;
+            println!(
+                "{} {}",
+                ui::paint(SNOW, &qid),
+                ui::paint(MIST, format!("· {} settings", opts.len()))
+            );
+            let mut group = None;
+            for o in &opts {
+                let g = (o.tab.clone(), o.section.clone());
+                if group.as_ref() != Some(&g) {
+                    let label: Vec<String> =
+                        [g.0.clone(), g.1.clone()].into_iter().flatten().collect();
+                    if !label.is_empty() {
+                        println!("\n  {}", ui::paint(ICE, label.join(" › ")));
+                    }
+                    group = Some(g);
+                }
+                let changed = o.current != o.default;
+                let what = match &o.kind {
+                    OptionKind::Choice { choices } => choices.join(" | "),
+                    OptionKind::Slider { min, max, unit, .. } => {
+                        format!("{min}–{max}{}", unit)
+                    }
+                };
+                println!(
+                    "  {} {} = {}  {}",
+                    if changed {
+                        ui::paint(ICE, "●")
+                    } else {
+                        ui::paint(HAZE, "·")
+                    },
+                    ui::paint(SNOW, &o.name),
+                    ui::paint(if changed { AURORA } else { MIST }, &o.current),
+                    ui::paint(HAZE, format!("({what})"))
+                );
+            }
+            ui::hint(format!(
+                "change one: stellar options {} \"<name>\" <value>",
+                pkg.manifest.id
+            ));
+            return Ok(());
+        }
+        (Some(n), None, false) => {
+            let o = opts
+                .iter()
+                .find(|o| o.name == n)
+                .ok_or_else(|| format!("{qid} has no setting called \"{n}\""))?;
+            println!(
+                "{} = {}",
+                ui::paint(SNOW, &o.name),
+                ui::paint(AURORA, &o.current)
+            );
+            if !o.description.is_empty() {
+                println!("{}", ui::paint(MIST, &o.description));
+            }
+            return Ok(());
+        }
+        (n, None, true) => {
+            stellar_loader::millennium::choose(&mut cfg, &qid, &opts, n.unwrap_or(""), None)?;
+        }
+        (Some(n), Some(v), false) => {
+            stellar_loader::millennium::choose(&mut cfg, &qid, &opts, n, Some(v))?;
+        }
+        _ => return Err("give a setting and a value, or --reset".into()),
+    }
+    cfg.save(&paths.config_file()).map_err(|e| e.to_string())?;
+    match (name, value) {
+        (Some(n), Some(v)) => println!("{} {n} = {v}", ui::paint(AURORA, "✓")),
+        (Some(n), None) => println!("{} {n} is back to its default", ui::paint(AURORA, "✓")),
+        _ => println!(
+            "{} every setting is back to its default",
+            ui::paint(AURORA, "✓")
+        ),
+    }
+    Ok(())
 }
 
 // ── background ─────────────────────────────────────────────────────────

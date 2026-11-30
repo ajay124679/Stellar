@@ -22,6 +22,7 @@ mod config;
 mod library;
 pub mod millennium;
 mod paths;
+pub mod remove;
 mod watch;
 
 pub use compile::{

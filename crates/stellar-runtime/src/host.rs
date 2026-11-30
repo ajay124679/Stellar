@@ -148,6 +148,10 @@ enum Cmd {
         value: Option<String>,
         reply: oneshot::Sender<Result<String, String>>,
     },
+    Remove {
+        id: String,
+        reply: oneshot::Sender<Result<(String, std::path::PathBuf), String>>,
+    },
     Shutdown(oneshot::Sender<()>),
 }
 
@@ -282,6 +286,20 @@ impl Host {
         rx.await.map_err(|_| "host stopped".to_owned())?
     }
 
+    /// Take a package off Steam and out of the library: its folder moves to
+    /// `backups/` (nothing is deleted) and `config.toml` forgets it. Returns
+    /// its qualified id and where it was kept.
+    pub async fn remove(&self, id: &str) -> Result<(String, std::path::PathBuf), String> {
+        let (reply, rx) = oneshot::channel();
+        self.cmd
+            .send(Cmd::Remove {
+                id: id.into(),
+                reply,
+            })
+            .map_err(|_| "host stopped".to_owned())?;
+        rx.await.map_err(|_| "host stopped".to_owned())?
+    }
+
     /// Unload everything from Steam and stop.
     pub async fn shutdown(&self) {
         let (tx, rx) = oneshot::channel();
@@ -361,6 +379,7 @@ impl Loop {
                     Some(Cmd::SetEnabled { id, on, reply }) => { let r = self.set_enabled(&id, on); let _ = reply.send(r); }
                     Some(Cmd::Grant { id, permission, on, reply }) => { let r = self.grant(&id, permission, on); let _ = reply.send(r); }
                     Some(Cmd::SetOption { id, name, value, reply }) => { let r = self.set_option(&id, &name, value.as_deref()); let _ = reply.send(r); }
+                    Some(Cmd::Remove { id, reply }) => { let r = self.remove(&id); let _ = reply.send(r); }
                     Some(Cmd::Shutdown(tx)) => {
                         self.sup.shutdown().await;
                         let _ = tx.send(());
@@ -592,46 +611,26 @@ impl Loop {
             .millennium
             .as_ref()
             .ok_or_else(|| format!("{qid} has no options"))?;
-        if name.is_empty() && value.is_none() {
-            cfg.theme_options.remove(&qid);
-        } else {
-            let opt = m
-                .options
-                .iter()
-                .find(|o| o.name == name)
-                .ok_or_else(|| format!("{qid} has no option called \"{name}\""))?;
-            let entry = cfg.theme_options.entry(qid.clone()).or_default();
-            match value {
-                None => {
-                    entry.remove(name);
-                }
-                Some(v) => {
-                    let ok = match &opt.kind {
-                        stellar_loader::millennium::OptionKind::Choice { choices } => {
-                            choices.iter().any(|c| c == v)
-                        }
-                        stellar_loader::millennium::OptionKind::Slider { min, max, .. } => v
-                            .trim()
-                            .parse::<f64>()
-                            .is_ok_and(|n| n.is_finite() && n >= *min && n <= *max),
-                    };
-                    if !ok {
-                        return Err(format!("\"{v}\" isn't a value \"{name}\" offers"));
-                    }
-                    if *v == opt.default {
-                        entry.remove(name);
-                    } else {
-                        entry.insert(name.to_owned(), v.to_owned());
-                    }
-                }
-            }
-            if entry.is_empty() {
-                cfg.theme_options.remove(&qid);
-            }
-        }
+        stellar_loader::millennium::choose(&mut cfg, &qid, &m.options, name, value)?;
         cfg.save(&path).map_err(|e| e.to_string())?;
         self.apply();
         Ok(qid)
+    }
+
+    fn remove(&mut self, id: &str) -> Result<(String, std::path::PathBuf), String> {
+        let path = self.cfg.paths.config_file();
+        let mut cfg = Config::load(&path).map_err(|e| e.to_string())?;
+        let lib = Library::scan_with(&self.cfg.paths, &self.profile, &cfg.theme_options);
+        let pkg = lib.resolve(id)?;
+        let r = stellar_loader::remove::remove(&self.cfg.paths, &mut cfg, pkg)?;
+        cfg.save(&path).map_err(|e| e.to_string())?;
+        self.log(
+            "stellar",
+            "info",
+            format!("removed {}; kept in {}", r.name, r.kept.display()),
+        );
+        self.apply();
+        Ok((r.id, r.kept))
     }
 
     /// Answer a plugin's host call in the context it came from.

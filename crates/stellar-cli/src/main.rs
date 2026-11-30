@@ -169,6 +169,26 @@ pub enum Command {
         #[arg(long)]
         refresh: bool,
     },
+    /// Remove themes or plugins. Nothing is deleted: each folder moves to
+    /// `backups/`, and `config.toml` forgets it.
+    Remove {
+        #[arg(required = true)]
+        ids: Vec<String>,
+    },
+    /// A Millennium theme's settings: list them, set one
+    /// (`stellar options aika "Top bar" Left`), or `--reset` them.
+    Options {
+        /// The theme (`theme:id` or its id).
+        id: String,
+        /// The setting's name, as listed.
+        name: Option<String>,
+        /// The value to set it to.
+        value: Option<String>,
+        /// Put the named setting (or, without a name, all of them) back to
+        /// the theme's default.
+        #[arg(long)]
+        reset: bool,
+    },
     /// Stop a running Stellar: it removes everything it injected, then exits.
     Stop,
     /// Let Steam start with debugging on by itself, without the launch flag
@@ -209,6 +229,22 @@ fn main() -> ExitCode {
         .with_writer(std::io::stderr)
         .with_target(false)
         .try_init();
+
+    // `stellar list | head`: once the reader stops reading, stop quietly, as
+    // command-line tools do, rather than with a panic message.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let p = info.payload();
+        let msg = p
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| p.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        if msg.starts_with("failed printing to stdout") {
+            std::process::exit(0);
+        }
+        default_hook(info);
+    }));
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()

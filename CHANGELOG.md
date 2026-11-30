@@ -3,6 +3,23 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0]
+
+### Added
+
+- **Remove a theme or plugin**: **Library → Remove…**, **Remove** in a theme's Workshop
+  details, or `stellar remove <ids…>`. It comes off Steam at once. Nothing is deleted: the
+  folder moves to `backups/themes` or `backups/plugins`, and `config.toml` forgets its
+  settings and permissions.
+- **`stellar options <theme> [name value]`** lists a Millennium theme's settings, changes
+  one, or (`--reset`) puts them back, with the same checks as the panel.
+
+### Changed
+
+- The Workshop's preview cache stays under 200 MB; the oldest previews go first.
+- Piping Stellar's output (`stellar list | head`) no longer ends with a panic message when
+  the reader stops early.
+
 ## [1.2.0]
 
 A Workshop for Millennium's themes, theme settings, and faster Store and Community pages.

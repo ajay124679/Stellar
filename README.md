@@ -296,6 +296,8 @@ does everything:
 | `stellar stop` | Stop a Stellar running in the background; it cleans Steam up first |
 | `stellar steam-ready [on\|off]` · `startup [on\|off]` | Steam starting with debugging by itself; Stellar starting at sign-in (Windows) |
 | `stellar workshop [search]` · `--install <owner/repo>` | Search Millennium's theme catalogue, and install or update a theme from its author's GitHub |
+| `stellar options <theme> [name value]` · `--reset` | A Millennium theme's settings: list them, change one, or put them back |
+| `stellar remove <ids…>` | Take packages out of the library. Nothing is deleted: each folder moves to `backups/` |
 | `stellar add <dir>` · `new theme\|plugin <id>` | Install or create a package (a Millennium theme folder works too) |
 | `stellar targets` | Every Steam page and how Stellar classifies it |
 | `stellar inject-css '<css>'` | Quick experiments: one rule, live, until Ctrl-C |

@@ -280,6 +280,22 @@ try {
   await page.getByRole('button', { name: 'Done' }).click();
   await page.waitForFunction(() => document.querySelector('#scrim').hidden);
 
+  // ── Remove: the folder goes to backups/, never deleted ──
+  await paper.locator('.expand').click();
+  await paper.locator('[data-remove]').click();
+  await page.waitForSelector('#modal-title');
+  const keepFocused = await page.waitForFunction(() => document.activeElement?.textContent === 'Keep it', null, { timeout: 2000 }).then(() => true, () => false);
+  check((await page.locator('#modal-title').textContent()) === 'Remove Paper?' && keepFocused, 'remove: asks first, with "Keep it" focused');
+  await page.locator('.modal').getByRole('button', { name: 'Remove theme', exact: true }).click();
+  const gone = await page.waitForFunction(() => !document.querySelector('.pkg[data-id="theme:paper"]'), null, { timeout: 8000 }).then(() => true, () => false);
+  const { readdirSync, existsSync } = await import('node:fs');
+  const kept = existsSync(join(home, 'backups', 'themes')) && readdirSync(join(home, 'backups', 'themes')).some((d) => d.startsWith('Paper-removed-'));
+  check(gone && kept && !existsSync(join(home, 'themes', 'Paper')), 'remove: the theme leaves the library and its folder is kept in backups/');
+  await page.click('.nav a[data-route="workshop"]');
+  await page.waitForSelector('.ws-card[data-key="inkwell/Paper"]');
+  check(await page.locator('.ws-card[data-key="inkwell/Paper"]').getByRole('button', { name: 'Install' }).isVisible() && (await page.textContent('#ws-badge')) === '', 'remove: the Workshop offers it again, and no update is counted');
+  await page.click('.nav a[data-route="library"]');
+
   // Library → Open themes folder, then a theme dragged into it shows up on its own.
   await page.click('.nav a[data-route="library"]');
   await page.locator('#open-themes').click();

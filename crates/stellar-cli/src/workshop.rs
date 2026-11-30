@@ -536,6 +536,7 @@ pub fn image(
         let part = file.with_extension("part");
         stellar_runtime::download(url, &part, MAX_IMAGE)?;
         std::fs::rename(&part, &file).map_err(|e| e.to_string())?;
+        prune_images(&cache, IMAGE_CACHE);
     }
     let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
     let mime = sniff(&bytes).ok_or_else(|| {
@@ -543,6 +544,38 @@ pub fn image(
         "that preview isn't an image".to_owned()
     })?;
     Ok((mime, bytes))
+}
+
+/// How much space cached previews may take before the oldest go.
+const IMAGE_CACHE: u64 = 200 * 1024 * 1024;
+
+/// Keep the preview cache under `limit` bytes, dropping the least recently
+/// written first. Only Stellar's own cache files live here.
+fn prune_images(dir: &Path, limit: u64) {
+    let Ok(list) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<(SystemTime, u64, PathBuf)> = list
+        .flatten()
+        .filter_map(|e| {
+            let m = e.metadata().ok()?;
+            m.is_file()
+                .then(|| (m.modified().unwrap_or(UNIX_EPOCH), m.len(), e.path()))
+        })
+        .collect();
+    let mut total: u64 = files.iter().map(|f| f.1).sum();
+    if total <= limit {
+        return;
+    }
+    files.sort_by_key(|f| f.0);
+    for (_, len, path) in files {
+        if total <= limit {
+            break;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            total = total.saturating_sub(len);
+        }
+    }
 }
 
 /// The image type from a file's first bytes (never from the URL).
@@ -706,6 +739,25 @@ mod tests {
         assert!(!has_update(&e, i));
         e.commit = Some("bbb".into());
         assert!(has_update(&e, i));
+    }
+
+    #[test]
+    fn the_preview_cache_stays_small() {
+        let d = tempfile::tempdir().unwrap();
+        for (i, n) in ["a", "b", "c"].iter().enumerate() {
+            std::fs::write(d.path().join(n), vec![0u8; 100]).unwrap();
+            let t = UNIX_EPOCH + Duration::from_secs(1_000 + i as u64);
+            std::fs::File::options()
+                .write(true)
+                .open(d.path().join(n))
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
+        }
+        prune_images(d.path(), 250);
+        // The oldest goes first.
+        assert!(!d.path().join("a").exists());
+        assert!(d.path().join("b").exists() && d.path().join("c").exists());
     }
 
     #[test]

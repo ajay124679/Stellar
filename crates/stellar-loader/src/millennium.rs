@@ -112,6 +112,57 @@ fn num(v: &Value) -> Option<f64> {
     }
 }
 
+/// Record a choice for a theme's option in `cfg` (`theme_options`): set
+/// `name` to `value`, put it back to its default (`value` of `None`), or,
+/// with an empty `name` and no value, put them all back. Only values the
+/// theme offers are accepted; a value equal to the default isn't stored.
+pub fn choose(
+    cfg: &mut crate::Config,
+    qid: &str,
+    options: &[ThemeOption],
+    name: &str,
+    value: Option<&str>,
+) -> Result<(), String> {
+    if name.is_empty() && value.is_none() {
+        cfg.theme_options.remove(qid);
+        return Ok(());
+    }
+    let opt = options
+        .iter()
+        .find(|o| o.name == name)
+        .ok_or_else(|| format!("{qid} has no option called \"{name}\""))?;
+    let entry = cfg.theme_options.entry(qid.to_owned()).or_default();
+    match value {
+        None => {
+            entry.remove(name);
+        }
+        Some(v) => {
+            let ok = match &opt.kind {
+                OptionKind::Choice { choices } => choices.iter().any(|c| c == v),
+                OptionKind::Slider { min, max, .. } => v
+                    .trim()
+                    .parse::<f64>()
+                    .is_ok_and(|n| n.is_finite() && n >= *min && n <= *max),
+            };
+            if !ok {
+                if cfg.theme_options.get(qid).is_some_and(|e| e.is_empty()) {
+                    cfg.theme_options.remove(qid);
+                }
+                return Err(format!("\"{v}\" isn't a value \"{name}\" offers"));
+            }
+            if v == opt.default {
+                entry.remove(name);
+            } else {
+                entry.insert(name.to_owned(), v.trim().to_owned());
+            }
+        }
+    }
+    if cfg.theme_options.get(qid).is_some_and(|e| e.is_empty()) {
+        cfg.theme_options.remove(qid);
+    }
+    Ok(())
+}
+
 /// A theme's options, each with its value: the one chosen when it's valid
 /// (one of the option's own values, or a number in its range), else the
 /// theme's default.

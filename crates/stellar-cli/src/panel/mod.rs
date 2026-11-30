@@ -374,6 +374,18 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
             let r = ctx.host.grant(id, p, *action == "grant").await;
             result_reply(&mut stream, r).await
         }
+        // Remove a package: its folder moves to backups/, nothing is deleted.
+        ("POST", ["packages", id, "remove"]) => match ctx.host.remove(id).await {
+            Ok((id, kept)) => {
+                json_reply(
+                    &mut stream,
+                    200,
+                    &json!({ "ok": true, "id": id, "kept": kept }),
+                )
+                .await
+            }
+            Err(e) => json_reply(&mut stream, 409, &json!({ "error": e })).await,
+        },
         // A Millennium theme's options: set one (`?name=&value=`), reset one
         // (`?name=`), or reset all (no name). The host checks each value
         // against what the theme offers.
