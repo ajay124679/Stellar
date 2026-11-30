@@ -37,6 +37,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **A page stylesheet loaded as `preload` and switched to `stylesheet`** could end up after
   the theme and win ties; Stellar's styles now notice the switch.
 - Two requests for the same preview image at once could fail.
+- **Every theme in Millennium's catalogue now loads.** Checked against all 36 `skin.json`s
+  in the catalogue:
+  - A patch may name a list of files (`"TargetCss": ["a.css", "b.css"]`), as the
+    Microsoft Office 2007 theme and Juxtematic do. Stellar read only single files, so those
+    themes didn't load at all.
+  - A theme made only of scripts (Steam Enhanced's client side), or only of options that
+    are off by default, was refused as having "no stylesheets". It loads now, its scripts
+    waiting for **Allow scripts** as usual.
+  - Two different themes with the same name (forks, like the two Xbox 360 Blades) can be
+    installed side by side: the second one's id adds its folder name.
+  - Themes using Millennium's default patches no longer warn that a dozen scripts "can't
+    run": the default script files are optional, and only ones the theme ships count.
 
 ## [1.2.0]
 

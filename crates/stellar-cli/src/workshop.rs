@@ -125,7 +125,7 @@ pub fn entry_from_skin(owner: &str, repo: &str, skin: &Value) -> Option<Entry> {
         .unwrap_or_default();
     let patches_js = skin["Patches"]
         .as_array()
-        .is_some_and(|p| p.iter().any(|x| x["TargetJs"].is_string()));
+        .is_some_and(|p| p.iter().any(|x| !x["TargetJs"].is_null()));
     let options = skin["Conditions"].as_object().map(|o| o.len()).unwrap_or(0);
     let conditions_js = skin["Conditions"].as_object().is_some_and(|o| {
         o.values().any(|c| {

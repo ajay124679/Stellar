@@ -305,10 +305,26 @@ fn patch_entries(skin: &Value) -> Vec<Value> {
                 "MatchRegexString": pattern,
                 "TargetCss": format!("{file}.custom.css"),
                 "TargetJs": format!("{file}.custom.js"),
+                // Optional: a theme ships only the default files it uses.
+                "__default": true,
             })
         })
         .chain(own.iter().cloned())
         .collect()
+}
+
+/// A `TargetCss`/`TargetJs`/`src` value: one file, or a list of them.
+fn files_of(v: &Value) -> Vec<String> {
+    match v {
+        Value::String(s) if !s.is_empty() => vec![s.clone()],
+        Value::Array(a) => a
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Read the Millennium theme in `dir`.
@@ -319,12 +335,20 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
 /// [`manifest_for`], with the options chosen in `config.toml` in place of the
 /// theme's defaults.
 pub fn manifest_with(dir: &Path, chosen: &Chosen) -> Result<Converted, String> {
+    manifest_as(dir, chosen, None)
+}
+
+/// [`manifest_with`] under a given id, for a second theme whose name
+/// another installed theme already has.
+pub fn manifest_as(dir: &Path, chosen: &Chosen, id: Option<&str>) -> Result<Converted, String> {
     let text =
         std::fs::read_to_string(dir.join(SKIN)).map_err(|e| format!("cannot read {SKIN}: {e}"))?;
     let skin: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
         .map_err(|e| format!("{SKIN} isn't valid JSON: {e}"))?;
     let name = skin["name"].as_str().unwrap_or("Imported theme");
-    let id = slug(name)
+    let id = id
+        .map(str::to_owned)
+        .or_else(|| slug(name))
         .or_else(|| dir.file_name().and_then(|n| slug(&n.to_string_lossy())))
         .unwrap_or_else(|| "imported-theme".into());
     let options = read_options(&skin, chosen.get(&format!("theme:{id}")));
@@ -436,25 +460,37 @@ pub fn manifest_with(dir: &Path, chosen: &Chosen) -> Result<Converted, String> {
     for entry in &patch_entries(&skin) {
         let pattern = entry["MatchRegexString"].as_str().unwrap_or(".*");
         let targets = targets_for(pattern);
+        // One file, or a list of them. A default patch's files count only
+        // when the theme has them.
+        let optional = entry["__default"].as_bool().unwrap_or(false);
+        let keep = |f: &String| !optional || dir.join(f.trim_start_matches("./")).is_file();
+        let css: Vec<String> = files_of(&entry["TargetCss"])
+            .into_iter()
+            .filter(keep)
+            .collect();
+        let js: Vec<String> = files_of(&entry["TargetJs"])
+            .into_iter()
+            .filter(keep)
+            .collect();
         if targets.is_some() {
-            patch(
-                pattern,
-                entry["TargetCss"].as_str(),
-                entry["TargetJs"].as_str(),
-            );
-        }
-        if let Some(js) = entry["TargetJs"].as_str() {
-            scripts += 1;
-            if let Some(t) = &targets {
-                add_js(t.clone(), js);
+            for c in &css {
+                patch(pattern, Some(c), None);
+            }
+            for j in &js {
+                patch(pattern, None, Some(j));
             }
         }
-        let Some(css) = entry["TargetCss"].as_str() else {
-            continue;
-        };
-        match targets {
-            Some(t) => add(t, css),
-            None => overlay += 1,
+        for j in &js {
+            scripts += 1;
+            if let Some(t) = &targets {
+                add_js(t.clone(), j);
+            }
+        }
+        for c in &css {
+            match &targets {
+                Some(t) => add(t.clone(), c),
+                None => overlay += 1,
+            }
         }
     }
     // Options, as chosen (their defaults unless changed).
@@ -471,8 +507,8 @@ pub fn manifest_with(dir: &Path, chosen: &Chosen) -> Result<Converted, String> {
                 ("TargetCss", &chosen["TargetCss"]),
                 ("TargetJs", &chosen["TargetJs"]),
             ] {
-                let (affects, src) = match target {
-                    Value::String(s) => (vec![".*".to_owned()], s.clone()),
+                let (affects, srcs) = match target {
+                    Value::String(_) | Value::Array(_) => (vec![".*".to_owned()], files_of(target)),
                     Value::Object(o) => (
                         o.get("affects")
                             .and_then(Value::as_array)
@@ -483,28 +519,27 @@ pub fn manifest_with(dir: &Path, chosen: &Chosen) -> Result<Converted, String> {
                                     .collect()
                             })
                             .unwrap_or_else(|| vec![".*".to_owned()]),
-                        o.get("src")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_owned(),
+                        o.get("src").map(files_of).unwrap_or_default(),
                     ),
                     _ => continue,
                 };
-                if key == "TargetJs" {
-                    scripts += 1;
-                }
-                for pattern in &affects {
-                    if targets_for(pattern).is_some() {
-                        if key == "TargetJs" {
-                            patch(pattern, None, Some(&src));
-                        } else {
-                            patch(pattern, Some(&src), None);
-                        }
+                for src in &srcs {
+                    if key == "TargetJs" {
+                        scripts += 1;
                     }
-                    match targets_for(pattern) {
-                        Some(t) if key == "TargetJs" => add_js(t, &src),
-                        Some(t) => add(t, &src),
-                        None => overlay += 1,
+                    for pattern in &affects {
+                        if targets_for(pattern).is_some() {
+                            if key == "TargetJs" {
+                                patch(pattern, None, Some(src.as_str()));
+                            } else {
+                                patch(pattern, Some(src.as_str()), None);
+                            }
+                        }
+                        match targets_for(pattern) {
+                            Some(t) if key == "TargetJs" => add_js(t, src),
+                            Some(t) => add(t, src),
+                            None => overlay += 1,
+                        }
                     }
                 }
             }
@@ -512,6 +547,25 @@ pub fn manifest_with(dir: &Path, chosen: &Chosen) -> Result<Converted, String> {
     }
     if let Some(css) = webkit {
         add(web(), css);
+    }
+    // A theme of scripts only (or only options that are off by default)
+    // still loads: it gets the small generated stylesheet for its options,
+    // so Steam's windows have something to link.
+    let mut options_file = !vars.is_empty();
+    if blocks.is_empty() && (!script_blocks.is_empty() || !options.is_empty()) {
+        blocks.push((vec!["*".into()], vec![OPTIONS_CSS.into()]));
+        match patches.iter_mut().find(|p| p.pattern == ".*") {
+            Some(p) => p.css.insert(0, OPTIONS_CSS.into()),
+            None => patches.insert(
+                0,
+                Patch {
+                    pattern: ".*".into(),
+                    css: vec![OPTIONS_CSS.into()],
+                    js: Vec::new(),
+                },
+            ),
+        }
+        options_file = true;
     }
     if blocks.is_empty() {
         return Err(format!("{SKIN} names no stylesheets Stellar can use"));
@@ -587,10 +641,10 @@ pub fn manifest_with(dir: &Path, chosen: &Chosen) -> Result<Converted, String> {
             "its in-game overlay styles are left out: Stellar never touches the overlay".into(),
         );
     }
-    let generated = if vars.is_empty() {
-        Vec::new()
-    } else {
+    let generated = if options_file {
         vec![(OPTIONS_CSS.to_owned(), format!(":root {{\n{vars}}}\n"))]
+    } else {
+        Vec::new()
     };
     Ok(Converted {
         manifest: toml,
@@ -859,6 +913,46 @@ mod tests {
             [("Mode".into(), "Purple".into())].into(),
         );
         assert!(files(&manifest_with(d.path(), &chosen).unwrap()).contains(&"dark.css".into()));
+    }
+
+    #[test]
+    fn patches_may_name_several_files_and_a_theme_may_be_all_scripts() {
+        let d = tempfile::tempdir().unwrap();
+        for f in ["a.css", "b.css", "x.js", "y.js"] {
+            std::fs::write(d.path().join(f), "/* */").unwrap();
+        }
+        std::fs::write(
+            d.path().join(SKIN),
+            r#"{"name": "Lists", "Patches": [{"MatchRegexString": ".DesktopUI", "TargetCss": ["a.css", "b.css"], "TargetJs": ["x.js", "y.js"]}]}"#,
+        )
+        .unwrap();
+        let c = manifest_for(d.path()).unwrap();
+        let p = &c.patches[0];
+        assert_eq!(
+            (p.css.clone(), p.js.clone()),
+            (
+                vec!["a.css".into(), "b.css".into()],
+                vec!["x.js".into(), "y.js".into()]
+            )
+        );
+        assert!(
+            c.manifest.contains("\"a.css\", \"b.css\""),
+            "{}",
+            c.manifest
+        );
+
+        // Scripts and nothing else: it loads, its scripts waiting as usual.
+        let e = tempfile::tempdir().unwrap();
+        std::fs::write(e.path().join("core.js"), "1").unwrap();
+        std::fs::write(
+            e.path().join(SKIN),
+            r#"{"name": "Only Scripts", "Patches": [{"MatchRegexString": ".*", "TargetJs": "core.js"}]}"#,
+        )
+        .unwrap();
+        let c = manifest_for(e.path()).unwrap();
+        assert!(c.manifest.contains("main-world"));
+        assert!(c.generated.iter().any(|(n, _)| n == OPTIONS_CSS));
+        assert!(c.patches.iter().any(|p| p.js == vec!["core.js".to_owned()]));
     }
 
     #[test]

@@ -137,7 +137,35 @@ impl Library {
                 let Some(pkg_dir) = package_dir(&dir) else {
                     continue;
                 };
-                match load_package(&pkg_dir, kind, &version, steam_profile, chosen) {
+                let taken = |lib: &Library, p: &Package| {
+                    lib.packages
+                        .iter()
+                        .any(|q| q.qualified_id() == p.qualified_id())
+                };
+                let loaded = load_package(&pkg_dir, kind, &version, steam_profile, chosen, None)
+                    .map(|pkg| {
+                        // Two Millennium themes with one name (forks of the
+                        // same theme): the second is told apart by its folder.
+                        let folder = dir
+                            .file_name()
+                            .and_then(|f| crate::millennium::slug(&f.to_string_lossy()));
+                        match (&pkg.millennium, folder) {
+                            (Some(_), Some(folder)) if taken(&lib, &pkg) => {
+                                let alt = format!("{}-{folder}", pkg.manifest.id);
+                                load_package(
+                                    &pkg_dir,
+                                    kind,
+                                    &version,
+                                    steam_profile,
+                                    chosen,
+                                    Some(&alt),
+                                )
+                                .unwrap_or(pkg)
+                            }
+                            _ => pkg,
+                        }
+                    });
+                match loaded {
                     Ok(pkg) => {
                         let qid = pkg.qualified_id();
                         if lib.packages.iter().any(|p| p.qualified_id() == qid) {
@@ -306,6 +334,7 @@ fn load_package(
     version: &semver::Version,
     profile: &str,
     chosen: &crate::millennium::Chosen,
+    id: Option<&str>,
 ) -> Result<Package, String> {
     // A Millennium theme (skin.json, no stellar.toml) is read as a full theme.
     let millennium = expected == Kind::Theme
@@ -313,7 +342,7 @@ fn load_package(
         && dir.join(crate::millennium::SKIN).is_file();
     let mut options = Vec::new();
     let (text, mut notes, generated, patches) = if millennium {
-        let c = crate::millennium::manifest_with(dir, chosen)?;
+        let c = crate::millennium::manifest_as(dir, chosen, id)?;
         options = c.options;
         (c.manifest, c.notes, c.generated, Some(c.patches))
     } else {
@@ -434,4 +463,30 @@ fn load_package(
         files,
         warnings,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_millennium_themes_with_one_name_both_load() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::new(home.path());
+        paths.ensure().unwrap();
+        for folder in ["Blades", "Blades-Fork"] {
+            let d = paths.themes().join(folder);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(
+                d.join("skin.json"),
+                r#"{"name": "Blades", "Patches": [{"MatchRegexString": ".*", "TargetCss": "a.css"}]}"#,
+            )
+            .unwrap();
+            std::fs::write(d.join("a.css"), "html{}").unwrap();
+        }
+        let lib = Library::scan(&paths, "default");
+        assert!(lib.errors.is_empty(), "{:?}", lib.errors);
+        assert!(lib.get("theme:blades").is_some());
+        assert!(lib.get("theme:blades-blades-fork").is_some());
+    }
 }
