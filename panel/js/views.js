@@ -74,6 +74,8 @@ export function overview(root, state, linkUp, go, ui = {}, onSteam = () => {}) {
     ...pkgs.filter((p) => p.state === 'blocked').map((p) => ({ kind: 'Blocked', text: `${p.name} is waiting for permission: ${p.needs.join(', ')}`, route: 'trust' })),
     ...state.host.errors.map((e) => ({ kind: 'Load error', text: `${e.dir.split(/[\\/]/).pop()}: ${e.message.split('\n')[0]}`, route: 'system' })),
     ...(state.host.config_error ? [{ kind: 'Config', text: state.host.config_error, route: 'system' }] : []),
+    ...((n) => (n ? [{ kind: 'Update', text: `${n} ${n === 1 ? 'theme has' : 'themes have'} a new version in the Workshop`, route: 'workshop' }] : []))(
+      ((ui.workshop && ui.workshop.data && ui.workshop.data.themes) || []).filter((t) => t.update).length),
   ];
 
   mount(root, 

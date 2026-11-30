@@ -474,7 +474,7 @@ async function loadWorkshop(refresh) {
   }
   applyWorkshopBadge();
   renderWorkshop(true);
-  if (app.route === 'library') render(false);
+  if (app.route === 'library' || app.route === 'overview') render(false);
 }
 
 /** The Workshop entry for an installed package, if it came from there. */

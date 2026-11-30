@@ -200,6 +200,11 @@ try {
   const order = await page.locator('#ws-grid .ws-name').allInnerTexts();
   check(order.join(',') === 'SpaceTheme for Steam,Nebula Glass,Paper', `workshop: most installed first (${order})`);
   check((await page.textContent('#ws-badge')) === '1', 'workshop: the rail shows one theme update waiting');
+  await page.click('.nav a[data-route="overview"]');
+  const said = await page.waitForFunction(() => [...document.querySelectorAll('[data-view="overview"] .row')].some((r) => r.textContent.includes('1 theme has a new version in the Workshop')), null, { timeout: 5000 }).then(() => true, () => false);
+  check(said, 'overview: theme updates are listed under Needs attention');
+  await page.click('.nav a[data-route="workshop"]');
+  await page.waitForSelector('#ws-grid .ws-card');
   const paperCard = page.locator('.ws-card[data-key="inkwell/Paper"]');
   check((await paperCard.locator('.ws-badge').innerText()).toLowerCase() === 'update' && await paperCard.getByRole('button', { name: 'Update' }).isVisible(), 'workshop: an installed theme with a newer version offers Update');
   check((await page.locator('.ws-card[data-key="SpaceTheme/Steam"] .ws-badge').innerText()).toLowerCase() === 'installed', 'workshop: a theme already in the library is marked installed');
