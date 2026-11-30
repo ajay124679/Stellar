@@ -334,5 +334,14 @@ async fn styles_stay_last_without_moving_for_scripts() {
     )
     .await;
     assert_eq!(common::eval(&lib, "window.__moves").await, json!(1));
+
+    // Loaded as `preload`, then switched to a stylesheet: ours still ends last.
+    common::eval(
+        &lib,
+        "(() => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'style'; l.href = 'data:text/css,body%7Bbackground:rgb(0,200,0)!important%7D'; document.head.appendChild(l); setTimeout(() => { l.rel = 'stylesheet'; }, 50); return true; })()",
+    )
+    .await;
+    common::eventually(&lib, "window.__moves", json!(2)).await;
+    common::eventually(&lib, BG, json!("rgb(11, 16, 32)")).await;
     sup.shutdown().await;
 }

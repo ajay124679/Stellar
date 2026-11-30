@@ -104,10 +104,20 @@ pub enum OptionKind {
 /// in `config.toml`.
 pub type Chosen = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
 
+/// A number, or the number a string starts with (`"6px"` is 6).
 fn num(v: &Value) -> Option<f64> {
     match v {
         Value::Number(n) => n.as_f64(),
-        Value::String(s) => s.trim().parse().ok(),
+        Value::String(s) => {
+            let s = s.trim();
+            let end = s
+                .char_indices()
+                .find(|&(i, c)| {
+                    !(c.is_ascii_digit() || c == '.' || (i == 0 && matches!(c, '-' | '+')))
+                })
+                .map_or(s.len(), |(i, _)| i);
+            s[..end].parse().ok().filter(|n: &f64| n.is_finite())
+        }
         _ => None,
     }
 }
@@ -150,7 +160,13 @@ pub fn choose(
                 }
                 return Err(format!("\"{v}\" isn't a value \"{name}\" offers"));
             }
-            if v == opt.default {
+            let same = match &opt.kind {
+                OptionKind::Slider { .. } => {
+                    v.trim().parse::<f64>().ok() == opt.default.parse::<f64>().ok()
+                }
+                OptionKind::Choice { .. } => v == opt.default,
+            };
+            if same {
                 entry.remove(name);
             } else {
                 entry.insert(name.to_owned(), v.trim().to_owned());
@@ -207,11 +223,15 @@ fn read_options(
             } else {
                 let values = c["values"].as_object()?;
                 let choices: Vec<String> = values.keys().cloned().collect();
-                let default = c["default"]
-                    .as_str()
-                    .filter(|d| values.contains_key(*d))
-                    .map(str::to_owned)
-                    .or_else(|| choices.first().cloned())?;
+                // The author's default, matched loosely ("no" for "No"). One
+                // that names no value applies nothing, as under Millennium.
+                let raw = c["default"].as_str().unwrap_or_default();
+                let default = choices
+                    .iter()
+                    .find(|k| *k == raw)
+                    .or_else(|| choices.iter().find(|k| k.eq_ignore_ascii_case(raw)))
+                    .cloned()
+                    .unwrap_or_else(|| raw.to_owned());
                 let current = pick
                     .filter(|v| values.contains_key(v.as_str()))
                     .cloned()
@@ -839,6 +859,43 @@ mod tests {
             [("Mode".into(), "Purple".into())].into(),
         );
         assert!(files(&manifest_with(d.path(), &chosen).unwrap()).contains(&"dark.css".into()));
+    }
+
+    #[test]
+    fn loose_defaults_apply_what_millennium_would() {
+        let d = tempfile::tempdir().unwrap();
+        for f in ["main.css", "yes.css", "big.css"] {
+            std::fs::write(d.path().join(f), ".x{}").unwrap();
+        }
+        std::fs::write(
+            d.path().join(SKIN),
+            r#"{"name": "Loose", "Patches": [{"MatchRegexString": "^Steam$", "TargetCss": "main.css"}],
+                "Conditions": {
+                  "Compact": {"default": "yes", "values": {"Yes": {"TargetCss": {"affects": [".*"], "src": "yes.css"}}, "No": {}}},
+                  "Big": {"default": "Maybe", "values": {"On": {"TargetCss": {"affects": [".*"], "src": "big.css"}}, "Off": {}}},
+                  "Gap": {"default": "6px", "slider": {"cssVariable": "--gap", "min": 0, "max": 20, "unit": "px"}}
+                }}"#,
+        )
+        .unwrap();
+        let c = manifest_for(d.path()).unwrap();
+        let files: Vec<String> = c.patches.iter().flat_map(|p| p.css.clone()).collect();
+        // "yes" means "Yes"; a default that names no value applies nothing.
+        assert!(files.contains(&"yes.css".into()), "{files:?}");
+        assert!(!files.contains(&"big.css".into()), "{files:?}");
+        let vars = &c
+            .generated
+            .iter()
+            .find(|(n, _)| n == OPTIONS_CSS)
+            .unwrap()
+            .1;
+        assert!(vars.contains("--gap: 6px"), "{vars}");
+        // A value equal to the default isn't stored as a change.
+        let mut cfg = crate::Config::default();
+        choose(&mut cfg, "theme:loose", &c.options, "Gap", Some("6.0")).unwrap();
+        assert!(cfg.theme_options.is_empty());
+        choose(&mut cfg, "theme:loose", &c.options, "Gap", Some("8")).unwrap();
+        assert_eq!(cfg.theme_options["theme:loose"]["Gap"], "8");
+        assert!(choose(&mut cfg, "theme:loose", &c.options, "Gap", Some("80")).is_err());
     }
 
     #[test]

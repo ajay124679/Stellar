@@ -30,12 +30,18 @@ pub fn remove(paths: &Paths, cfg: &mut Config, pkg: &Package) -> Result<Removed,
         .canonicalize()
         .map_err(|e| format!("{} isn't there any more: {e}", pkg.dir.display()))?;
     let parent = home.canonicalize().map_err(|e| e.to_string())?;
-    if dir.parent() != Some(parent.as_path()) {
-        return Err(format!(
-            "{} isn't in Stellar's {sub} folder, so Stellar won't move it",
-            dir.display()
-        ));
-    }
+    // The package, or (unzipped one level down, `themes/Foo/Foo-main/`) the
+    // folder that holds it: whichever sits directly in `themes/`.
+    let dir = match dir.parent() {
+        Some(p) if p == parent => dir.clone(),
+        Some(p) if p.parent() == Some(parent.as_path()) => p.to_path_buf(),
+        _ => {
+            return Err(format!(
+                "{} isn't in Stellar's {sub} folder, so Stellar won't move it",
+                dir.display()
+            ));
+        }
+    };
     let folder = dir
         .file_name()
         .map(|f| f.to_string_lossy().into_owned())
@@ -113,6 +119,25 @@ mod tests {
                 .get("plugin:clock")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_theme_one_folder_down_goes_with_its_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::new(home.path());
+        paths.ensure().unwrap();
+        let inner = paths.themes().join("Foo").join("Foo-main");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::write(
+            inner.join("skin.json"),
+            r#"{"name": "Foo", "Patches": [{"MatchRegexString": ".*", "TargetCss": "a.css"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(inner.join("a.css"), "html{}").unwrap();
+        let lib = Library::scan(&paths, "default");
+        let r = remove(&paths, &mut Config::default(), lib.resolve("foo").unwrap()).unwrap();
+        assert!(!paths.themes().join("Foo").exists());
+        assert!(r.kept.join("Foo-main/a.css").is_file());
     }
 
     #[test]

@@ -556,7 +556,7 @@ pub fn patch_loader_js(
     else watch();
     if (!SCRIPTS && links.length && !headWatcher && document.head) {{
       headWatcher = new MutationObserver(last);
-      headWatcher.observe(document.head, {{ childList: true }});
+      headWatcher.observe(document.head, {{ childList: true, subtree: true, attributes: true, attributeFilter: ['rel'] }});
     }}
   }};
   const soon = () => {{ if (!timer) timer = setTimeout(() => {{ timer = 0; check(); }}, 150); }};

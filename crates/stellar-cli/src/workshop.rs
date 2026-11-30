@@ -325,7 +325,8 @@ pub fn catalogue(paths: &Paths, refresh: bool) -> Result<Catalogue, String> {
 }
 
 /// A theme already in `themes/`, matched to the catalogue by the GitHub
-/// repository its `skin.json` names.
+/// repository its `skin.json` names, or by what the Workshop recorded when
+/// it installed it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Installed {
@@ -334,6 +335,10 @@ pub struct Installed {
     /// Its Stellar id, to switch it on.
     pub id: Option<String>,
     pub commit: Option<String>,
+    /// The catalogue's version when the Workshop installed it (its own
+    /// `skin.json` may spell the version differently).
+    #[serde(skip)]
+    pub listed: Option<String>,
 }
 
 /// What Stellar recorded about themes it installed from the Workshop.
@@ -375,17 +380,23 @@ pub fn installed(paths: &Paths) -> BTreeMap<String, Installed> {
         let Ok(skin) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else {
             continue;
         };
-        let (Some(owner), Some(repo)) = (
+        // The repository its skin.json names, else the one the Workshop
+        // installed into this folder.
+        let named = match (
             skin["github"]["owner"].as_str(),
             skin["github"]["repo_name"].as_str(),
-        ) else {
+        ) {
+            (Some(owner), Some(repo)) => Some(format!("{owner}/{repo}").to_lowercase()),
+            _ => None,
+        };
+        let Some(key) = named.or_else(|| {
+            recs.iter()
+                .find(|(_, r)| r.folder == folder)
+                .map(|(k, _)| k.clone())
+        }) else {
             continue;
         };
-        let key = format!("{owner}/{repo}").to_lowercase();
-        let commit = recs
-            .get(&key)
-            .filter(|r| r.folder == folder)
-            .and_then(|r| r.commit.clone());
+        let rec = recs.get(&key).filter(|r| r.folder == folder);
         out.insert(
             key,
             Installed {
@@ -395,7 +406,8 @@ pub fn installed(paths: &Paths) -> BTreeMap<String, Installed> {
                     .or_else(|| stellar_loader::millennium::slug(&folder)),
                 version: text_opt(&skin["version"]),
                 folder,
-                commit,
+                commit: rec.and_then(|r| r.commit.clone()),
+                listed: rec.and_then(|r| r.version.clone()),
             },
         );
     }
@@ -406,13 +418,38 @@ fn text_opt(v: &Value) -> Option<String> {
     text(v, 32)
 }
 
-/// Whether the catalogue has something newer than what's installed.
+/// Whether the catalogue has something newer than what's installed: a
+/// different commit when both are known, else a newer version than the one
+/// the Workshop installed, else than the one in the theme's `skin.json`.
 pub fn has_update(e: &Entry, i: &Installed) -> bool {
-    match (&e.version, &i.version) {
-        (Some(a), Some(b)) if a != b => return true,
-        _ => {}
+    if let (Some(a), Some(b)) = (&e.commit, &i.commit) {
+        return a != b;
     }
-    matches!((&e.commit, &i.commit), (Some(a), Some(b)) if a != b)
+    match (&e.version, i.listed.as_ref().or(i.version.as_ref())) {
+        (Some(new), Some(old)) => newer(new, old),
+        _ => false,
+    }
+}
+
+/// `new` is a later version than `old`. Versions are compared as numbers
+/// when both look like versions ("v1.2", "1.2.0"); otherwise any difference
+/// counts.
+fn newer(new: &str, old: &str) -> bool {
+    let norm = |v: &str| v.trim().trim_start_matches(['v', 'V']).to_owned();
+    let parse = |v: &str| -> Option<Vec<u64>> {
+        let core = v.split(['-', '+', ' ']).next()?;
+        core.split('.').map(|p| p.parse().ok()).collect()
+    };
+    let (n, o) = (norm(new), norm(old));
+    match (parse(&n), parse(&o)) {
+        (Some(mut a), Some(mut b)) => {
+            let len = a.len().max(b.len());
+            a.resize(len, 0);
+            b.resize(len, 0);
+            a > b
+        }
+        _ => !n.eq_ignore_ascii_case(&o),
+    }
 }
 
 /// Install (or update) a catalogue theme from its author's GitHub.
@@ -533,9 +570,20 @@ pub fn image(
     let file = cache.join(format!("{:016x}", h.finish()));
     if !file.is_file() {
         std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
-        let part = file.with_extension("part");
-        stellar_runtime::download(url, &part, MAX_IMAGE)?;
-        std::fs::rename(&part, &file).map_err(|e| e.to_string())?;
+        // Its own temporary file: a card and the details dialog may ask for
+        // the same preview at once.
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let part = file.with_extension(format!("part{n}"));
+        let got = stellar_runtime::download(url, &part, MAX_IMAGE)
+            .and_then(|()| std::fs::rename(&part, &file).map_err(|e| e.to_string()));
+        if let Err(e) = got {
+            let _ = std::fs::remove_file(&part);
+            // The other request got there first.
+            if !file.is_file() {
+                return Err(e);
+            }
+        }
         prune_images(&cache, IMAGE_CACHE);
     }
     let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
@@ -689,10 +737,21 @@ mod tests {
             version: Some("0.1.8".into()),
             id: Some("aika".into()),
             commit: None,
+            listed: None,
         };
         assert!(!has_update(&e, &i));
         i.version = Some("0.1.7".into());
         assert!(has_update(&e, &i));
+        // Spelled differently, or newer here: not an update.
+        i.version = Some("v0.1.8".into());
+        assert!(!has_update(&e, &i));
+        i.version = Some("0.1.10".into());
+        assert!(!has_update(&e, &i));
+        // What the Workshop installed counts over the skin.json's spelling.
+        i.version = Some("0.1".into());
+        i.listed = Some("0.1.8".into());
+        assert!(!has_update(&e, &i));
+        i.listed = None;
         // Same version, but a newer commit than the one installed.
         let mut e2 = e.clone();
         e2.commit = Some("bbb".into());
@@ -739,6 +798,37 @@ mod tests {
         assert!(!has_update(&e, i));
         e.commit = Some("bbb".into());
         assert!(has_update(&e, i));
+    }
+
+    #[test]
+    fn a_theme_without_a_github_entry_is_known_by_what_was_installed() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::new(home.path());
+        paths.ensure().unwrap();
+        let dir = paths.themes().join("Plain");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("skin.json"),
+            r#"{"name": "Plain", "version": "2"}"#,
+        )
+        .unwrap();
+        assert!(installed(&paths).is_empty());
+        let mut recs = BTreeMap::new();
+        recs.insert(
+            "someone/plain".to_owned(),
+            Record {
+                folder: "Plain".into(),
+                commit: None,
+                version: Some("2.0".into()),
+                at: 0,
+            },
+        );
+        save_records(&paths, &recs);
+        let here = installed(&paths);
+        let i = here
+            .get("someone/plain")
+            .expect("recognised from the record");
+        assert_eq!(i.listed.as_deref(), Some("2.0"));
     }
 
     #[test]

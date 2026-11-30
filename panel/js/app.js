@@ -53,8 +53,9 @@ const app = {
     pkgFor(t) {
       if (!t.installed || !app.state) return null;
       const pkgs = app.state.host.packages;
-      return pkgs.find((p) => p.id === t.installed.id)
-        || pkgs.find((p) => p.kind === 'theme' && p.dir.split(/[\\/]/).pop() === t.installed.folder) || null;
+      // By folder first (themes/<folder>, or one level down), then by id.
+      const inFolder = (p) => p.kind === 'theme' && p.dir.split(/[\\/]/).slice(-2).includes(t.installed.folder);
+      return pkgs.find(inFolder) || pkgs.find((p) => p.id === `theme:${t.installed.id}`) || null;
     },
     isEnabled(t) { const p = app.ui.pkgFor(t); return !!(p && p.enabled); },
     installTheme(t) { installTheme(t); },
@@ -479,8 +480,9 @@ async function loadWorkshop(refresh) {
 /** The Workshop entry for an installed package, if it came from there. */
 function workshopFor(p) {
   const themes = (app.ui.workshop.data && app.ui.workshop.data.themes) || [];
-  const folder = p.dir.split(/[\\/]/).pop();
-  return themes.find((t) => t.installed && (t.installed.id === p.id || t.installed.folder === folder)) || null;
+  const tail = p.dir.split(/[\\/]/).slice(-2);
+  return themes.find((t) => t.installed && tail.includes(t.installed.folder))
+    || themes.find((t) => t.installed && `theme:${t.installed.id}` === p.id) || null;
 }
 
 async function installTheme(t) {
@@ -570,7 +572,7 @@ function openTheme(t0) {
     const links = [
       h('a', { class: 'link-out', href: t.source, target: '_blank', rel: 'noopener' }, 'Source code ↗'),
       t.steambrewId ? h('a', { class: 'link-out', href: `https://steambrew.app/theme/${encodeURIComponent(t.steambrewId)}`, target: '_blank', rel: 'noopener' }, 'steambrew.app ↗') : null,
-      t.discord ? h('a', { class: 'link-out', href: `https://discord.gg/${encodeURIComponent(t.discord)}`, target: '_blank', rel: 'noopener' }, 'Support Discord ↗') : null,
+      t.discord && t.discord.startsWith('https://discord.gg/') ? h('a', { class: 'link-out', href: t.discord, target: '_blank', rel: 'noopener' }, 'Support Discord ↗') : null,
     ];
     mount(modal,
       h('div', { class: 'ws-detail-shot' }, views.wsPreview(t, app.ui, 'header')),

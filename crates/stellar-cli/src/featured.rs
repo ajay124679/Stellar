@@ -145,7 +145,10 @@ pub fn install_zip_as(
     zip: &Path,
     version: &str,
 ) -> Result<Got, String> {
-    if !safe_folder(folder) {
+    // A new folder gets a plain name; one already in themes/ (updating a
+    // theme you named "Aika Theme") is fine as it is.
+    let existing = plain_component(folder) && paths.themes().join(folder).is_dir();
+    if !safe_folder(folder) && !existing {
         return Err(format!("`{folder}` isn't a usable folder name"));
     }
     let staging = paths
@@ -205,6 +208,17 @@ pub fn safe_folder(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// One path component, never a way out of its folder: no separators, no
+/// drive letters, not `.` or `..`, nothing hidden or invisible.
+fn plain_component(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 255
+        && !name.starts_with('.')
+        && !name
+            .chars()
+            .any(|c| matches!(c, '/' | '\\' | ':') || c.is_control())
 }
 
 /// Unpack with the system's own tool: Windows' `tar` (bsdtar) reads zips;
@@ -323,6 +337,14 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn only_plain_folder_names_are_used() {
+        assert!(plain_component("Aika Theme") && plain_component("Ünïcode"));
+        for bad in ["", ".", "..", ".hidden", "a/b", "a\\b", "C:", "x\u{0}"] {
+            assert!(!plain_component(bad), "{bad:?}");
+        }
     }
 
     #[test]

@@ -272,7 +272,9 @@ pub fn style_apply_js(dom_key: &str, css: &str) -> String {
         if (!el || el.parentNode !== parent || sheetAfter(el)) put();
       }});
     }});
-    entry.observer.observe(parent, {{ childList: true }});
+    // `rel` too: a page may load a sheet as `preload` and switch it to
+    // `stylesheet` once it's in.
+    entry.observer.observe(parent, {{ childList: true, subtree: true, attributes: true, attributeFilter: ['rel'] }});
   }};
   if (put()) {{ watch(); return true; }}
   const late = () => {{ if (put()) watch(); }};

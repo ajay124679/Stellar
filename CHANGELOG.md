@@ -20,6 +20,24 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Piping Stellar's output (`stellar list | head`) no longer ends with a panic message when
   the reader stops early.
 
+### Fixed
+
+- **Workshop updates that never cleared.** "Update" compared version strings as written,
+  so `v1.0.2` against `1.0.2` (or a copy newer than the catalogue's) counted as an update.
+  Versions are now compared as numbers, and the version the Workshop installed counts over
+  the theme's own spelling of it.
+- **Workshop themes without a `github` entry in their `skin.json`** showed as not
+  installed; they're now recognised from what the Workshop installed.
+- **Updating a theme in a folder with a space in its name** ("Aika Theme") failed.
+- **Removing a theme unzipped one folder down** (`themes/Foo/Foo-main/`) failed.
+- **The "Support Discord" link** in a theme's details pointed to a broken address.
+- **A theme option whose default doesn't match its values exactly** ("yes" for "Yes")
+  now uses the matching value, and one that names no value applies nothing, as under
+  Millennium. A slider default written with its unit ("6px") is read as 6, not the minimum.
+- **A page stylesheet loaded as `preload` and switched to `stylesheet`** could end up after
+  the theme and win ties; Stellar's styles now notice the switch.
+- Two requests for the same preview image at once could fail.
+
 ## [1.2.0]
 
 A Workshop for Millennium's themes, theme settings, and faster Store and Community pages.
