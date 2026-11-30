@@ -12,8 +12,8 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **Millennium themes show up properly again.** On some setups 1.0.2's faster loading never reached Steam's windows, so themes like Aika barely changed anything. Stellar now serves theme files the way Millennium does, checks in each window that they load, and if they can't, falls back to putting the CSS in directly so the theme still shows. Restart Steam once after updating.
-- **Patches match exactly as Millennium matches them** (window title, or the window's own classes), so the main window no longer picks up dialog styles, and themes that use Millennium's default patches (`UseDefaultPatches`) now get them.
+- **Millennium themes like Aika now change the library, top bar, menus and dialogs.** Current Steam builds only give the client's elements scrambled class names, and Millennium themes are written for the readable ones, so before this only the Store and Community pages looked themed. Stellar now reads the name list from Steam's own files (read only) and adds the readable names in Steam's windows while the theme is on. Restart Steam once after updating.
+- From 1.0.3: Stellar serves Millennium theme files the way Millennium does, checks each window loads them (falling back to inline CSS if not), and matches patches exactly as Millennium does, including `UseDefaultPatches`.
 - From 1.0.2: Millennium themes load each file once and cache it, instead of copying megabytes into every window.
 - Everything from 1.0: Open themes folder in the Library, Stellar running in the background and starting when you sign in, *Steam starts ready*, Millennium themes with their scripts, and 13 themes and 7 plugins.
 

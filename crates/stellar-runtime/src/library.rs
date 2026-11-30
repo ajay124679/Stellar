@@ -353,6 +353,19 @@ fn dir_size(dir: &Path) -> u64 {
     total
 }
 
+/// Steam's `steamui` folder (its client UI bundles): under `explicit` if
+/// given, else the first Steam install found that has one.
+pub fn steamui_dir(explicit: Option<&Path>) -> Option<PathBuf> {
+    let has = |root: &Path| {
+        let d = root.join("steamui");
+        d.is_dir().then_some(d)
+    };
+    match explicit {
+        Some(root) => has(root),
+        None => candidate_roots().iter().find_map(|r| has(r)),
+    }
+}
+
 fn candidate_roots() -> Vec<PathBuf> {
     use stellar_core::discovery::{self, DiscoveryConfig, SystemProcesses};
     let mut roots = Vec::new();

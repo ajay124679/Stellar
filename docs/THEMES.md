@@ -156,6 +156,12 @@ Stellar reads a Millennium theme folder as it is. If a folder in `themes/` has a
   `"UseDefaultPatches": true` gets Millennium's default patches too (`libraryroot.custom.css`
   for the main window, menus and dialogs, `friends.custom.css`, `bigpicture.custom.css`),
   except where it has its own patch for the same pattern. The in-game overlay is left out.
+* **Readable class names on builds that only ship hashes.** Current Steam builds give the
+  client's elements only hashed class names (`_3Z7VQ1IMk4E3HsHvrkLNgo`); Millennium themes
+  are written against the readable ones (`.BottomBar`). Stellar reads the hash-to-name
+  tables from Steam's own `steamui/*.js` (read only, never run) and adds the names the
+  theme uses next to the hashes in Steam's windows while it's on, so its rules and its
+  class-matched patches apply. If Steam changes the bundles' format, nothing is added.
 * **If Steam's windows can't load them by URL**, Stellar notices (each window loads a
   tiny test stylesheet first) and puts the theme's CSS into the windows inline instead,
   as it does for other themes. It's heavier, and the theme's scripts can't run that way,

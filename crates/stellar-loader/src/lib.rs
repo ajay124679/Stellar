@@ -16,6 +16,7 @@
 //! hash to the same revision and are not touched.
 
 mod bundle;
+pub mod classes;
 mod compile;
 mod config;
 mod library;

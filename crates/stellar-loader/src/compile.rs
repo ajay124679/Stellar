@@ -83,11 +83,18 @@ pub enum Delivery {
 /// Build injection sets for every enabled theme, in enabled order, plus the
 /// shared design tokens when at least one theme is active.
 pub fn compile_themes(lib: &Library, cfg: &Config) -> Vec<InjectionSet> {
-    compile_themes_with(lib, cfg, Delivery::Linked)
+    compile_themes_with(lib, cfg, Delivery::Linked, None)
 }
 
-/// [`compile_themes`], choosing how Millennium themes are delivered.
-pub fn compile_themes_with(lib: &Library, cfg: &Config, delivery: Delivery) -> Vec<InjectionSet> {
+/// [`compile_themes`], choosing how Millennium themes are delivered, with
+/// the running Steam's class tables (see [`crate::classes`]) so Millennium
+/// themes' readable class names match on builds that only ship hashes.
+pub fn compile_themes_with(
+    lib: &Library,
+    cfg: &Config,
+    delivery: Delivery,
+    classes: Option<&crate::classes::ClassMap>,
+) -> Vec<InjectionSet> {
     let themes: Vec<&Package> = cfg
         .enabled
         .iter()
@@ -120,6 +127,9 @@ pub fn compile_themes_with(lib: &Library, cfg: &Config, delivery: Delivery) -> V
 
     for (order, pkg) in themes.into_iter().enumerate() {
         let mut set = compile_theme(pkg, base_of(lib, pkg), order, delivery);
+        if let (Some(m), Some(classes)) = (&pkg.millennium, classes) {
+            add_class_aliases(&mut set, m, classes, order);
+        }
         if pkg.millennium.is_some() && delivery == Delivery::Inline {
             // Links made before the switch go, with their loader.
             set.items.push(
@@ -210,6 +220,42 @@ fn compile_theme(
         items,
         teardown: Some((World::Isolated("stellar".into()), marker_js(id, false))),
     }
+}
+
+/// Readable names for Steam's hashed classes, for the ones the theme uses,
+/// first in the set so patches matching on classes see them too.
+fn add_class_aliases(
+    set: &mut InjectionSet,
+    m: &crate::library::MillenniumTheme,
+    classes: &crate::classes::ClassMap,
+    order: usize,
+) {
+    // The names its stylesheets use, and those its patches match windows by.
+    let mut used = (*crate::classes::theme_class_names(&m.root, &m.rev)).clone();
+    for p in &m.patches {
+        crate::classes::collect_class_names(&p.pattern, &mut used);
+    }
+    let map = classes.restricted(&used);
+    if map.is_empty() {
+        return;
+    }
+    set.matcher = TargetMatcher::AnyOf(vec![set.matcher.clone(), client_windows()]);
+    set.items.insert(
+        0,
+        Injection::script(
+            format!("{order:02}-millennium-classes"),
+            crate::classes::alias_js(&map),
+            World::Isolated("stellar".into()),
+        )
+        .only(client_windows()),
+    );
+    set.teardown = Some(match set.teardown.take() {
+        Some((w, js)) => (w, format!("{js}\n{}", crate::classes::UNALIAS_JS)),
+        None => (
+            World::Isolated("stellar".into()),
+            crate::classes::UNALIAS_JS.to_owned(),
+        ),
+    });
 }
 
 /// A Millennium theme's stylesheet, bundled for inline delivery (imports,

@@ -433,3 +433,108 @@ async fn millennium_themes_go_inline_where_served_files_cant_load() {
     );
     host.shutdown().await;
 }
+
+/// Steam builds that only put hashed classes on elements (late-2026 Windows,
+/// Linux): Stellar reads Steam's class tables from `steamui/` and adds the
+/// readable names the theme uses, so its rules (and its patches matching on
+/// classes) apply; turning the theme off takes them away again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn millennium_themes_get_readable_class_names_on_hashed_steam_builds() {
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    let steam = tempfile::tempdir().unwrap();
+    write(
+        &steam.path().join("steamui/library.js"),
+        r#"!function(){var e={};e.exports={BottomBar:"_3Z7VQ1IMk4E3HsHvrkLNgo",Unused:"_2UyOBeiSdBayaFdRa39N2O"};var t={};t.exports={ModalDialogPopup:"_1Ky59qmywxOUtNcI1cgmkX"}}();"#,
+    );
+
+    let dir = paths.themes().join("Moon-Dust-main");
+    write(
+        &dir.join("skin.json"),
+        r#"{"name": "Moon Dust", "author": "someone",
+            "Patches": [
+              {"MatchRegexString": "^Steam$", "TargetCss": "main.css"},
+              {"MatchRegexString": ".ModalDialogPopup", "TargetCss": "dialog.css"}
+            ]}"#,
+    );
+    write(&dir.join("main.css"), "html .BottomBar { --moon-bar: 1; }");
+    write(&dir.join("dialog.css"), "html { --moon-dialog: 1; }");
+    Config {
+        enabled: vec!["theme:moon-dust".into()],
+        ..Config::default()
+    }
+    .save(&paths.config_file())
+    .unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, main) = kit::open_page(&test, &fixtures.url("/library")).await;
+    kit::eval(
+        &main,
+        "document.body.insertAdjacentHTML('beforeend', '<div id=\"bar\" class=\"_3Z7VQ1IMk4E3HsHvrkLNgo\"></div>'); true",
+    )
+    .await;
+
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: Some(steam.path().to_path_buf()),
+        http: None,
+    })
+    .unwrap();
+
+    let bar =
+        "getComputedStyle(document.getElementById('bar')).getPropertyValue('--moon-bar').trim()";
+    kit::eventually(&main, bar, json!("1")).await;
+    assert_eq!(
+        kit::eval(&main, "document.getElementById('bar').className").await,
+        json!("_3Z7VQ1IMk4E3HsHvrkLNgo BottomBar")
+    );
+    // Elements Steam renders later, and React swapping a class back to the
+    // bare hash, get the name again.
+    kit::eval(
+        &main,
+        "document.body.insertAdjacentHTML('beforeend', '<div id=\"late\" class=\"_3Z7VQ1IMk4E3HsHvrkLNgo\"></div>'); document.getElementById('bar').className = '_3Z7VQ1IMk4E3HsHvrkLNgo'; true",
+    )
+    .await;
+    kit::eventually(
+        &main,
+        "document.getElementById('late').classList.contains('BottomBar') && document.getElementById('bar').classList.contains('BottomBar')",
+        json!(true),
+    )
+    .await;
+    // A dialog whose <body> only has the hash is still a .ModalDialogPopup.
+    let dialog = open_popup(&test, &main, "Properties", "<p>Settings</p>").await;
+    kit::eval(
+        &dialog,
+        "document.body.className = 'DesktopUI _1Ky59qmywxOUtNcI1cgmkX'; true",
+    )
+    .await;
+    kit::eventually(
+        &dialog,
+        "getComputedStyle(document.documentElement).getPropertyValue('--moon-dialog').trim()",
+        json!("1"),
+    )
+    .await;
+
+    // Off: Steam's classes are as they were.
+    Config::default().save(&paths.config_file()).unwrap();
+    host.reload();
+    kit::eventually(
+        &main,
+        "document.getElementById('bar').className + '|' + document.getElementById('late').className",
+        json!("_3Z7VQ1IMk4E3HsHvrkLNgo|_3Z7VQ1IMk4E3HsHvrkLNgo"),
+    )
+    .await;
+    host.shutdown().await;
+}

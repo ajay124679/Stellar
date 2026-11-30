@@ -3,7 +3,24 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.3]
+## [1.0.4]
+
+### Fixed
+
+- **Millennium themes style Steam's library, top bar, menus and dialogs again on current
+  Steam builds.** Recent Steam builds (Windows too, not only Linux) put only hashed class
+  names on the client's elements (`_3Z7VQ1IMk4E3HsHvrkLNgo`), while Millennium themes such
+  as Aika are written against the readable ones (`.BottomBar`, `.TitleBarControls`). The
+  theme's files loaded and its colours were set, but its rules matched nothing, so only the
+  Store and Community pages (a separate kind of page) looked themed. Stellar now reads the
+  hash-to-name tables from Steam's own `steamui` bundles on disk (read only, never run,
+  nothing downloaded) and adds the readable names the theme uses next to the hashes in
+  Steam's windows, including ones rendered later. Patches that match windows by class
+  (`.ModalDialogPopup`, `.ContextMenuPopup`) use them too. Turning the theme off takes
+  them away again. If a Steam update changes the bundles' format, nothing is added and
+  nothing breaks; they're read again when Steam updates.
+
+## [1.0.3] (2026-11-30)
 
 ### Fixed
 

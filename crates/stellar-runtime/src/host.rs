@@ -178,6 +178,8 @@ impl Host {
             profile: cfg.supervisor.profile.name.clone(),
             theme_files,
             delivery: Delivery::Linked,
+            steamui: None,
+            classes: None,
             cfg,
             sup: supervisor.clone(),
             state_tx,
@@ -265,6 +267,10 @@ struct Loop {
     theme_files: Arc<crate::theme_files::ThemeFiles>,
     /// Inline once Steam's windows are found not to load served files.
     delivery: Delivery,
+    /// Steam's `steamui` folder, once found, and the class tables read from
+    /// it last (readable names for Millennium themes).
+    steamui: Option<std::path::PathBuf>,
+    classes: Option<Arc<stellar_loader::classes::ClassMap>>,
     state_tx: watch::Sender<HostState>,
     storage: PluginStorage,
     /// Network requests in flight for plugins, across all of them.
@@ -370,8 +376,20 @@ impl Loop {
 
         // Serve the enabled themes' files before any window links them.
         self.theme_files.update(&lib, &cfg);
-        self.sup
-            .set_layer("themes", compile_themes_with(&lib, &cfg, self.delivery));
+        // Only needed for Millennium themes, so Steam's bundles aren't read
+        // otherwise.
+        if cfg
+            .enabled
+            .iter()
+            .filter_map(|id| lib.get(id))
+            .any(|p| p.millennium.is_some())
+        {
+            self.refresh_classes();
+        }
+        self.sup.set_layer(
+            "themes",
+            compile_themes_with(&lib, &cfg, self.delivery, self.classes.as_deref()),
+        );
         let plan = compile_plugins(&lib, &cfg, &self.cfg.routes, &mut self.tokens);
         self.sup.set_layer("plugins", plan.sets);
 
@@ -622,6 +640,21 @@ impl Loop {
         }
     }
 
+    /// Read Steam's class tables if they changed (Steam updated). True when
+    /// they did.
+    fn refresh_classes(&mut self) -> bool {
+        if self.steamui.is_none() {
+            self.steamui = crate::library::steamui_dir(self.cfg.steam_root.as_deref());
+        }
+        let Some(dir) = &self.steamui else {
+            return false;
+        };
+        let map = stellar_loader::classes::steam_classes(dir);
+        let changed = !self.classes.as_ref().is_some_and(|c| Arc::ptr_eq(c, &map));
+        self.classes = Some(map);
+        changed
+    }
+
     /// Tell plugins newly applied on a page what page they are on.
     fn on_status(&mut self, status: &Status) {
         let (phase, line, level) = match &status.phase {
@@ -650,8 +683,13 @@ impl Loop {
             _ => (String::new(), String::new(), "info"),
         };
         if !phase.is_empty() && phase != self.last_phase {
+            let connected = phase == "connected";
             self.last_phase = phase;
             self.log("stellar", level, line);
+            // Steam may have updated while it was closed: new class tables.
+            if connected && self.classes.is_some() && self.refresh_classes() {
+                self.apply();
+            }
         }
         // Millennium themes are linked unless windows were seen not to load
         // served files; then they fall back to inline CSS (and back again if
