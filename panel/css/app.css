@@ -447,8 +447,9 @@ button.ws-tag[aria-pressed="true"] { border-color: rgb(159 216 255 / 0.5); backg
 .modal .ws-detail-by { margin: 4px 0 0; font-size: var(--stellar-text-sm); color: var(--stellar-text-tertiary); }
 .modal .ws-detail-by b { font-weight: 500; color: var(--stellar-text-secondary); }
 .modal .ws-detail-desc { margin: var(--stellar-space-4) 0 0; color: var(--stellar-text-secondary); max-width: 62ch; }
-.ws-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 1px; margin: var(--stellar-space-5) 0 0; border: 1px solid var(--stellar-line); border-radius: var(--stellar-radius-md); overflow: hidden; background: var(--stellar-line); }
-.ws-facts > div { padding: 10px 14px; background: rgb(11 17 34 / 0.92); }
+/* Dividers on the cells, not the grid, so an odd last row leaves no block. */
+.ws-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin: var(--stellar-space-5) 0 0; border: 1px solid var(--stellar-line); border-radius: var(--stellar-radius-md); overflow: hidden; background: rgb(11 17 34 / 0.92); }
+.ws-facts > div { padding: 10px 14px; box-shadow: 1px 0 0 var(--stellar-line), 0 1px 0 var(--stellar-line); }
 .ws-facts dt { font: 500 var(--stellar-text-2xs)/1.4 var(--stellar-font-mono); letter-spacing: var(--stellar-tracking-caps); text-transform: uppercase; color: var(--stellar-text-tertiary); }
 .ws-facts dd { margin: 2px 0 0; font: 500 var(--stellar-text-md)/1.3 var(--stellar-font-sans); color: var(--stellar-text-primary); }
 .modal .ws-tags { margin-top: var(--stellar-space-4); }
