@@ -128,8 +128,8 @@ pub fn compile_themes_with(
     let any_theme = !themes.is_empty();
     for (order, pkg) in themes.into_iter().enumerate() {
         let mut set = compile_theme(pkg, base_of(lib, pkg), order, delivery);
-        if let (Some(m), Some(classes)) = (&pkg.millennium, classes) {
-            add_class_aliases(&mut set, m, classes, order);
+        if let Some(classes) = classes {
+            add_class_aliases(&mut set, pkg, base_of(lib, pkg), classes, order);
         }
         if pkg.millennium.is_some() && delivery == Delivery::Inline {
             // Links made before the switch go, with their loader.
@@ -287,17 +287,34 @@ fn compile_theme(
 }
 
 /// Readable names for Steam's hashed classes, for the ones the theme uses,
-/// first in the set so patches matching on classes see them too.
+/// first in the set so patches matching on classes see them too. For any
+/// theme: Stellar themes are written against readable names as well.
 fn add_class_aliases(
     set: &mut InjectionSet,
-    m: &crate::library::MillenniumTheme,
+    pkg: &Package,
+    base: Option<&Package>,
     classes: &crate::classes::ClassMap,
     order: usize,
 ) {
-    // The names its stylesheets use, and those its patches match windows by.
-    let mut used = (*crate::classes::theme_class_names(&m.root, &m.rev)).clone();
-    for p in &m.patches {
-        crate::classes::collect_class_names(&p.pattern, &mut used);
+    let mut used = std::collections::BTreeSet::new();
+    match &pkg.millennium {
+        // Its stylesheets are read from its folder (they aren't loaded), and
+        // its patches match windows by class too.
+        Some(m) => {
+            used = (*crate::classes::theme_class_names(&m.root, &m.rev)).clone();
+            for p in &m.patches {
+                crate::classes::collect_class_names(&p.pattern, &mut used);
+            }
+        }
+        None => {
+            for source in base.into_iter().chain([pkg]) {
+                for (file, css) in &source.files {
+                    if file.to_ascii_lowercase().ends_with(".css") {
+                        crate::classes::collect_class_names(css, &mut used);
+                    }
+                }
+            }
+        }
     }
     let map = classes.restricted(&used);
     if map.is_empty() {

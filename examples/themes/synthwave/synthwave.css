@@ -19,24 +19,27 @@
  *
  * Tunable: --synthwave-glow (0–1, default 0.5), set by Theme Tuner.
  */
-/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+/* ── Palette for Stellar's base (this look extends it) ── */
 html[data-stellar-themes~="synthwave"] {
-  --st-background: 14, 6, 24;
-  --st-color-1: 22, 10, 36;
-  --st-color-2: 32, 14, 52;
-  --st-color-3: 26, 11, 42;
-  --st-color-4: 28, 12, 46;
-  --st-color-5: 56, 26, 86;
-  --st-color-6: 50, 22, 78;
-  --st-accent-1: 255, 79, 216;
-  --st-accent-2: 57, 230, 255;
-  --st-blue: 123, 61, 255;
-  --st-blue-hover: 142, 86, 255;
-  --st-green: 230, 60, 190;
-  --st-green-hover: 245, 90, 205;
+  --sl-bg: rgb(14 6 24);
+  --sl-panel: rgb(22 10 36);
+  --sl-surface: rgb(32 14 52);
+  --sl-raised: rgb(56 26 86);
+  --sl-accent: rgb(255 79 216);
+  --sl-accent-2: rgb(57 230 255);
+  --sl-accent-fg: #0a0e15;
+  --sl-glow: rgb(255 79 216 / 0.16);
+  --sl-topbar: linear-gradient(180deg, #2a0f45, #12061f);
+  --sl-tab: #39e6ff;
+  --sl-tab-glow: 0 0 10px rgb(57 230 255 / 0.9), 0 0 22px rgb(255 79 216 / 0.6);
+  --sl-play: linear-gradient(90deg, #ff4fd8, #ff9a3d);
+  --sl-play-fg: #ffffff;
+  --sl-play-glow: rgb(255 79 216 / 0.55);
+  --sl-radius: 4px;
+  --sl-pill: 4px;
 }
 
-html[data-stellar-themes~="synthwave"] {
+html[data-stellar-themes~="synthwave"]:not(.ContextMenuPopup) {
   --sw-pink: #ff4fd8;
   --sw-orange: #ff9a3d;
   --sw-cyan: #39e6ff;
@@ -46,7 +49,7 @@ html[data-stellar-themes~="synthwave"] {
   scrollbar-color: rgb(255 79 216 / 0.5) transparent;
 }
 
-html[data-stellar-themes~="synthwave"]::after {
+html[data-stellar-themes~="synthwave"]:not(.ContextMenuPopup)::after {
   content: "";
   position: fixed;
   inset: 0;
@@ -67,76 +70,23 @@ html[data-stellar-themes~="synthwave"]::after {
     #000;
 }
 
-html[data-stellar-themes~="synthwave"] ::selection {
+html[data-stellar-themes~="synthwave"]:not(.ContextMenuPopup) ::selection {
   background: rgb(255 79 216 / 0.4);
   color: #fff;
 }
 
-html[data-stellar-themes~="synthwave"] :focus-visible {
+html[data-stellar-themes~="synthwave"]:not(.ContextMenuPopup) :focus-visible {
   outline: 1px solid var(--sw-cyan) !important;
   outline-offset: 2px;
   box-shadow: 0 0 0 3px rgb(57 230 255 / 0.2), 0 0 14px rgb(57 230 255 / 0.5);
 }
 
-html[data-stellar-themes~="synthwave"] ::-webkit-scrollbar { width: 10px; height: 10px; }
-html[data-stellar-themes~="synthwave"] ::-webkit-scrollbar-track { background: transparent; }
-html[data-stellar-themes~="synthwave"] ::-webkit-scrollbar-thumb {
+html[data-stellar-themes~="synthwave"]:not(.ContextMenuPopup) ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-stellar-themes~="synthwave"]:not(.ContextMenuPopup) ::-webkit-scrollbar-track { background: transparent; }
+html[data-stellar-themes~="synthwave"]:not(.ContextMenuPopup) ::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, var(--sw-pink), var(--sw-violet));
   border: 2px solid transparent;
   border-radius: 10px;
   background-clip: padding-box;
 }
-html[data-stellar-themes~="synthwave"] ::-webkit-scrollbar-corner { background: transparent; }
-
-/* ── Neon touches (Steam's readable class names) ─────────────────────── */
-
-html[data-stellar-themes~="synthwave"] .DialogHeader {
-  text-shadow: 0 0 12px rgb(255 79 216 / 0.55);
-}
-
-html[data-stellar-themes~="synthwave"] .DialogButton {
-  border: 1px solid rgb(57 230 255 / 0.35);
-  border-radius: 6px;
-}
-html[data-stellar-themes~="synthwave"] .DialogButton:hover {
-  box-shadow: 0 0 12px rgb(57 230 255 / 0.45);
-}
-html[data-stellar-themes~="synthwave"] .DialogButton.Primary,
-html[data-stellar-themes~="synthwave"] .PlayButton {
-  background: linear-gradient(90deg, var(--sw-pink), var(--sw-orange));
-  border-color: transparent;
-  border-radius: 6px;
-  color: #fff;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
-  box-shadow: 0 0 18px rgb(255 79 216 / 0.55);
-}
-html[data-stellar-themes~="synthwave"] .LibraryItemBox:hover,
-html[data-stellar-themes~="synthwave"] .LibraryItemBox:focus-within {
-  box-shadow: 0 0 0 1px var(--sw-pink), 0 0 22px rgb(255 79 216 / 0.55);
-}
-
-/* ── Steam's own controls: title bar, current tab, Play button ───────────
-   Steam's generated class names (the same ones SpaceTheme's layout uses);
-   a Steam update can rename them, and then these touches simply stop. */
-html[data-stellar-themes~="synthwave"] { --st-border-radius: 4px; }
-html[data-stellar-themes~="synthwave"] ._39oUCO1OuizVPwcnnv88no {
-  background: linear-gradient(180deg, #2a0f45, #12061f); border-bottom: 2px solid #ff4fd8; box-shadow: 0 2px 18px -4px rgb(255 79 216 / 0.7) !important;
-}
-html[data-stellar-themes~="synthwave"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
-  color: #39e6ff !important;
-  text-shadow: 0 0 10px rgb(57 230 255 / 0.9), 0 0 22px rgb(255 79 216 / 0.6) !important;
-  text-transform: uppercase; letter-spacing: 0.12em;
-}
-html[data-stellar-themes~="synthwave"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
-  background: #39e6ff !important;
-  box-shadow: 0 0 10px rgb(57 230 255 / 0.9), 0 0 22px rgb(255 79 216 / 0.6);
-}
-html[data-stellar-themes~="synthwave"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
-  background: linear-gradient(90deg, #ff4fd8, #ff9a3d) !important;
-  border-radius: 4px !important;
-  color: #fff !important;
-}
-html[data-stellar-themes~="synthwave"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
-  color: #fff !important;
-  fill: #fff !important;
-}
+html[data-stellar-themes~="synthwave"]:not(.ContextMenuPopup) ::-webkit-scrollbar-corner { background: transparent; }

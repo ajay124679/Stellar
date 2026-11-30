@@ -120,23 +120,25 @@ exclusive = true   # a full theme: one at a time
 
 ### Building on another theme
 
-A full theme can reuse another theme's layout instead of copying it:
+A full theme can build on another theme instead of copying it:
 
 ```toml
 exclusive = true
-extends = "spacetheme"   # load SpaceTheme's CSS first, then mine
+extends = "stellar"   # load Stellar's base first, then mine
 ```
 
 Stellar injects the base theme's stylesheets (with their own targets) before yours, so
-your rules win ties. That's how Stellar's own themes share SpaceTheme's layout. Each
-theme's own stylesheet mostly sets SpaceTheme's palette variables:
+your rules win ties. That's how Stellar's own looks share one base. Each look's own
+stylesheet mostly sets the base's palette variables:
 
 ```css
 html[data-stellar-themes~="frost"] {
-  --st-background: 6, 10, 18;      /* r, g, b */
-  --st-color-2: 15, 24, 40;        /* panels and cards */
-  --st-accent-1: 159, 216, 255;    /* links, the current tab */
-  --st-green: 60, 150, 210;        /* the Play button */
+  --sl-bg: #060a12;              /* the window */
+  --sl-panel: #0b1220;           /* the game list, bars */
+  --sl-surface: #0f1828;         /* inputs, cards */
+  --sl-accent: #9fd8ff;          /* the selection, the current tab, primary buttons */
+  --sl-play: linear-gradient(180deg, #8fd0ff, #3f8fd0);   /* the Play button */
+  --sl-radius: 10px;
 }
 ```
 

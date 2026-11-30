@@ -2,17 +2,17 @@ manifest = 1
 id = "aurora"
 kind = "theme"
 name = "Aurora"
-version = "0.7.0"
+version = "1.0.0"
 authors = ["Stellar contributors"]
-description = "Dark teal panels with slow green and violet aurora light drifting across the top, still when you prefer reduced motion. Glow adjustable with Theme Tuner. A full theme on SpaceTheme's layout: one at a time, best after a Steam restart. Needs the SpaceTheme theme installed (it is by default). The layout uses Steam's internal class names, so a Steam update can break parts until it's refreshed."
+description = "Dark teal panels with slow green and violet aurora light drifting across the top, still when you prefer reduced motion. Glow adjustable with Theme Tuner. A full look on Stellar's base: Steam's layout stays as it is, one look at a time."
 license = "MIT"
 exclusive = true
-extends = "spacetheme"
+extends = "stellar"
 
 [compat]
-stellar = ">=0.7, <2"
+stellar = ">=1.0.6, <2"
 steam-profiles = ["steam-react-2023"]
 
 [[inject]]
-targets = ["*", "url:store.steampowered.com", "url:steamcommunity.com", "url:help.steampowered.com", "url:checkout.steampowered.com"]
+targets = ["main-window", "friends-list", "other"]
 css = ["aurora.css"]

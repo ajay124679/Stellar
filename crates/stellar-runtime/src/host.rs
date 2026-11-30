@@ -376,13 +376,13 @@ impl Loop {
 
         // Serve the enabled themes' files before any window links them.
         self.theme_files.update(&lib, &cfg);
-        // Only needed for Millennium themes, so Steam's bundles aren't read
+        // Only needed while a theme is on, so Steam's bundles aren't read
         // otherwise.
         if cfg
             .enabled
             .iter()
             .filter_map(|id| lib.get(id))
-            .any(|p| p.millennium.is_some())
+            .any(|p| p.manifest.kind == Kind::Theme)
         {
             self.refresh_classes();
         }

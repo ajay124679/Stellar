@@ -38,7 +38,7 @@ fn examples() -> std::path::PathBuf {
 }
 
 /// The full themes, tested one at a time.
-const SOLO_THEMES: [&str; 11] = [
+const SOLO_THEMES: [&str; 12] = [
     "afterglow",
     "aurora",
     "deep-space",
@@ -49,6 +49,7 @@ const SOLO_THEMES: [&str; 11] = [
     "sakura",
     "snowfall",
     "spacetheme",
+    "stellar",
     "synthwave",
 ];
 
@@ -97,7 +98,7 @@ async fn all_examples_work_together() {
         for e in std::fs::read_dir(examples().join(kind)).unwrap() {
             let dir = e.unwrap().path();
             let id = dir.file_name().unwrap().to_string_lossy().into_owned();
-            // Every package is installed (Snowfall builds on SpaceTheme).
+            // Every package is installed (Snowfall builds on Stellar's base).
             copy_dir(&dir, &paths.home.join(kind).join(&id));
             if kind == "plugins" || TOGETHER_THEMES.contains(&id.as_str()) {
                 ids.push(format!("{}:{id}", &kind[..kind.len() - 1]));
@@ -193,16 +194,16 @@ async fn all_examples_work_together() {
         snow: [getComputedStyle(document.body, '::before').animationName, getComputedStyle(document.body, '::after').animationName],
         snowStilledByInstant: getComputedStyle(document.body, '::before').animationDuration,
         font: getComputedStyle(document.body).fontFamily.split(',')[0],
-        palette: getComputedStyle(document.documentElement).getPropertyValue('--st-accent-1').trim(),
+        palette: getComputedStyle(document.documentElement).getPropertyValue('--sl-accent').trim(),
         layout: [...document.querySelectorAll('style[data-stellar]')].some((s) => (s.dataset.stellar || s.id).includes('base-')),
     }"#)
     .await;
     assert_eq!(
         look["layout"], true,
-        "SpaceTheme's layout comes in under Snowfall"
+        "Stellar's base comes in under Snowfall"
     );
     assert_eq!(
-        look["palette"], "205, 238, 255",
+        look["palette"], "rgb(205 238 255)",
         "with Snowfall's palette on top"
     );
     assert_eq!(
@@ -409,10 +410,12 @@ async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
         &page,
         r#"document.body.insertAdjacentHTML('beforeend', `
           <div class="DesktopUI _3xKZ1" id="ui">
-            <div class="TitleBar _9aZq" id="title"></div>
+            <div class="Wrapper ForceOpaqueBackground" id="wrap"><div class="OuterFrame">
+              <div class="TopBar _7aQ" id="topbar"><div class="TitleBar _9aZq" id="title"></div></div>
+            </div></div>
             <button class="DialogButton _1fRl" id="btn">Settings</button>
             <button class="DialogButton Primary _1fRl" id="primary">OK</button>
-            <button class="PlayButton _2hYt" id="play">Play</button>
+            <div class="PlayButtonContainer"><button class="PlayButton _2hYt" id="play"><svg class="SVGIcon_Play"></svg>Play</button></div>
           </div>`); true"#,
     )
     .await;
@@ -451,58 +454,84 @@ async fn each_colour_layer_theme_applies_alone_and_leaves_cleanly() {
         let expect = |key: &str, want: Value| {
             assert_eq!(look[key], want, "{id}: {key} in {look:#}");
         };
-        // Every full theme but SpaceTheme itself builds on SpaceTheme's layout.
-        expect("layout", json!(true));
-        let accent = |want: &str| expect("stAccent", json!(want));
+        // SpaceTheme is its own layout; every other full look builds on Stellar's base.
+        expect(
+            "base",
+            json!(if id == "spacetheme" {
+                "spacetheme"
+            } else {
+                "stellar"
+            }),
+        );
+        let accent = |want: &str| expect("slAccent", json!(want));
+        let radius = |want: &str| expect("slRadius", json!(want));
+        let play_gradient = || expect("playGradient", json!(true));
         match id {
             "spacetheme" => {
-                accent("102, 108, 255");
+                expect("stAccent", json!("102, 108, 255"));
                 expect("stRadius", json!("8px"));
             }
+            "stellar" => {
+                accent("#7aa7ff");
+                radius("10px");
+                play_gradient();
+                expect("topbarLine", json!(true));
+            }
             "afterglow" => {
-                accent("180, 155, 255");
-                expect("stRadius", json!("12px"));
+                accent("rgb(180 155 255)");
+                radius("14px");
+                expect("playRadius", json!("999px"));
+                play_gradient();
                 expect("after", json!(["screen", "0.7"]));
             }
             "aurora" => {
-                accent("127, 220, 196");
+                accent("rgb(127 220 196)");
+                radius("16px");
+                play_gradient();
                 expect("after", json!(["screen", "0.6"]));
                 expect("afterAnimation", json!("stellar-aurora-drift"));
             }
             "deep-space" => {
-                accent("143, 124, 255");
+                accent("rgb(143 124 255)");
+                play_gradient();
                 expect("after", json!(["screen", "0.6"]));
             }
-            "glacier" => accent("159, 216, 255"),
+            "glacier" => {
+                accent("rgb(159 216 255)");
+                play_gradient();
+            }
             "nebula" => {
-                accent("168, 156, 255");
+                accent("rgb(168 156 255)");
                 expect("after", json!(["soft-light", "0.5"]));
             }
             "noir" => {
-                accent("235, 235, 235");
+                accent("rgb(235 235 235)");
+                radius("3px");
                 expect("before", json!("saturation"));
             }
             "oled" => {
-                accent("235, 235, 235");
-                expect("bodyBg", json!("rgb(0, 0, 0)"));
-                expect("uiBg", json!("rgb(0, 0, 0)"));
+                accent("rgb(235 235 235)");
+                expect("wrapBg", json!("rgb(0, 0, 0)"));
             }
             "sakura" => {
-                accent("255, 159, 195");
+                accent("rgb(255 159 195)");
+                expect("playRadius", json!("999px"));
                 expect(
                     "petals",
                     json!(["stellar-sakura-far", "stellar-sakura-near"]),
                 );
             }
             "snowfall" => {
-                accent("205, 238, 255");
+                accent("rgb(205 238 255)");
                 expect(
                     "petals",
                     json!(["stellar-snowfall-far", "stellar-snowfall-near"]),
                 );
             }
             "synthwave" => {
-                accent("255, 79, 216");
+                accent("rgb(255 79 216)");
+                radius("4px");
+                play_gradient();
                 expect("after", json!(["screen", "0.5"]));
             }
             other => panic!("no checks for {other}"),
@@ -545,8 +574,15 @@ const SIGNATURE: &str = r#"(() => {
     uiFilter: s('ui').filter,
     stAccent: getComputedStyle(document.body).getPropertyValue('--st-accent-1').trim() || null,
     before: getComputedStyle(html, '::before').content === 'none' ? null : getComputedStyle(html, '::before').mixBlendMode,
-    layout: [...document.querySelectorAll('style[data-stellar]')].some((st) => (st.dataset.stellar || st.id).includes('src-css-regular.css')),
+    base: (() => { const keys = [...document.querySelectorAll('style[data-stellar]')].map((st) => st.dataset.stellar || st.id || '');
+      return keys.some((k) => k.includes('src/css/regular.css') || k.includes('src-css-regular.css')) ? 'spacetheme' : keys.some((k) => k.includes('stellar.css')) ? 'stellar' : null; })(),
     stRadius: getComputedStyle(html).getPropertyValue('--st-border-radius').trim() || null,
+    slAccent: getComputedStyle(html).getPropertyValue('--sl-accent').trim() || null,
+    slRadius: getComputedStyle(html).getPropertyValue('--sl-radius').trim() || null,
+    playGradient: s('play').backgroundImage.includes('gradient'),
+    playRadius: s('play').borderTopLeftRadius,
+    wrapBg: s('wrap').backgroundColor,
+    topbarLine: s('topbar').borderBottomWidth === '1px',
     titleFilter: s('title').filter,
   };
 })()"#;

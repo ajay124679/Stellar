@@ -16,49 +16,45 @@ stellar enable nebula
 
 ### Full themes
 
-Every theme is a **full theme**: it redesigns all of Steam (layout, buttons and controls),
-so only one is on at a time. Turning one on turns the others off, and the Stellar app
-offers to restart Steam after a switch, since Steam only lays itself out again on a fresh
-start.
+Every look is a **full theme**, so only one is on at a time. Turning one on turns the others
+off, and the Stellar app offers to restart Steam after a switch.
 
-They share one layout, [SpaceTheme](https://github.com/SpaceTheme/Steam) by SpaceEnergy
-(MIT), ported by [`tools/ports/spacetheme.py`](../tools/ports/spacetheme.py) with every
-option at its default and its icon font cut to the 106 glyphs it uses. Each other theme
-says `extends = "spacetheme"`, so Stellar loads SpaceTheme's layout first and the theme's
-own layer on top. The layer recolours the whole layout through SpaceTheme's palette
-variables (`--st-background`, `--st-color-1…6`, `--st-accent-1`, …) and adds the theme's
-effects. Keep SpaceTheme installed; without it a theme falls back to its own layer, and
-`stellar inspect` says so.
+They share one base, **Stellar**, which restyles Steam without rearranging it: surfaces,
+colours, corners, the selected game in your list, the Play button, menus and dialogs. Steam's
+own layout stays exactly where Steam draws it, so game names, buttons and lists are where you
+expect them. It styles Steam's readable class names only (`.TopBar`, `.BottomBar`,
+`.PlayButton`…); on Steam builds that only ship generated names, Stellar adds the readable
+ones from Steam's own files while a theme is on. Each other look says `extends = "stellar"`
+and sets the base's palette variables (`--sl-bg`, `--sl-panel`, `--sl-accent`, `--sl-play`,
+`--sl-radius`, …), then adds its own atmosphere.
 
 | Theme | What it does | Its own layer |
 |---|---|---|
-| **SpaceTheme** | A dark, modular redesign with a reshaped sidebar, title bar, library home, game pages, buttons and friends list | The layout itself. Its JavaScript extras (grouped collections in the sidebar, the loading screen) aren't ported: they rewrite Steam's React components, which would need a sensitive `main-world` plugin |
-| **Afterglow** | A calm, warm dark with one violet accent, a violet pill Play button, rounder corners and soft amber light | Palette, Play button and a `screen`-blended warm glow. Inspired by [Aika](https://github.com/hatewxb/Aika); Aika has no licence, so none of its code is used |
+| **Stellar** | Calm graphite surfaces, a soft blue accent, rounded panels, a clear selection in your game list | The base itself |
+| **Afterglow** | A calm, warm dark with one violet accent, a violet pill Play button, rounder corners and soft amber light | Palette and a `screen`-blended warm glow. Inspired by [Aika](https://github.com/hatewxb/Aika); Aika has no licence, so none of its code is used |
 | **Glacier** | Deep navy panels, ice-blue accents, frosted scrollbars, visible focus rings | Palette, scrollbars, selection and focus |
 | **Nebula** | Violet and blue panels under a deep-space colour grade | Palette and a `soft-light` blend layer. Tint adjustable with Theme Tuner |
 | **Deep Space** | Near-black with a faint starfield and a violet-blue accent | Palette and a `screen`-blended starfield that shows only on dark areas. Star brightness adjustable |
-| **Noir** | Monochrome, artwork included | Grey palette and a `saturation` blend layer. Strength adjustable |
-| **OLED** | True black, hairline borders, slightly dimmed artwork | Black palette and backgrounds set directly. Artwork brightness adjustable |
+| **Noir** | Monochrome, artwork included, sharp corners | Grey palette and a `saturation` blend layer. Strength adjustable |
+| **OLED** | True black, hairline borders, slightly dimmed artwork | Black palette. Artwork brightness adjustable |
 | **Aurora** | Dark teal with green and violet aurora light across the top | Palette and a 2×-wide `screen` layer moved by a compositor-only `transform`. Glow adjustable |
-| **Synthwave** | Deep purple, a neon sunset, a faint horizon grid, cyan focus, a hot-pink Play button | Palette and a `screen` layer, where black is neutral, so the grid fades with a plain gradient. Glow adjustable |
+| **Synthwave** | Deep purple, a neon sunset, a faint horizon grid, glowing cyan tabs, a hot-pink Play button | Palette and a `screen` layer, where black is neutral, so the grid fades with a plain gradient. Glow adjustable |
 | **Snowfall** | Icy navy with two layers of drifting snow | Palette and two compositor-only snow layers that loop seamlessly. Density adjustable |
-| **Sakura** | Dusky rose with cherry blossom petals drifting down | Palette and two compositor-only petal layers. Density adjustable |
+| **Sakura** | Dusky rose, a pink pill Play button, cherry blossom petals drifting down | Palette and two compositor-only petal layers. Density adjustable |
+| **SpaceTheme** | [SpaceTheme](https://github.com/SpaceTheme/Steam) by SpaceEnergy (MIT), ported as it is: a full layout redesign | Its own. It targets Steam's generated class names from the build it was made for, so on newer Steam builds parts of it can misbehave until SpaceTheme updates and the port (`tools/ports/spacetheme.py`) is re-run |
 
 The animated effects are pure CSS, click-through, and still when you prefer reduced motion.
 
-**When Steam updates.** SpaceTheme's layout reaches Steam's controls through its internal,
-generated class names, which change with Steam updates; when SpaceTheme publishes a fix,
-re-run the port script. Each theme's own layer uses only readable names and palette
-variables. Every manifest declares `steam-profiles = ["steam-react-2023"]`, so Stellar
-warns when it sees a different Steam UI generation.
+**When Steam updates.** The looks use only Steam's readable class names and their own
+palette variables, so a renamed component at worst stays unstyled; nothing is hidden or moved.
+Every manifest declares `steam-profiles = ["steam-react-2023"]`, so Stellar warns when it sees
+a different Steam UI generation.
 
 | Deep Space | Sakura |
 |---|---|
 | ![Deep Space's colours and stars](../docs/media/theme-deep-space.webp) | ![Sakura's colours and petals](../docs/media/theme-sakura.webp) |
 
-*These show each theme's colours and effects on a stand-in page. In Steam, each also brings
-SpaceTheme's layout, which needs Steam's real interface to show; see
-[SpaceTheme's own previews](https://github.com/SpaceTheme/Steam).*
+*These show each theme's colours and effects on a stand-in page.*
 
 ### Add-ons
 

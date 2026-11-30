@@ -3,7 +3,26 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.5]
+## [1.0.6]
+
+### Changed
+
+- **Every Stellar look is rebuilt on a new base, Stellar.** The ten looks (Afterglow,
+  Aurora, Deep Space, Glacier, Nebula, Noir, OLED, Sakura, Snowfall, Synthwave) used to
+  extend the SpaceTheme port, whose layout targets generated class names from an older
+  Steam build: on current builds parts of it hit the wrong elements (game names missing
+  from the library list) and its mark showed in the corner. The new base, **Stellar**,
+  restyles Steam without rearranging it (surfaces, colours, corners, the selected game,
+  the current tab, the Play button, the top and bottom bars, menus, dialogs) using only
+  Steam's readable class names, so a Steam update can at worst leave a part unstyled.
+  Each look sets the base's palette variables (`--sl-*`) and keeps its own atmosphere
+  (stars, aurora, petals, snow, glow) and Theme Tuner control, kept out of Steam's
+  dropdown windows. The looks' old hard-wired touches on generated class names are gone.
+- **Stellar** is the starter look on a new install, instead of SpaceTheme. SpaceTheme stays
+  available, unchanged, as the original port.
+- Readable class names (1.0.4) are added for every theme, not only Millennium ones.
+
+## [1.0.5] (2026-11-30)
 
 ### Fixed
 

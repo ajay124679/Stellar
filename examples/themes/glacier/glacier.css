@@ -5,24 +5,27 @@
  * Steam's generated class names (e.g. `_3xKZ1`), which change every update.
  * Every rule is scoped to this theme so disabling it is instant and total.
  */
-/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+/* ── Palette for Stellar's base (this look extends it) ── */
 html[data-stellar-themes~="glacier"] {
-  --st-background: 6, 10, 18;
-  --st-color-1: 10, 16, 28;
-  --st-color-2: 15, 24, 40;
-  --st-color-3: 12, 19, 33;
-  --st-color-4: 13, 21, 36;
-  --st-color-5: 30, 44, 66;
-  --st-color-6: 27, 40, 60;
-  --st-accent-1: 159, 216, 255;
-  --st-accent-2: 205, 238, 255;
-  --st-blue: 64, 140, 205;
-  --st-blue-hover: 94, 168, 220;
-  --st-green: 60, 150, 210;
-  --st-green-hover: 86, 170, 225;
+  --sl-bg: rgb(6 10 18);
+  --sl-panel: rgb(10 16 28);
+  --sl-surface: rgb(15 24 40);
+  --sl-raised: rgb(30 44 66);
+  --sl-accent: rgb(159 216 255);
+  --sl-accent-2: rgb(205 238 255);
+  --sl-accent-fg: #0a0e15;
+  --sl-glow: rgb(159 216 255 / 0.12);
+  --sl-topbar: linear-gradient(180deg, rgb(159 216 255 / 0.10), rgb(6 10 18 / 0.85));
+  --sl-tab: #cdeeff;
+  --sl-tab-glow: 0 0 12px rgb(159 216 255 / 0.55);
+  --sl-play: linear-gradient(180deg, #8fd0ff, #3f8fd0);
+  --sl-play-fg: #ffffff;
+  --sl-play-glow: rgb(120 190 255 / 0.35);
+  --sl-radius: 10px;
+  --sl-pill: 10px;
 }
 
-html[data-stellar-themes~="glacier"] {
+html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) {
   --glacier-ice: var(--stellar-ice, #9fd8ff);
   --glacier-line: var(--stellar-line-strong, rgb(205 238 255 / 0.14));
   --glacier-track: rgb(4 6 13 / 0.35);
@@ -30,71 +33,45 @@ html[data-stellar-themes~="glacier"] {
 }
 
 /* Text rendering: slightly crisper, cooler. */
-html[data-stellar-themes~="glacier"] body {
+html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
 /* Selection in ice. */
-html[data-stellar-themes~="glacier"] ::selection {
+html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) ::selection {
   background: rgb(159 216 255 / 0.28);
   color: inherit;
 }
 
 /* Thin frosted scrollbars (Chromium). */
-html[data-stellar-themes~="glacier"] ::-webkit-scrollbar { width: 10px; height: 10px; }
-html[data-stellar-themes~="glacier"] ::-webkit-scrollbar-track { background: var(--glacier-track); }
-html[data-stellar-themes~="glacier"] ::-webkit-scrollbar-thumb {
+html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) ::-webkit-scrollbar-track { background: var(--glacier-track); }
+html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) ::-webkit-scrollbar-thumb {
   background: rgb(159 216 255 / 0.22);
   border: 2px solid transparent;
   border-radius: 10px;
   background-clip: padding-box;
 }
-html[data-stellar-themes~="glacier"] ::-webkit-scrollbar-thumb:hover { background-color: rgb(159 216 255 / 0.4); }
-html[data-stellar-themes~="glacier"] ::-webkit-scrollbar-corner { background: transparent; }
+html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) ::-webkit-scrollbar-thumb:hover { background-color: rgb(159 216 255 / 0.4); }
+html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) ::-webkit-scrollbar-corner { background: transparent; }
 
 /* Keyboard focus you can actually see, without touching mouse focus. */
-html[data-stellar-themes~="glacier"] :focus-visible {
+html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) :focus-visible {
   outline: 1px solid var(--glacier-ice) !important;
   outline-offset: 2px;
   box-shadow: 0 0 0 4px rgb(159 216 255 / 0.12);
 }
 
 /* Native form controls pick up the accent. */
-html[data-stellar-themes~="glacier"] {
+html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) {
   accent-color: var(--glacier-ice);
   caret-color: var(--glacier-ice);
 }
 
 /* Respect users who asked for less motion. */
 @media (prefers-reduced-motion: reduce) {
-  html[data-stellar-themes~="glacier"] *, html[data-stellar-themes~="glacier"] *::before, html[data-stellar-themes~="glacier"] *::after {
+  html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) *, html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) *::before, html[data-stellar-themes~="glacier"]:not(.ContextMenuPopup) *::after {
     scroll-behavior: auto !important;
   }
-}
-
-/* ── Steam's own controls: title bar, current tab, Play button ───────────
-   Steam's generated class names (the same ones SpaceTheme's layout uses);
-   a Steam update can rename them, and then these touches simply stop. */
-html[data-stellar-themes~="glacier"] { --st-border-radius: 10px; }
-html[data-stellar-themes~="glacier"] ._39oUCO1OuizVPwcnnv88no {
-  background: linear-gradient(180deg, rgb(159 216 255 / 0.10), rgb(6 10 18 / 0.85)); backdrop-filter: blur(14px); border-bottom: 1px solid rgb(159 216 255 / 0.18) !important;
-}
-html[data-stellar-themes~="glacier"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
-  color: #cdeeff !important;
-  text-shadow: 0 0 12px rgb(159 216 255 / 0.55) !important;
-  
-}
-html[data-stellar-themes~="glacier"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
-  background: #cdeeff !important;
-  box-shadow: 0 0 12px rgb(159 216 255 / 0.55);
-}
-html[data-stellar-themes~="glacier"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
-  background: linear-gradient(180deg, #8fd0ff, #3f8fd0) !important;
-  border-radius: 10px !important;
-  color: #04121f !important;
-}
-html[data-stellar-themes~="glacier"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
-  color: #04121f !important;
-  fill: #04121f !important;
 }

@@ -2,9 +2,7 @@
  * Deep Space: near-black space, a faint starfield, modular rounded panels
  * and a violet-blue accent.
  *
- * Inspired by SpaceTheme for Millennium (github.com/SpaceTheme/Steam, MIT).
  * This is an original stylesheet: it recreates the mood (dark, modular,
- * glowing accent), not SpaceTheme's layout rework or its code.
  *
  * Two layers, so it degrades gracefully when Steam changes:
  *
@@ -25,24 +23,27 @@
  *
  * Tunable: --deep-space-stars (0–1, default 0.6), set by Theme Tuner.
  */
-/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+/* ── Palette for Stellar's base (this look extends it) ── */
 html[data-stellar-themes~="deep-space"] {
-  --st-background: 5, 6, 11;
-  --st-color-1: 11, 13, 24;
-  --st-color-2: 16, 18, 32;
-  --st-color-3: 13, 15, 27;
-  --st-color-4: 14, 16, 29;
-  --st-color-5: 34, 36, 58;
-  --st-color-6: 30, 32, 52;
-  --st-accent-1: 143, 124, 255;
-  --st-accent-2: 165, 150, 255;
-  --st-blue: 95, 139, 255;
-  --st-blue-hover: 120, 160, 255;
-  --st-green: 120, 110, 255;
-  --st-green-hover: 140, 132, 255;
+  --sl-bg: rgb(5 6 11);
+  --sl-panel: rgb(11 13 24);
+  --sl-surface: rgb(16 18 32);
+  --sl-raised: rgb(34 36 58);
+  --sl-accent: rgb(143 124 255);
+  --sl-accent-2: rgb(165 150 255);
+  --sl-accent-fg: #0a0e15;
+  --sl-glow: rgb(143 124 255 / 0.16);
+  --sl-topbar: linear-gradient(90deg, rgb(143 124 255 / 0.14), rgb(95 139 255 / 0.10));
+  --sl-tab: #c9bfff;
+  --sl-tab-glow: 0 0 14px rgb(143 124 255 / 0.6);
+  --sl-play: linear-gradient(135deg, #8f7cff, #5f8bff);
+  --sl-play-fg: #ffffff;
+  --sl-play-glow: rgb(143 124 255 / 0.4);
+  --sl-radius: 14px;
+  --sl-pill: 12px;
 }
 
-html[data-stellar-themes~="deep-space"] {
+html[data-stellar-themes~="deep-space"]:not(.ContextMenuPopup) {
   --ds-void: #05060b;
   --ds-hull: #0b0d18;
   --ds-panel: rgb(16 18 32 / 0.86);
@@ -61,7 +62,7 @@ html[data-stellar-themes~="deep-space"] {
 /* ── 1. Window layer ─────────────────────────────────────────────────── */
 
 /* Stars, screen-blended: they show on dark space and vanish over light art. */
-html[data-stellar-themes~="deep-space"]::after {
+html[data-stellar-themes~="deep-space"]:not(.ContextMenuPopup)::after {
   content: "";
   position: fixed;
   inset: 0;
@@ -80,55 +81,24 @@ html[data-stellar-themes~="deep-space"]::after {
     radial-gradient(60% 50% at 0% 100%, rgb(95 139 255 / 0.14), transparent 70%);
 }
 
-html[data-stellar-themes~="deep-space"] body {
-  background-color: var(--ds-void);
-  color: var(--ds-text);
-}
-
-html[data-stellar-themes~="deep-space"] ::selection {
+html[data-stellar-themes~="deep-space"]:not(.ContextMenuPopup) ::selection {
   background: rgb(143 124 255 / 0.4);
   color: #fff;
 }
 
-html[data-stellar-themes~="deep-space"] :focus-visible {
+html[data-stellar-themes~="deep-space"]:not(.ContextMenuPopup) :focus-visible {
   outline: 1px solid var(--ds-accent) !important;
   outline-offset: 2px;
   box-shadow: 0 0 0 4px rgb(143 124 255 / 0.18);
 }
 
-html[data-stellar-themes~="deep-space"] ::-webkit-scrollbar { width: 10px; height: 10px; }
-html[data-stellar-themes~="deep-space"] ::-webkit-scrollbar-track { background: transparent; }
-html[data-stellar-themes~="deep-space"] ::-webkit-scrollbar-thumb {
+html[data-stellar-themes~="deep-space"]:not(.ContextMenuPopup) ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-stellar-themes~="deep-space"]:not(.ContextMenuPopup) ::-webkit-scrollbar-track { background: transparent; }
+html[data-stellar-themes~="deep-space"]:not(.ContextMenuPopup) ::-webkit-scrollbar-thumb {
   background: rgb(143 124 255 / 0.28);
   border: 2px solid transparent;
   border-radius: 10px;
   background-clip: padding-box;
 }
-html[data-stellar-themes~="deep-space"] ::-webkit-scrollbar-thumb:hover { background-color: rgb(143 124 255 / 0.5); }
-html[data-stellar-themes~="deep-space"] ::-webkit-scrollbar-corner { background: transparent; }
-
-/* ── Steam's own controls: title bar, current tab, Play button ───────────
-   Steam's generated class names (the same ones SpaceTheme's layout uses);
-   a Steam update can rename them, and then these touches simply stop. */
-html[data-stellar-themes~="deep-space"] { --st-border-radius: 12px; }
-html[data-stellar-themes~="deep-space"] ._39oUCO1OuizVPwcnnv88no {
-  background: rgb(5 6 11 / 0.92); border-bottom: 1px solid rgb(143 124 255 / 0.22); box-shadow: 0 1px 24px -8px rgb(143 124 255 / 0.5) !important;
-}
-html[data-stellar-themes~="deep-space"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
-  color: #c9bfff !important;
-  text-shadow: 0 0 14px rgb(143 124 255 / 0.65) !important;
-  
-}
-html[data-stellar-themes~="deep-space"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
-  background: #c9bfff !important;
-  box-shadow: 0 0 14px rgb(143 124 255 / 0.65);
-}
-html[data-stellar-themes~="deep-space"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
-  background: linear-gradient(135deg, #8f7cff, #5f8bff) !important;
-  border-radius: 12px !important;
-  color: #fff !important;
-}
-html[data-stellar-themes~="deep-space"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
-  color: #fff !important;
-  fill: #fff !important;
-}
+html[data-stellar-themes~="deep-space"]:not(.ContextMenuPopup) ::-webkit-scrollbar-thumb:hover { background-color: rgb(143 124 255 / 0.5); }
+html[data-stellar-themes~="deep-space"]:not(.ContextMenuPopup) ::-webkit-scrollbar-corner { background: transparent; }

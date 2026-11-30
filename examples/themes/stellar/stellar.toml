@@ -1,0 +1,17 @@
+manifest = 1
+id = "stellar"
+kind = "theme"
+name = "Stellar"
+version = "1.0.0"
+authors = ["Stellar contributors"]
+description = "A clean, calm dark Steam: quiet graphite surfaces, a soft blue accent, rounded panels and a clear selection in your game list. Steam's own layout stays exactly where it is. The base the other Stellar looks are built on. Styles Steam's readable class names, so a Steam update can at worst leave a part unstyled."
+license = "MIT"
+exclusive = true
+
+[compat]
+stellar = ">=1.0.6, <2"
+steam-profiles = ["steam-react-2023"]
+
+[[inject]]
+targets = ["main-window", "friends-list", "other"]
+css = ["stellar.css"]

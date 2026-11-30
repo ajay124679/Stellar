@@ -1,53 +1,36 @@
 /*
  * Afterglow: a calm, warm dark Steam with one violet accent.
  *
- * Built on SpaceTheme's layout (`extends = "spacetheme"`, MIT); this layer
- * is Afterglow's own. The look is inspired by hatewxb's Aika; Aika has no licence, so none
- * of its code is used.
+ * Its look is inspired by hatewxb's Aika; Aika has no licence, so none of its
+ * code is used.
  *
- * SpaceTheme draws everything from the --st-* colour variables, so most of
  * Afterglow is a palette. The rest: a violet pill for Play, rounder corners,
  * and warm light pooling in from the corners of the window.
  *
  * Tunable: --afterglow-light (0–1, default 0.7), set by Theme Tuner.
  */
-:root {
-  --st-background: 13, 11, 11;
-  --st-color-1: 20, 17, 17;
-  --st-color-2: 31, 26, 26;
-  --st-color-3: 24, 20, 20;
-  --st-color-4: 28, 24, 24;
-  --st-color-5: 46, 40, 40;
-  --st-color-6: 43, 37, 37;
-  --st-accent-1: 180, 155, 255;
-  --st-accent-2: 204, 186, 255;
-  /* Primary actions (SpaceTheme's blue and green) become violet. */
-  --st-blue: 150, 122, 245;
-  --st-blue-hover: 172, 148, 255;
-  --st-green: 140, 108, 242;
-  --st-green-hover: 162, 132, 250;
-  --st-yellow: 255, 170, 100;
-  --st-yellow-hover: 255, 186, 124;
-  --st-border-radius: 12px;
-}
-
-/* Play: a violet pill with a soft glow (Steam's Play button). */
-._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
-  border-radius: 999px !important;
-  background-image: linear-gradient(180deg, rgb(184 160 255), rgb(140 108 242)) !important;
-  box-shadow: 0 10px 28px -10px rgb(140 108 242 / 0.85);
-}
-._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play):hover {
-  background-image: linear-gradient(180deg, rgb(198 178 255), rgb(156 126 248)) !important;
-}
-
-/* The current page in the top navigation glows violet. */
-._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
-  text-shadow: 0 0 14px rgb(180 155 255 / 0.6);
+/* ── Palette for Stellar's base (this look extends it) ── */
+html[data-stellar-themes~="afterglow"] {
+  --sl-bg: rgb(13 11 11);
+  --sl-panel: rgb(20 17 17);
+  --sl-surface: rgb(31 26 26);
+  --sl-raised: rgb(46 40 40);
+  --sl-accent: rgb(180 155 255);
+  --sl-accent-2: rgb(204 186 255);
+  --sl-accent-fg: #0a0e15;
+  --sl-glow: rgb(255 166 92 / 0.12);
+  --sl-topbar: linear-gradient(90deg, rgb(255 166 92 / 0.12), rgb(180 155 255 / 0.10));
+  --sl-tab: #e2d8ff;
+  --sl-tab-glow: 0 0 14px rgb(180 155 255 / 0.6);
+  --sl-play: linear-gradient(180deg, #cdbdff, #8f6fff);
+  --sl-play-fg: #ffffff;
+  --sl-play-glow: rgb(160 130 255 / 0.35);
+  --sl-radius: 14px;
+  --sl-pill: 999px;
 }
 
 /* Warm light from just out of frame: adds light only, never dims text. */
-html::after {
+html[data-stellar-themes~="afterglow"]:not(.ContextMenuPopup)::after {
   content: "";
   position: fixed;
   inset: 0;
@@ -61,22 +44,5 @@ html::after {
     radial-gradient(55% 45% at 72% 108%, rgb(180 155 255 / 0.2), transparent 70%);
 }
 
-::selection { background: rgb(180 155 255 / 0.38); color: #fff; }
-:focus-visible { outline: 1px solid rgb(180 155 255) !important; outline-offset: 2px; }
-
-/* ── Steam's own controls: title bar, current tab, Play button ───────────
-   Steam's generated class names (the same ones SpaceTheme's layout uses);
-   a Steam update can rename them, and then these touches simply stop. */
-:root { --st-border-radius: 12px; }
-._39oUCO1OuizVPwcnnv88no {
-  background: linear-gradient(90deg, rgb(255 166 92 / 0.12), rgb(180 155 255 / 0.10)); border-bottom: 1px solid rgb(255 214 190 / 0.12) !important;
-}
-._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
-  color: #e2d8ff !important;
-  text-shadow: 0 0 14px rgb(180 155 255 / 0.6) !important;
-  
-}
-._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
-  background: #e2d8ff !important;
-  box-shadow: 0 0 14px rgb(180 155 255 / 0.6);
-}
+html[data-stellar-themes~="afterglow"]:not(.ContextMenuPopup) ::selection { background: rgb(180 155 255 / 0.38); color: #fff; }
+html[data-stellar-themes~="afterglow"]:not(.ContextMenuPopup) :focus-visible { outline: 1px solid rgb(180 155 255) !important; outline-offset: 2px; }

@@ -69,7 +69,7 @@ can't break your install. Quit Stellar and Steam is exactly as it was.
 <details>
 <summary><b>The looks:</b> Deep Space, OLED, Aurora, Synthwave, Sakura, Install Size and FACEIT Stats</summary>
 <br>
-<sub>These show each theme's colours and effects on a test page. In Steam, every theme also brings SpaceTheme's redesigned layout, which needs Steam's real interface to show.</sub>
+<sub>These show each theme's colours and effects on a test page.</sub>
 <br>
 <table>
   <tr>
@@ -180,20 +180,19 @@ If something doesn't connect, `stellar doctor` checks each step and says which o
 
 ## What's included
 
-Twenty examples, all tested end to end. Only FACEIT Stats uses the network, and none reads
+Twenty-one examples, all tested end to end. Only FACEIT Stats uses the network, and none reads
 cookies. Details are in the [catalogue](examples/README.md).
 
-**Full themes.** Every theme redesigns all of Steam, its layout, buttons and controls,
-not just its colours. They're built on the [SpaceTheme](https://github.com/SpaceTheme/Steam)
-layout (by SpaceEnergy, MIT, ported), and each has its own palette and effects on top.
-Only one is on at a time: turning one on turns the others off. The app then offers to
-restart Steam, because Steam only lays itself out again on a fresh start. The layout
-reaches Steam's controls through its internal class names, so a Steam update can return
-parts to Steam's look until the theme is refreshed.
+**Full themes.** Every look restyles all of Steam (colours, surfaces, corners, the selected
+game, the Play button, menus and dialogs) on one shared base, **Stellar**, without
+rearranging it: game names, buttons and lists stay where Steam puts them. Each look has its
+own palette and atmosphere on top. Only one is on at a time: turning one on turns the others
+off, and the app offers to restart Steam. They style Steam's readable class names only, so a
+Steam update can at worst leave a part unstyled.
 
 | Theme | What it does |
 |---|---|
-| **SpaceTheme** | SpaceTheme itself: a dark, modular redesign with a reshaped sidebar, title bar, library home, game pages and friends list |
+| **Stellar** | The base and starter look: calm graphite surfaces, a soft blue accent, rounded panels and a clear selection in your game list |
 | **Afterglow** | A calm, warm dark with one violet accent, a violet pill Play button, rounder corners and soft amber light. Inspired by [Aika](https://github.com/hatewxb/Aika) (no Aika code) |
 | **Glacier** | Deep navy panels, ice-blue accents, frosted scrollbars and visible focus rings |
 | **Nebula** | Violet and blue panels with a soft deep-space colour grade over every window |
@@ -204,6 +203,7 @@ parts to Steam's look until the theme is refreshed.
 | **Synthwave** | Deep purple with a neon sunset glow, a faint horizon grid and a hot-pink Play button |
 | **Snowfall** | Icy navy with two layers of drifting snow |
 | **Sakura** | Dusky rose with cherry blossom petals drifting down |
+| **SpaceTheme** | [SpaceTheme](https://github.com/SpaceTheme/Steam) by SpaceEnergy (MIT), ported as it is: a full layout redesign. It targets the Steam build it was made for, so on newer builds parts can misbehave until it's updated |
 
 The animated effects (snow, petals, aurora) are pure CSS, click-through, and still when you
 prefer reduced motion.
@@ -429,7 +429,7 @@ against, so you get a warning when that changes.
 | Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
 | Manifests, hot reload, theme switching | ✅ End-to-end tests |
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
-| All 20 examples (13 themes, 7 plugins) | ✅ End-to-end test |
+| All 21 examples (14 themes, 7 plugins) | ✅ End-to-end test |
 | CLI and local API | ✅ Integration tests against the real binary |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
 | **A live Steam client** | ⚠️ **Not verified yet.** Steam's UI is Chromium, so the mechanics are the same, but Steam's exact window titles and routes still need confirming on a real install. That is why they're configurable |

@@ -8,26 +8,27 @@
  *
  * Tunable: --noir-strength (0–1, default 1), set by the Theme Tuner plugin.
  */
-/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+/* ── Palette for Stellar's base (this look extends it) ── */
 html[data-stellar-themes~="noir"] {
-  --st-background: 8, 8, 8;
-  --st-color-1: 14, 14, 14;
-  --st-color-2: 24, 24, 24;
-  --st-color-3: 18, 18, 18;
-  --st-color-4: 20, 20, 20;
-  --st-color-5: 40, 40, 40;
-  --st-color-6: 36, 36, 36;
-  --st-accent-1: 235, 235, 235;
-  --st-accent-2: 200, 200, 200;
-  --st-blue: 80, 80, 80;
-  --st-blue-hover: 100, 100, 100;
-  --st-green: 70, 70, 70;
-  --st-green-hover: 92, 92, 92;
-  --st-red: 120, 120, 120;
-  --st-yellow: 150, 150, 150;
+  --sl-bg: rgb(8 8 8);
+  --sl-panel: rgb(14 14 14);
+  --sl-surface: rgb(24 24 24);
+  --sl-raised: rgb(40 40 40);
+  --sl-accent: rgb(235 235 235);
+  --sl-accent-2: rgb(200 200 200);
+  --sl-accent-fg: #0a0a0a;
+  --sl-glow: rgb(255 255 255 / 0.04);
+  --sl-topbar: #000;
+  --sl-tab: #ffffff;
+  --sl-tab-glow: none;
+  --sl-play: #f2f2f2;
+  --sl-play-fg: #0a0a0a;
+  --sl-play-glow: rgb(255 255 255 / 0.10);
+  --sl-radius: 3px;
+  --sl-pill: 3px;
 }
 
-html[data-stellar-themes~="noir"]::before {
+html[data-stellar-themes~="noir"]:not(.ContextMenuPopup)::before {
   content: "";
   position: fixed;
   inset: 0;
@@ -38,44 +39,18 @@ html[data-stellar-themes~="noir"]::before {
   opacity: var(--noir-strength, 1);
 }
 
-html[data-stellar-themes~="noir"] {
+html[data-stellar-themes~="noir"]:not(.ContextMenuPopup) {
   accent-color: #e6e6e6;
   caret-color: #fff;
   scrollbar-color: rgb(255 255 255 / 0.28) transparent;
 }
 
-html[data-stellar-themes~="noir"] ::selection {
+html[data-stellar-themes~="noir"]:not(.ContextMenuPopup) ::selection {
   background: rgb(255 255 255 / 0.85);
   color: #000;
 }
 
-html[data-stellar-themes~="noir"] :focus-visible {
+html[data-stellar-themes~="noir"]:not(.ContextMenuPopup) :focus-visible {
   outline: 1px solid #fff !important;
   outline-offset: 2px;
-}
-
-/* ── Steam's own controls: title bar, current tab, Play button ───────────
-   Steam's generated class names (the same ones SpaceTheme's layout uses);
-   a Steam update can rename them, and then these touches simply stop. */
-html[data-stellar-themes~="noir"] { --st-border-radius: 2px; }
-html[data-stellar-themes~="noir"] ._39oUCO1OuizVPwcnnv88no {
-  background: #000; border-bottom: 1px solid rgb(255 255 255 / 0.18) !important;
-}
-html[data-stellar-themes~="noir"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
-  color: #fff !important;
-  text-shadow: none !important;
-  text-transform: uppercase; letter-spacing: 0.08em;
-}
-html[data-stellar-themes~="noir"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
-  background: #fff !important;
-  box-shadow: none;
-}
-html[data-stellar-themes~="noir"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
-  background: #f2f2f2 !important;
-  border-radius: 2px !important;
-  color: #000 !important;
-}
-html[data-stellar-themes~="noir"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
-  color: #000 !important;
-  fill: #000 !important;
 }

@@ -14,30 +14,33 @@
  *
  * Tunable: --aurora-glow (0–1, default 0.6), set by Theme Tuner.
  */
-/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+/* ── Palette for Stellar's base (this look extends it) ── */
 html[data-stellar-themes~="aurora"] {
-  --st-background: 6, 12, 14;
-  --st-color-1: 10, 19, 22;
-  --st-color-2: 15, 28, 32;
-  --st-color-3: 12, 23, 27;
-  --st-color-4: 13, 25, 29;
-  --st-color-5: 28, 48, 52;
-  --st-color-6: 25, 44, 48;
-  --st-accent-1: 127, 220, 196;
-  --st-accent-2: 160, 232, 214;
-  --st-blue: 60, 160, 140;
-  --st-blue-hover: 80, 180, 158;
-  --st-green: 52, 170, 130;
-  --st-green-hover: 70, 188, 148;
+  --sl-bg: rgb(6 12 14);
+  --sl-panel: rgb(10 19 22);
+  --sl-surface: rgb(15 28 32);
+  --sl-raised: rgb(28 48 52);
+  --sl-accent: rgb(127 220 196);
+  --sl-accent-2: rgb(160 232 214);
+  --sl-accent-fg: #0a0e15;
+  --sl-glow: rgb(127 220 196 / 0.14);
+  --sl-topbar: linear-gradient(90deg, rgb(127 220 196 / 0.16), rgb(138 124 240 / 0.16));
+  --sl-tab: #b8f5e4;
+  --sl-tab-glow: 0 0 14px rgb(127 220 196 / 0.6);
+  --sl-play: linear-gradient(135deg, #7fdcc4, #5aa9d6);
+  --sl-play-fg: #04201a;
+  --sl-play-glow: rgb(127 220 196 / 0.35);
+  --sl-radius: 16px;
+  --sl-pill: 12px;
 }
 
-html[data-stellar-themes~="aurora"] {
+html[data-stellar-themes~="aurora"]:not(.ContextMenuPopup) {
   accent-color: #7fdcc4;
   caret-color: #7fdcc4;
   scrollbar-color: rgb(127 220 196 / 0.4) transparent;
 }
 
-html[data-stellar-themes~="aurora"]::after {
+html[data-stellar-themes~="aurora"]:not(.ContextMenuPopup)::after {
   content: "";
   position: fixed;
   top: 0;
@@ -60,7 +63,7 @@ html[data-stellar-themes~="aurora"]::after {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html[data-stellar-themes~="aurora"]::after {
+  html[data-stellar-themes~="aurora"]:not(.ContextMenuPopup)::after {
     animation: stellar-aurora-drift 48s ease-in-out infinite alternate;
   }
 }
@@ -71,39 +74,13 @@ html[data-stellar-themes~="aurora"]::after {
   100% { transform: translate3d(24%, 0, 0) scaleY(0.94); }
 }
 
-html[data-stellar-themes~="aurora"] ::selection {
+html[data-stellar-themes~="aurora"]:not(.ContextMenuPopup) ::selection {
   background: rgb(127 220 196 / 0.32);
   color: inherit;
 }
 
-html[data-stellar-themes~="aurora"] :focus-visible {
+html[data-stellar-themes~="aurora"]:not(.ContextMenuPopup) :focus-visible {
   outline: 1px solid #7fdcc4 !important;
   outline-offset: 2px;
   box-shadow: 0 0 0 4px rgb(127 220 196 / 0.14);
-}
-
-/* ── Steam's own controls: title bar, current tab, Play button ───────────
-   Steam's generated class names (the same ones SpaceTheme's layout uses);
-   a Steam update can rename them, and then these touches simply stop. */
-html[data-stellar-themes~="aurora"] { --st-border-radius: 16px; }
-html[data-stellar-themes~="aurora"] ._39oUCO1OuizVPwcnnv88no {
-  background: linear-gradient(90deg, rgb(127 220 196 / 0.16), rgb(138 124 240 / 0.16)); border-bottom: 1px solid rgb(127 220 196 / 0.22) !important;
-}
-html[data-stellar-themes~="aurora"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
-  color: #b8f5e4 !important;
-  text-shadow: 0 0 14px rgb(127 220 196 / 0.6) !important;
-  
-}
-html[data-stellar-themes~="aurora"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
-  background: #b8f5e4 !important;
-  box-shadow: 0 0 14px rgb(127 220 196 / 0.6);
-}
-html[data-stellar-themes~="aurora"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
-  background: linear-gradient(135deg, #7fdcc4, #5aa9d6) !important;
-  border-radius: 16px !important;
-  color: #03231c !important;
-}
-html[data-stellar-themes~="aurora"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
-  color: #03231c !important;
-  fill: #03231c !important;
 }

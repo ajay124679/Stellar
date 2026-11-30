@@ -8,24 +8,27 @@
  *
  * Tunable: --nebula-tint (0–0.8, default 0.5), set by the Theme Tuner plugin.
  */
-/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+/* ── Palette for Stellar's base (this look extends it) ── */
 html[data-stellar-themes~="nebula"] {
-  --st-background: 10, 8, 24;
-  --st-color-1: 17, 14, 38;
-  --st-color-2: 25, 21, 54;
-  --st-color-3: 20, 17, 45;
-  --st-color-4: 22, 18, 48;
-  --st-color-5: 44, 38, 84;
-  --st-color-6: 40, 34, 76;
-  --st-accent-1: 168, 156, 255;
-  --st-accent-2: 138, 124, 240;
-  --st-blue: 91, 124, 250;
-  --st-blue-hover: 112, 142, 252;
-  --st-green: 128, 112, 240;
-  --st-green-hover: 148, 134, 248;
+  --sl-bg: rgb(10 8 24);
+  --sl-panel: rgb(17 14 38);
+  --sl-surface: rgb(25 21 54);
+  --sl-raised: rgb(44 38 84);
+  --sl-accent: rgb(168 156 255);
+  --sl-accent-2: rgb(138 124 240);
+  --sl-accent-fg: #0a0e15;
+  --sl-glow: rgb(138 124 240 / 0.18);
+  --sl-topbar: linear-gradient(90deg, rgb(91 124 250 / 0.22), rgb(138 124 240 / 0.28));
+  --sl-tab: #d6ceff;
+  --sl-tab-glow: 0 0 14px rgb(168 156 255 / 0.6);
+  --sl-play: linear-gradient(135deg, #a89cff, #5b7cfa);
+  --sl-play-fg: #ffffff;
+  --sl-play-glow: rgb(140 130 255 / 0.4);
+  --sl-radius: 14px;
+  --sl-pill: 12px;
 }
 
-html[data-stellar-themes~="nebula"]::after {
+html[data-stellar-themes~="nebula"]:not(.ContextMenuPopup)::after {
   content: "";
   position: fixed;
   inset: 0;
@@ -39,45 +42,19 @@ html[data-stellar-themes~="nebula"]::after {
   opacity: var(--nebula-tint, 0.5);
 }
 
-html[data-stellar-themes~="nebula"] ::selection {
+html[data-stellar-themes~="nebula"]:not(.ContextMenuPopup) ::selection {
   background: rgb(138 124 240 / 0.38);
   color: inherit;
 }
 
-html[data-stellar-themes~="nebula"] {
+html[data-stellar-themes~="nebula"]:not(.ContextMenuPopup) {
   accent-color: #a89cff;
   caret-color: #a89cff;
   scrollbar-color: rgb(168 156 255 / 0.4) transparent;
 }
 
-html[data-stellar-themes~="nebula"] :focus-visible {
+html[data-stellar-themes~="nebula"]:not(.ContextMenuPopup) :focus-visible {
   outline: 1px solid #a89cff !important;
   outline-offset: 2px;
   box-shadow: 0 0 0 4px rgb(138 124 240 / 0.16);
-}
-
-/* ── Steam's own controls: title bar, current tab, Play button ───────────
-   Steam's generated class names (the same ones SpaceTheme's layout uses);
-   a Steam update can rename them, and then these touches simply stop. */
-html[data-stellar-themes~="nebula"] { --st-border-radius: 14px; }
-html[data-stellar-themes~="nebula"] ._39oUCO1OuizVPwcnnv88no {
-  background: linear-gradient(90deg, rgb(91 124 250 / 0.22), rgb(138 124 240 / 0.28)); border-bottom: 1px solid rgb(168 156 255 / 0.2) !important;
-}
-html[data-stellar-themes~="nebula"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
-  color: #d6ceff !important;
-  text-shadow: 0 0 14px rgb(168 156 255 / 0.6) !important;
-  
-}
-html[data-stellar-themes~="nebula"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
-  background: #d6ceff !important;
-  box-shadow: 0 0 14px rgb(168 156 255 / 0.6);
-}
-html[data-stellar-themes~="nebula"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
-  background: linear-gradient(135deg, #a89cff, #5b7cfa) !important;
-  border-radius: 999px !important;
-  color: #fff !important;
-}
-html[data-stellar-themes~="nebula"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
-  color: #fff !important;
-  fill: #fff !important;
 }

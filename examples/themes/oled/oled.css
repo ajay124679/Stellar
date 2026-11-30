@@ -18,24 +18,28 @@
  * Tunable: --oled-art (0.4–1, default 0.88), artwork brightness, set by
  * Theme Tuner.
  */
-/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+/* ── Palette for Stellar's base (this look extends it) ── */
 html[data-stellar-themes~="oled"] {
-  --st-background: 0, 0, 0;
-  --st-color-1: 0, 0, 0;
-  --st-color-2: 10, 10, 10;
-  --st-color-3: 4, 4, 4;
-  --st-color-4: 6, 6, 6;
-  --st-color-5: 28, 28, 28;
-  --st-color-6: 22, 22, 22;
-  --st-accent-1: 235, 235, 235;
-  --st-accent-2: 200, 200, 200;
-  --st-blue: 50, 50, 50;
-  --st-blue-hover: 70, 70, 70;
-  --st-green: 30, 120, 70;
-  --st-green-hover: 40, 140, 84;
+  --sl-bg: rgb(0 0 0);
+  --sl-panel: rgb(0 0 0);
+  --sl-surface: rgb(10 10 10);
+  --sl-raised: rgb(28 28 28);
+  --sl-accent: rgb(235 235 235);
+  --sl-accent-2: rgb(200 200 200);
+  --sl-accent-fg: #000000;
+  --sl-glow: transparent;
+  --sl-topbar: #000;
+  --sl-tab: #ffffff;
+  --sl-tab-glow: none;
+  --sl-play: #ffffff;
+  --sl-play-fg: #000000;
+  --sl-play-glow: transparent;
+  --sl-radius: 6px;
+  --sl-pill: 6px;
+  --sl-backdrop: #000;
 }
 
-html[data-stellar-themes~="oled"] {
+html[data-stellar-themes~="oled"]:not(.ContextMenuPopup) {
   --oled-line: rgb(255 255 255 / 0.09);
   --oled-line-strong: rgb(255 255 255 / 0.2);
   --oled-text: #f2f2f2;
@@ -48,112 +52,21 @@ html[data-stellar-themes~="oled"] {
 
 /* ── 1. Window layer ─────────────────────────────────────────────────── */
 
-html[data-stellar-themes~="oled"] body {
-  background: #000;
-  color: var(--oled-text);
-}
-
-html[data-stellar-themes~="oled"] ::selection {
+html[data-stellar-themes~="oled"]:not(.ContextMenuPopup) ::selection {
   background: rgb(255 255 255 / 0.22);
   color: #fff;
 }
 
-html[data-stellar-themes~="oled"] :focus-visible {
+html[data-stellar-themes~="oled"]:not(.ContextMenuPopup) :focus-visible {
   outline: 1px solid #fff !important;
   outline-offset: 2px;
 }
 
-html[data-stellar-themes~="oled"] ::-webkit-scrollbar { width: 8px; height: 8px; }
-html[data-stellar-themes~="oled"] ::-webkit-scrollbar-track { background: #000; }
-html[data-stellar-themes~="oled"] ::-webkit-scrollbar-thumb {
+html[data-stellar-themes~="oled"]:not(.ContextMenuPopup) ::-webkit-scrollbar { width: 8px; height: 8px; }
+html[data-stellar-themes~="oled"]:not(.ContextMenuPopup) ::-webkit-scrollbar-track { background: #000; }
+html[data-stellar-themes~="oled"]:not(.ContextMenuPopup) ::-webkit-scrollbar-thumb {
   background: rgb(255 255 255 / 0.16);
   border-radius: 8px;
 }
-html[data-stellar-themes~="oled"] ::-webkit-scrollbar-thumb:hover { background: rgb(255 255 255 / 0.3); }
-html[data-stellar-themes~="oled"] ::-webkit-scrollbar-corner { background: #000; }
-
-/* ── 2. Surfaces (Steam's readable class names) ──────────────────────── */
-
-html[data-stellar-themes~="oled"] .DesktopUI,
-html[data-stellar-themes~="oled"] .DialogBody,
-html[data-stellar-themes~="oled"] .PagedSettingsDialog,
-html[data-stellar-themes~="oled"] .ModalDialogPopup .DialogContent,
-html[data-stellar-themes~="oled"] .ContextMenuPosition > *,
-html[data-stellar-themes~="oled"] .AppDetailsSectionContainer,
-html[data-stellar-themes~="oled"] .DialogControlsSection,
-html[data-stellar-themes~="oled"] .PlayBar {
-  background: #000 !important;
-}
-
-html[data-stellar-themes~="oled"] .TitleBar,
-html[data-stellar-themes~="oled"] .SuperNav {
-  background: #000 !important;
-  border-bottom: 1px solid var(--oled-line);
-}
-html[data-stellar-themes~="oled"] .BottomBar {
-  background: #000 !important;
-  border-top: 1px solid var(--oled-line);
-}
-
-html[data-stellar-themes~="oled"] .ModalDialogPopup .DialogContent,
-html[data-stellar-themes~="oled"] .ContextMenuPosition > *,
-html[data-stellar-themes~="oled"] .AppDetailsSectionContainer {
-  border: 1px solid var(--oled-line);
-}
-
-html[data-stellar-themes~="oled"] .DialogButton {
-  background: #000;
-  border: 1px solid var(--oled-line-strong);
-  color: var(--oled-text);
-}
-html[data-stellar-themes~="oled"] .DialogButton:hover {
-  background: #111;
-  border-color: rgb(255 255 255 / 0.35);
-}
-html[data-stellar-themes~="oled"] .DialogButton.Primary,
-html[data-stellar-themes~="oled"] .PlayButton {
-  background: #f2f2f2;
-  border-color: #f2f2f2;
-  color: #000;
-}
-
-html[data-stellar-themes~="oled"] .DialogTextInputBase {
-  background: #000;
-  border: 1px solid var(--oled-line-strong);
-  color: var(--oled-text);
-}
-
-/* Artwork, a little dimmer: bright tiles on black are the harshest thing on screen. */
-html[data-stellar-themes~="oled"] .LibraryItemBox img {
-  filter: brightness(var(--oled-art, 0.88));
-}
-html[data-stellar-themes~="oled"] .LibraryItemBox:hover img,
-html[data-stellar-themes~="oled"] .LibraryItemBox:focus-within img {
-  filter: none;
-}
-
-/* ── Steam's own controls: title bar, current tab, Play button ───────────
-   Steam's generated class names (the same ones SpaceTheme's layout uses);
-   a Steam update can rename them, and then these touches simply stop. */
-html[data-stellar-themes~="oled"] { --st-border-radius: 6px; }
-html[data-stellar-themes~="oled"] ._39oUCO1OuizVPwcnnv88no {
-  background: #000; border-bottom: 1px solid rgb(255 255 255 / 0.1) !important;
-}
-html[data-stellar-themes~="oled"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
-  color: #fff !important;
-  text-shadow: none !important;
-  
-}
-html[data-stellar-themes~="oled"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
-  background: #fff !important;
-  box-shadow: none;
-}
-html[data-stellar-themes~="oled"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
-  background: #000; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.85) !important !important;
-  border-radius: 6px !important;
-  color: #fff !important;
-}
-html[data-stellar-themes~="oled"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
-  color: #fff !important;
-  fill: #fff !important;
-}
+html[data-stellar-themes~="oled"]:not(.ContextMenuPopup) ::-webkit-scrollbar-thumb:hover { background: rgb(255 255 255 / 0.3); }
+html[data-stellar-themes~="oled"]:not(.ContextMenuPopup) ::-webkit-scrollbar-corner { background: #000; }

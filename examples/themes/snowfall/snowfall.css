@@ -11,25 +11,28 @@
  *
  * Tunable: --snowfall-opacity (0–1, default 0.7), set by the Theme Tuner plugin.
  */
-/* ── Palette for SpaceTheme's layout (this theme extends it) ── */
+/* ── Palette for Stellar's base (this look extends it) ── */
 html[data-stellar-themes~="snowfall"] {
-  --st-background: 7, 11, 20;
-  --st-color-1: 11, 17, 30;
-  --st-color-2: 17, 26, 44;
-  --st-color-3: 13, 20, 36;
-  --st-color-4: 14, 22, 39;
-  --st-color-5: 32, 46, 70;
-  --st-color-6: 29, 42, 64;
-  --st-accent-1: 205, 238, 255;
-  --st-accent-2: 159, 216, 255;
-  --st-blue: 70, 140, 200;
-  --st-blue-hover: 96, 160, 214;
-  --st-green: 70, 150, 200;
-  --st-green-hover: 94, 168, 214;
+  --sl-bg: rgb(7 11 20);
+  --sl-panel: rgb(11 17 30);
+  --sl-surface: rgb(17 26 44);
+  --sl-raised: rgb(32 46 70);
+  --sl-accent: rgb(205 238 255);
+  --sl-accent-2: rgb(159 216 255);
+  --sl-accent-fg: #0a0e15;
+  --sl-glow: rgb(205 238 255 / 0.12);
+  --sl-topbar: linear-gradient(180deg, rgb(205 238 255 / 0.12), rgb(7 11 20 / 0.9));
+  --sl-tab: #eef8ff;
+  --sl-tab-glow: 0 0 12px rgb(205 238 255 / 0.6);
+  --sl-play: linear-gradient(180deg, #e6f6ff, #8fc8ee);
+  --sl-play-fg: #08203a;
+  --sl-play-glow: rgb(205 238 255 / 0.3);
+  --sl-radius: 12px;
+  --sl-pill: 12px;
 }
 
-html[data-stellar-themes~="snowfall"] body::before,
-html[data-stellar-themes~="snowfall"] body::after {
+html[data-stellar-themes~="snowfall"]:not(.ContextMenuPopup) body::before,
+html[data-stellar-themes~="snowfall"]:not(.ContextMenuPopup) body::after {
   content: "";
   position: fixed;
   left: 0;
@@ -40,7 +43,7 @@ html[data-stellar-themes~="snowfall"] body::after {
   opacity: var(--snowfall-opacity, 0.7);
 }
 
-html[data-stellar-themes~="snowfall"] body::before {
+html[data-stellar-themes~="snowfall"]:not(.ContextMenuPopup) body::before {
   top: -240px;
   height: calc(100vh + 240px);
   background-size: 240px 240px;
@@ -55,7 +58,7 @@ html[data-stellar-themes~="snowfall"] body::before {
   animation: stellar-snowfall-far 30s linear infinite;
 }
 
-html[data-stellar-themes~="snowfall"] body::after {
+html[data-stellar-themes~="snowfall"]:not(.ContextMenuPopup) body::after {
   top: -360px;
   height: calc(100vh + 360px);
   background-size: 360px 360px;
@@ -80,34 +83,8 @@ html[data-stellar-themes~="snowfall"] body::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html[data-stellar-themes~="snowfall"] body::before,
-  html[data-stellar-themes~="snowfall"] body::after {
+  html[data-stellar-themes~="snowfall"]:not(.ContextMenuPopup) body::before,
+  html[data-stellar-themes~="snowfall"]:not(.ContextMenuPopup) body::after {
     animation: none;
   }
-}
-
-/* ── Steam's own controls: title bar, current tab, Play button ───────────
-   Steam's generated class names (the same ones SpaceTheme's layout uses);
-   a Steam update can rename them, and then these touches simply stop. */
-html[data-stellar-themes~="snowfall"] { --st-border-radius: 12px; }
-html[data-stellar-themes~="snowfall"] ._39oUCO1OuizVPwcnnv88no {
-  background: linear-gradient(180deg, rgb(205 238 255 / 0.12), rgb(7 11 20 / 0.9)); border-bottom: 1px solid rgb(205 238 255 / 0.22) !important;
-}
-html[data-stellar-themes~="snowfall"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ {
-  color: #eef8ff !important;
-  text-shadow: 0 0 12px rgb(205 238 255 / 0.6) !important;
-  
-}
-html[data-stellar-themes~="snowfall"] ._7AlhCx3XGzBeIrQaCneUD._1gqEjB5QsKT_NftD1dEsdZ ._19axKcqYRuaJ8vdYKYmtTQ::after {
-  background: #eef8ff !important;
-  box-shadow: 0 0 12px rgb(205 238 255 / 0.6);
-}
-html[data-stellar-themes~="snowfall"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) {
-  background: linear-gradient(180deg, #e6f6ff, #8fc8ee) !important;
-  border-radius: 12px !important;
-  color: #06223a !important;
-}
-html[data-stellar-themes~="snowfall"] ._3ydigb6zZAjJ0JCDgHwSYA._2AzIX5kl9k6JnxLfR5H4kX:has(.SVGIcon_Play) svg {
-  color: #06223a !important;
-  fill: #06223a !important;
 }
