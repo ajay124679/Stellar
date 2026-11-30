@@ -777,7 +777,9 @@ mod tests {
         let zip = src.path().join("a.zip");
         if !crate::featured::tests::make_zip(src.path(), "Aika-aaa", &zip) {
             // Windows always has its own tar: there, this must not be skipped.
-            assert!(!cfg!(windows), "Windows' tar couldn't make a zip");
+            if cfg!(windows) {
+                panic!("Windows' tar couldn't make a zip");
+            }
             return; // no zip tool to build the fixture
         }
         let mut e = entry_from_skin("hatewxb", "Aika", &aika_skin()).unwrap();

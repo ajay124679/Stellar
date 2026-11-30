@@ -48,10 +48,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **A page stylesheet loaded as `preload` and switched to `stylesheet`** could end up after
   the theme and win ties; Stellar's styles now notice the switch.
 - Two requests for the same preview image at once could fail.
+- **Dropdowns could still be cut off on a slow or busy PC.** Stellar grows a dropdown's
+  window to fit a theme's bigger menu, measuring for half a second after it changes. A
+  theme stylesheet or font that finished loading later than that was never measured. It
+  now measures again whenever one finishes loading.
 - **Keyboard use in the panel.** Dialogs now keep Tab inside them (the page behind is
   inert) and put focus back on what opened them when they close. Switching something on
-  or off with the keyboard no longer loses your place when the page redraws a moment
-  later as Steam's state comes in.
+  or off with the keyboard no longer loses your place, either while Stellar applies it or
+  when the page redraws as Steam's state comes in.
 - **Every theme in Millennium's catalogue now loads.** Checked against all 36 `skin.json`s
   in the catalogue:
   - A patch may name a list of files (`"TargetCss": ["a.css", "b.css"]`), as the

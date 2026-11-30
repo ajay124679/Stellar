@@ -201,8 +201,19 @@ fn menu_fit_set() -> InjectionSet {
     seen.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
     soon();
   };
+  // A theme's stylesheet or font can finish loading well after the menu
+  // opened (a slow disk, a busy machine): measure again when one does.
+  const loaded = (e) => { if (e.target && (e.target.tagName === 'LINK' || e.target.tagName === 'STYLE')) soon(); };
   document.addEventListener('visibilitychange', soon);
-  window.__stellarMenuFit = { stop() { seen.disconnect(); timers.forEach(clearTimeout); document.removeEventListener('visibilitychange', soon); delete window.__stellarMenuFit; } };
+  document.addEventListener('load', loaded, true);
+  if (document.fonts) document.fonts.addEventListener('loadingdone', soon);
+  window.__stellarMenuFit = { stop() {
+    seen.disconnect(); timers.forEach(clearTimeout);
+    document.removeEventListener('visibilitychange', soon);
+    document.removeEventListener('load', loaded, true);
+    if (document.fonts) document.fonts.removeEventListener('loadingdone', soon);
+    delete window.__stellarMenuFit;
+  } };
   if (document.documentElement) start(); else document.addEventListener('readystatechange', start, { once: true });
 })();"#;
     let windows = TargetMatcher::Kinds(vec![PageKind::Menu, PageKind::Other]);

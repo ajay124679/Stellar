@@ -73,11 +73,13 @@ const app = {
       motion.expand(row.querySelector('.pkg-body'), open);
     },
     async toggle(pkg, el) {
+      // Busy, not disabled: a disabled button drops keyboard focus.
+      if (el.getAttribute('aria-busy') === 'true') return;
       const on = !pkg.enabled;
       motion.press(el);
       el.setAttribute('aria-checked', String(on));
       motion.knob(el, on);
-      el.disabled = true;
+      el.setAttribute('aria-busy', 'true');
       try {
         await api.post(`/packages/${encodeURIComponent(pkg.id)}/${on ? 'enable' : 'disable'}`);
         toast(`${pkg.name} ${on ? 'enabled' : 'disabled'}`, 'ok');
@@ -87,7 +89,7 @@ const app = {
         motion.knob(el, !on);
         toast(e.message, 'error');
       } finally {
-        el.disabled = false;
+        el.removeAttribute('aria-busy');
       }
     },
     review(pkg) { openGrant(pkg); },
