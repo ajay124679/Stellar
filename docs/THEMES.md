@@ -149,10 +149,17 @@ Stellar reads a Millennium theme folder as it is. If a folder in `themes/` has a
 `skin.json` and no `stellar.toml`, Stellar builds the manifest in memory:
 
 * **Patches apply the way Millennium applies them.** Each Steam window checks every
-  patch: a pattern matching the window's title or address as a regular expression, or
-  naming a CSS selector its page contains (`.ModalDialogPopup`, `.ContextMenuPopup`), gets
-  that patch's files, and windows are checked again as their content arrives. The in-game
-  overlay is left out.
+  patch: a pattern matching the window's title as a regular expression, or found within
+  one of the classes on its `<html>` or `<body>` (`.ModalDialogPopup`), gets that patch's
+  files; `^Steam$` also covers the games list window, and Store and Community pages match
+  by address. Windows are checked again as Steam fills them in. A theme with
+  `"UseDefaultPatches": true` gets Millennium's default patches too (`libraryroot.custom.css`
+  for the main window, menus and dialogs, `friends.custom.css`, `bigpicture.custom.css`),
+  except where it has its own patch for the same pattern. The in-game overlay is left out.
+* **If Steam's windows can't load them by URL**, Stellar notices (each window loads a
+  tiny test stylesheet first) and puts the theme's CSS into the windows inline instead,
+  as it does for other themes. It's heavier, and the theme's scripts can't run that way,
+  so the activity log says so.
 * **Files load by URL, as under Millennium.** Stellar answers
   `https://millennium.host/v1/themes/<folder>/…` (the address Millennium serves themes
   from) for the themes you have on, straight from their folder, over the debug connection;

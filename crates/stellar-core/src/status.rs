@@ -47,6 +47,11 @@ pub struct Status {
     pub pages: Vec<PageStatus>,
     /// Successful connections since start (reconnects = connections − 1).
     pub connections: u32,
+    /// Whether files Stellar serves (Millennium themes' stylesheets) reach
+    /// Steam's windows: `None` until a window has been checked, `Some(true)`
+    /// while every window checked loaded the probe stylesheet, `Some(false)`
+    /// once one couldn't. Checked afresh on every connection.
+    pub theme_files: Option<bool>,
 }
 
 impl Default for Status {
@@ -56,6 +61,7 @@ impl Default for Status {
             endpoint: None,
             pages: Vec::new(),
             connections: 0,
+            theme_files: None,
         }
     }
 }

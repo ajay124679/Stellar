@@ -3,7 +3,29 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.2]
+## [1.0.3]
+
+### Fixed
+
+- **Millennium themes didn't show on some Steam setups.** 1.0.2 links a theme's files from
+  `https://millennium.host/…` and answers those requests per window. Chromium routes a
+  window's requests through other paths too (a popup's go through the window that opened
+  it), so on Steam some never reached Stellar and the theme stayed off. Stellar now also
+  answers them for the whole browser, as Millennium does, and each window loads a tiny
+  test stylesheet first: if any Steam window can't load served files, Millennium themes
+  fall back to inline CSS (the pre-1.0.2 way), so they still show. The activity log says
+  when that happens. Links that fail are retried a few times.
+- **Patches match exactly as in Millennium**: the pattern against the window's title, or
+  within the classes on its `<html>`/`<body>`, and `^Steam$` covers the games list window
+  too. 1.0.2 looked for the selector anywhere in the page, so a main window showing a
+  dialog took the dialog's stylesheet as well. Windows also watch only their title and
+  those classes now, instead of every change on the page.
+- **`"UseDefaultPatches"`** is honoured: themes that use it get Millennium's default patches
+  (`libraryroot.custom.css` for the main window, menus and dialogs, `friends.custom.css`,
+  `bigpicture.custom.css`), except where they have their own patch for the same pattern.
+  They used to get almost nothing.
+
+## [1.0.2] (2026-11-30)
 
 ### Fixed
 

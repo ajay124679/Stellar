@@ -350,9 +350,36 @@ impl Supervisor {
         let mut sessions: HashMap<SessionId, TargetId> = HashMap::new();
         let ua = endpoint.user_agent.clone();
 
+        // Serve files browser-wide, as Millennium does: that reaches windows
+        // opened from now on, however Steam opens them. Windows that already
+        // exist aren't covered by it (Chromium keeps their loaders), so each
+        // attached page enables `Fetch` as well; where both could answer, the
+        // page's own interception gets the request, so it's answered once.
+        let patterns = self
+            .cfg
+            .assets
+            .as_ref()
+            .map(|a| a.0.patterns())
+            .unwrap_or_default();
+        let browser_fetch = async {
+            if patterns.is_empty() {
+                return;
+            }
+            use stellar_cdp::commands::fetch::{Enable, RequestPattern};
+            let patterns = patterns
+                .iter()
+                .cloned()
+                .map(RequestPattern::before_sending)
+                .collect();
+            match conn.call(&Enable { patterns }).await {
+                Ok(_) => tracing::debug!("serving theme files browser-wide"),
+                Err(e) => tracing::info!(%e, "serving theme files window by window only"),
+            }
+        };
         let initial = async {
             conn.call(&target::SetDiscoverTargets { discover: true })
                 .await?;
+            browser_fetch.await;
             conn.call(&target::GetTargets {}).await
         };
         let targets = match self.idle(initial).await {
@@ -362,6 +389,8 @@ impl Supervisor {
         };
 
         self.status.connections += 1;
+        // A new Steam session: its windows are checked afresh.
+        self.status.theme_files = None;
         self.set_phase(Phase::Connected, Some(endpoint));
         backoff.reset();
         for t in targets {
@@ -384,6 +413,18 @@ impl Supervisor {
                     }
                     Some(Recv::Event(raw)) => {
                         let Some(event) = raw.decode() else { continue };
+                        // The browser-wide `Fetch` pauses requests with no session.
+                        if raw.session_id.is_none()
+                            && let Event::RequestPaused { request_id, url, method, headers } = event
+                        {
+                            if let Some(source) = self.cfg.assets.clone() {
+                                tracing::debug!(%url, "theme file requested");
+                                tokio::spawn(crate::assets::answer(
+                                    conn.clone(), None, source, request_id, url, method, headers,
+                                ));
+                            }
+                            continue;
+                        }
                         let from = raw.session_id.as_ref().and_then(|s| sessions.get(s)).cloned();
                         self.on_event(&conn, &mut pages, &mut sessions, &report_tx, event, from, &ua);
                     }
@@ -514,7 +555,8 @@ impl Supervisor {
                 tracing::debug!(%url, ?from, has_session = session.is_some(), "theme file requested");
                 if let (Some(sid), Some(source)) = (session, self.cfg.assets.clone()) {
                     tokio::spawn(crate::assets::answer(
-                        conn.session(sid),
+                        conn.clone(),
+                        Some(sid),
                         source,
                         request_id,
                         url,
@@ -551,6 +593,24 @@ impl Supervisor {
         ua: &str,
     ) {
         match report {
+            Report::Probe(ok) => {
+                // One window that can't load them is enough to put every
+                // window on inline CSS: the theme then looks the same in all.
+                let now = match (self.status.theme_files, ok) {
+                    (Some(false), _) | (_, Some(false)) => Some(false),
+                    (_, Some(true)) => Some(true),
+                    (was, None) => was,
+                };
+                if now != self.status.theme_files {
+                    if now == Some(false) {
+                        tracing::warn!("a Steam window can't load served theme files");
+                    } else {
+                        tracing::info!("theme files reach Steam's windows");
+                    }
+                    self.status.theme_files = now;
+                    self.publish();
+                }
+            }
             Report::Info(info) => {
                 if pages.contains_key(&info.target_id) {
                     self.upsert_target(conn, pages, report_tx, info, ua);
@@ -703,6 +763,20 @@ impl Supervisor {
                 .as_ref()
                 .map(|a| a.0.patterns())
                 .unwrap_or_default(),
+            // Check that served files load in each Steam window as it comes,
+            // until one can't. Not in the hidden SharedJSContext, which is
+            // never themed, nor web pages, which have their own rules.
+            self.cfg
+                .assets
+                .as_ref()
+                .filter(|_| self.status.theme_files != Some(false))
+                .filter(|_| {
+                    !matches!(
+                        p.kind,
+                        PageKind::Web | PageKind::Overlay | PageKind::SharedContext
+                    )
+                })
+                .and_then(|a| a.0.probe_url()),
         ));
     }
 

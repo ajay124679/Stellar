@@ -18,7 +18,7 @@ use stellar_core::cdp::TargetId;
 use stellar_core::{
     PageEvent, Realm, Status, Supervisor, SupervisorConfig, SupervisorHandle, World,
 };
-use stellar_loader::{Config, Library, LoadError, Paths, compile_themes};
+use stellar_loader::{Config, Delivery, Library, LoadError, Paths, compile_themes_with};
 use stellar_manifest::{Kind, Permission, Risk};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
@@ -177,6 +177,7 @@ impl Host {
             net_slots: Arc::new(tokio::sync::Semaphore::new(6)),
             profile: cfg.supervisor.profile.name.clone(),
             theme_files,
+            delivery: Delivery::Linked,
             cfg,
             sup: supervisor.clone(),
             state_tx,
@@ -262,6 +263,8 @@ struct Loop {
     sup: SupervisorHandle,
     /// Millennium themes' files, served to Steam's windows.
     theme_files: Arc<crate::theme_files::ThemeFiles>,
+    /// Inline once Steam's windows are found not to load served files.
+    delivery: Delivery,
     state_tx: watch::Sender<HostState>,
     storage: PluginStorage,
     /// Network requests in flight for plugins, across all of them.
@@ -367,7 +370,8 @@ impl Loop {
 
         // Serve the enabled themes' files before any window links them.
         self.theme_files.update(&lib, &cfg);
-        self.sup.set_layer("themes", compile_themes(&lib, &cfg));
+        self.sup
+            .set_layer("themes", compile_themes_with(&lib, &cfg, self.delivery));
         let plan = compile_plugins(&lib, &cfg, &self.cfg.routes, &mut self.tokens);
         self.sup.set_layer("plugins", plan.sets);
 
@@ -648,6 +652,33 @@ impl Loop {
         if !phase.is_empty() && phase != self.last_phase {
             self.last_phase = phase;
             self.log("stellar", level, line);
+        }
+        // Millennium themes are linked unless windows were seen not to load
+        // served files; then they fall back to inline CSS (and back again if
+        // a later window shows that linking works after all).
+        let delivery = match status.theme_files {
+            Some(false) => Delivery::Inline,
+            _ => Delivery::Linked,
+        };
+        if delivery != self.delivery {
+            self.delivery = delivery;
+            if delivery == Delivery::Inline {
+                self.log(
+                    "stellar",
+                    "warn",
+                    "Steam's windows can't load theme files by address here; \
+                     Millennium themes are put in inline instead (heavier, and \
+                     their scripts can't run)"
+                        .into(),
+                );
+            } else {
+                self.log(
+                    "stellar",
+                    "info",
+                    "Millennium themes load by address again".into(),
+                );
+            }
+            self.apply();
         }
         for page in &status.pages {
             let plugins: HashSet<String> = page

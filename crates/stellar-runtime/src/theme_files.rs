@@ -61,6 +61,14 @@ impl AssetSource for ThemeFiles {
         vec![format!("{}*", stellar_loader::millennium::HOST)]
     }
 
+    fn probe_url(&self) -> Option<String> {
+        // A leading dot: never a theme folder's name (those are refused).
+        Some(format!(
+            "{}.stellar-probe.css",
+            stellar_loader::millennium::HOST
+        ))
+    }
+
     fn get(&self, url: &str, if_none_match: Option<&str>) -> Asset {
         let Some(rest) = url.strip_prefix(stellar_loader::millennium::HOST) else {
             return Asset::not_found();

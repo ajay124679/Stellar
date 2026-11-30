@@ -43,8 +43,9 @@ pub const OPTIONS_CSS: &str = "millennium-options.css";
 pub const HOST: &str = "https://millennium.host/v1/themes/";
 
 /// One of a theme's patches, as Millennium applies it: in every window
-/// whose title or address matches `pattern` as a regular expression, or
-/// whose page contains `pattern` as a CSS selector.
+/// whose title matches `pattern` as a regular expression, or one of whose
+/// `<html>`/`<body>` classes contains it (`.ModalDialogPopup`). Steam's web
+/// pages also match by address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Patch {
     pub pattern: String,
@@ -66,6 +67,58 @@ pub struct Converted {
     /// Its patches, in the order Millennium applies them. Scripts run only
     /// once the user grants the theme `main-world`.
     pub patches: Vec<Patch>,
+}
+
+/// The patches Millennium adds for a theme with `"UseDefaultPatches"`: Steam's
+/// classic `*.custom.css` files, by window. As in Millennium's theme parser.
+const DEFAULT_PATCHES: [(&str, &str); 14] = [
+    ("^Steam$", "libraryroot"),
+    ("^OverlayBrowser_Browser$", "libraryroot"),
+    ("^SP Overlay:", "libraryroot"),
+    ("Menu$", "libraryroot"),
+    ("Supernav$", "libraryroot"),
+    ("^notificationtoasts_", "libraryroot"),
+    ("^SteamBrowser_Find$", "libraryroot"),
+    ("^OverlayTab\\d+_Find$", "libraryroot"),
+    ("^Steam Big Picture Mode$", "bigpicture"),
+    ("^QuickAccess_", "bigpicture"),
+    ("^MainMenu_", "bigpicture"),
+    (".friendsui-container", "friends"),
+    (".ModalDialogPopup", "libraryroot"),
+    (".FullModalOverlay", "libraryroot"),
+];
+
+/// A theme's patches as Millennium uses them: its own, after the defaults
+/// when it asks for them (`"UseDefaultPatches"`, any truthy value). A
+/// default is dropped where the theme has a patch for the same pattern.
+fn patch_entries(skin: &Value) -> Vec<Value> {
+    let own: Vec<Value> = skin["Patches"].as_array().cloned().unwrap_or_default();
+    let wants_defaults = match &skin["UseDefaultPatches"] {
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+        Value::Null => false,
+    };
+    if !wants_defaults {
+        return own;
+    }
+    let taken: Vec<&str> = own
+        .iter()
+        .filter_map(|p| p["MatchRegexString"].as_str())
+        .collect();
+    DEFAULT_PATCHES
+        .iter()
+        .filter(|(pattern, _)| !taken.contains(pattern))
+        .map(|(pattern, file)| {
+            serde_json::json!({
+                "MatchRegexString": pattern,
+                "TargetCss": format!("{file}.custom.css"),
+                "TargetJs": format!("{file}.custom.js"),
+            })
+        })
+        .chain(own.iter().cloned())
+        .collect()
 }
 
 /// Read the Millennium theme in `dir`.
@@ -175,7 +228,7 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
             add(web(), css);
         }
     }
-    for entry in skin["Patches"].as_array().into_iter().flatten() {
+    for entry in &patch_entries(&skin) {
         let pattern = entry["MatchRegexString"].as_str().unwrap_or(".*");
         let targets = targets_for(pattern);
         if targets.is_some() {
@@ -464,6 +517,66 @@ mod tests {
         assert_eq!(slug("Aika").as_deref(), Some("aika"));
         assert_eq!(slug("!!"), None);
         assert_eq!(slug("9lives"), None);
+    }
+
+    #[test]
+    fn default_patches_come_first_and_give_way_to_the_themes_own() {
+        let pats = |skin: serde_json::Value| -> Vec<(String, String)> {
+            patch_entries(&skin)
+                .iter()
+                .map(|p| {
+                    (
+                        p["MatchRegexString"].as_str().unwrap().to_owned(),
+                        p["TargetCss"].as_str().unwrap_or("").to_owned(),
+                    )
+                })
+                .collect()
+        };
+        let own = serde_json::json!([{"MatchRegexString": "^Steam$", "TargetCss": "mine.css"}]);
+        // Without the flag: only the theme's own.
+        assert_eq!(pats(serde_json::json!({"Patches": own})).len(), 1);
+        // With it: the defaults, minus the one the theme overrides, then its own.
+        let all = pats(serde_json::json!({"UseDefaultPatches": true, "Patches": own}));
+        assert_eq!(all.len(), DEFAULT_PATCHES.len());
+        assert_eq!(all.last().unwrap(), &("^Steam$".into(), "mine.css".into()));
+        assert!(all.contains(&(".friendsui-container".into(), "friends.custom.css".into())));
+        assert!(!all.contains(&("^Steam$".into(), "libraryroot.custom.css".into())));
+        // No patches of its own: just the defaults.
+        assert_eq!(
+            pats(serde_json::json!({"UseDefaultPatches": 1})).len(),
+            DEFAULT_PATCHES.len()
+        );
+    }
+
+    #[test]
+    fn a_default_patches_theme_gets_its_custom_css_by_window() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("libraryroot.custom.css"), ".l{}").unwrap();
+        std::fs::write(d.path().join("friends.custom.css"), ".f{}").unwrap();
+        std::fs::write(
+            d.path().join(SKIN),
+            r#"{"name": "Plain", "UseDefaultPatches": true}"#,
+        )
+        .unwrap();
+        let c = manifest_for(d.path()).unwrap();
+        let get = |pattern: &str| {
+            c.patches
+                .iter()
+                .find(|p| p.pattern == pattern)
+                .map(|p| p.css.clone())
+        };
+        assert_eq!(get("^Steam$"), Some(vec!["libraryroot.custom.css".into()]));
+        assert_eq!(
+            get(".ModalDialogPopup"),
+            Some(vec!["libraryroot.custom.css".into()])
+        );
+        assert_eq!(
+            get(".friendsui-container"),
+            Some(vec!["friends.custom.css".into()])
+        );
+        // Missing files and the overlay are left out.
+        assert_eq!(get("^Steam Big Picture Mode$"), None);
+        assert_eq!(get("^SP Overlay:"), None);
     }
 
     #[test]

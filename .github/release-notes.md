@@ -12,8 +12,9 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **Millennium themes like Aika are much lighter.** Stellar used to copy a theme's whole CSS, fonts included, into every Steam window: several megabytes per window, again for every menu and dialog, which slowed Steam down. Now Stellar answers the same address Millennium serves themes from, and windows link the files, so each loads once and is cached. Restart Steam once after updating.
-- **Patches apply where Millennium applies them**: by window title, or by what a window contains (dialogs, menus, the friends list), so the right files reach the right windows.
+- **Millennium themes show up properly again.** On some setups 1.0.2's faster loading never reached Steam's windows, so themes like Aika barely changed anything. Stellar now serves theme files the way Millennium does, checks in each window that they load, and if they can't, falls back to putting the CSS in directly so the theme still shows. Restart Steam once after updating.
+- **Patches match exactly as Millennium matches them** (window title, or the window's own classes), so the main window no longer picks up dialog styles, and themes that use Millennium's default patches (`UseDefaultPatches`) now get them.
+- From 1.0.2: Millennium themes load each file once and cache it, instead of copying megabytes into every window.
 - Everything from 1.0: Open themes folder in the Library, Stellar running in the background and starting when you sign in, *Steam starts ready*, Millennium themes with their scripts, and 13 themes and 7 plugins.
 
 See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.

@@ -41,6 +41,55 @@ pub trait AssetSource: Send + Sync + 'static {
     fn patterns(&self) -> Vec<String>;
     /// Answer `GET url`. `if_none_match` is the request's validator, if any.
     fn get(&self, url: &str, if_none_match: Option<&str>) -> Asset;
+    /// An address this source always answers with an empty stylesheet.
+    /// Windows link it once to check that served files really reach them
+    /// (see [`Status::theme_files`](crate::Status::theme_files)).
+    fn probe_url(&self) -> Option<String> {
+        None
+    }
+}
+
+/// The empty stylesheet a [`AssetSource::probe_url`] answers with.
+pub fn probe_answer() -> Asset {
+    Asset {
+        status: 200,
+        mime: "text/css",
+        body: b"/* stellar */".to_vec(),
+        etag: None,
+        cache: "no-store",
+    }
+}
+
+/// Run in a window: link `url` as a stylesheet and say whether it loaded,
+/// trying a few times (the page that serves this window may still be being
+/// attached). The link is taken out again either way. Fits in a CDP call's
+/// time limit.
+pub(crate) fn probe_js(url: &str) -> String {
+    let url = serde_json::to_string(url).unwrap_or_default();
+    format!(
+        r#"(async () => {{
+  const once = () => new Promise((done) => {{
+    const head = document.head || document.documentElement;
+    if (!head) return done(null);
+    const el = document.createElement('link');
+    el.rel = 'stylesheet';
+    el.setAttribute('data-stellar', 'probe');
+    el.href = {url} + '?' + Date.now();
+    const end = (ok) => {{ el.remove(); done(ok); }};
+    el.onload = () => end(true);
+    el.onerror = () => end(false);
+    setTimeout(() => end(null), 2000);
+    head.appendChild(el);
+  }});
+  let last = null;
+  for (let i = 0; i < 3; i++) {{
+    if (i) await new Promise((r) => setTimeout(r, 1000));
+    last = await once();
+    if (last) return true;
+  }}
+  return last;
+}})()"#
+    )
 }
 
 /// A shared [`AssetSource`] for [`SupervisorConfig`](crate::SupervisorConfig).
@@ -77,10 +126,11 @@ pub fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// Answer one paused request on `session`. Never leaves it hanging: any
+/// Answer one paused request, on `session` or (`None`) the browser. Never leaves it hanging: any
 /// failure to build an answer becomes a 404.
 pub(crate) async fn answer(
-    session: stellar_cdp::Session,
+    conn: stellar_cdp::Connection,
+    session: Option<stellar_cdp::SessionId>,
     source: Assets,
     request_id: String,
     url: String,
@@ -92,7 +142,11 @@ pub(crate) async fn answer(
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("if-none-match"))
         .map(|(_, v)| v.clone());
-    let asset = if method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD") {
+    let probe = source.0.probe_url();
+    let is_probe = probe.is_some_and(|p| url.split(['?', '#']).next() == Some(p.as_str()));
+    let asset = if is_probe {
+        probe_answer()
+    } else if method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD") {
         let src = source.clone();
         tokio::task::spawn_blocking(move || src.0.get(&url, inm.as_deref()))
             .await
@@ -137,13 +191,16 @@ pub(crate) async fn answer(
     let body = (!asset.body.is_empty() && !method.eq_ignore_ascii_case("HEAD"))
         .then(|| base64(&asset.body));
     let status = asset.status;
-    match session
-        .call(&FulfillRequest {
-            request_id,
-            response_code: status,
-            response_headers,
-            body,
-        })
+    match conn
+        .call_in(
+            session.as_ref(),
+            &FulfillRequest {
+                request_id,
+                response_code: status,
+                response_headers,
+                body,
+            },
+        )
         .await
     {
         Ok(_) => tracing::debug!(status, "answered a theme file request"),

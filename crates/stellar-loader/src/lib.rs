@@ -23,7 +23,9 @@ pub mod millennium;
 mod paths;
 mod watch;
 
-pub use compile::{THEME_EVENT, TOKENS_SET_ID, compile_themes, theme_matcher};
+pub use compile::{
+    Delivery, THEME_EVENT, TOKENS_SET_ID, compile_themes, compile_themes_with, theme_matcher,
+};
 pub use config::{Config, ConfigError};
 pub use library::{Library, LoadError, MillenniumTheme, Package};
 pub use paths::Paths;

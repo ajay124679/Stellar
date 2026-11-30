@@ -10,7 +10,7 @@ use crate::Config;
 use crate::paths::Paths;
 
 /// Per-file size cap. Real themes are tens of KiB.
-const MAX_FILE: u64 = 2 * 1024 * 1024;
+pub(crate) const MAX_FILE: u64 = 2 * 1024 * 1024;
 /// Per-package cap across all files.
 // Bundled stylesheets count in full (fonts included), and a full theme can
 // have one per window type; each window only receives its own.

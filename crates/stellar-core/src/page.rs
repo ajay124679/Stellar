@@ -54,6 +54,9 @@ pub(crate) enum Report {
     Info(TargetInfo),
     /// A full target list from a periodic or lag-triggered resync.
     Targets(Vec<TargetInfo>),
+    /// Whether the window loaded the asset probe stylesheet (`None`: it
+    /// couldn't tell, e.g. it has no document yet).
+    Probe(Option<bool>),
     /// The worker ended (target gone, attach failed, unloaded).
     Exited {
         target: TargetInfo,
@@ -121,6 +124,7 @@ impl PageWorker {
         desired: Desired,
         report: mpsc::UnboundedSender<Report>,
         fetch_patterns: Vec<String>,
+        probe: Option<String>,
     ) -> mpsc::UnboundedSender<PageCmd> {
         let (tx, mut rx) = mpsc::unbounded_channel();
         tokio::spawn(async move {
@@ -147,7 +151,7 @@ impl PageWorker {
                 runtime_enabled: false,
             };
 
-            let exit_error = match w.run(desired, &mut rx, fetch_patterns).await {
+            let exit_error = match w.run(desired, &mut rx, fetch_patterns, probe).await {
                 Ok(()) => None,
                 Err(e) if e.is_target_gone() || e.is_disconnect() => None,
                 Err(e) => Some(e.to_string()),
@@ -165,6 +169,7 @@ impl PageWorker {
         desired: Desired,
         rx: &mut mpsc::UnboundedReceiver<PageCmd>,
         fetch_patterns: Vec<String>,
+        probe: Option<String>,
     ) -> Result<(), CdpError> {
         self.session.call(&page::Enable {}).await?;
         // Before anything is injected, so the first request for a served
@@ -193,6 +198,21 @@ impl PageWorker {
             .await?;
         let _ = self.report.send(Report::Info(fresh.target_info));
         self.reconcile(&desired).await?;
+        if let Some(url) = probe {
+            // Off the worker's path: it can take a few seconds.
+            let session = self.session.clone();
+            let report = self.report.clone();
+            tokio::spawn(async move {
+                let js = crate::assets::probe_js(&url);
+                let mut eval = stellar_cdp::commands::runtime::Evaluate::value(js);
+                eval.await_promise = Some(true);
+                let ok = match session.call(&eval).await {
+                    Ok(r) => r.into_value().ok().and_then(|v| v.as_bool()),
+                    Err(_) => None,
+                };
+                let _ = report.send(Report::Probe(ok));
+            });
+        }
         let mut desired = desired;
 
         while let Some(cmd) = rx.recv().await {

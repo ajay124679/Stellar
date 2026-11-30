@@ -187,6 +187,7 @@ const DOT: &[u8] = &[
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn millennium_patches_link_files_into_the_windows_they_match() {
     let chrome = require_chrome!();
+    stellar_testkit::init_tracing();
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::new(home.path());
     paths.ensure().unwrap();
@@ -293,12 +294,18 @@ async fn millennium_patches_link_files_into_the_windows_they_match() {
     // The dialog patch didn't apply: this window has no .ModalDialogPopup.
     assert_eq!(kit::eval(&main, &var("dialog")).await, json!(""));
 
-    // A dialog popup, as Steam opens one, gets dialog.css, and not main.css.
-    let dialog = open_popup(
-        &test,
+    // A window merely containing a dialog's element isn't a dialog: as under
+    // Millennium, only the classes on <html> and <body> count.
+    kit::eval(
         &main,
-        "Properties",
-        "<div class=\"ModalDialogPopup\"><p>Settings</p></div>",
+        "document.body.insertAdjacentHTML('beforeend', '<div class=\"ModalDialogPopup\"></div>'); true",
+    )
+    .await;
+    // A dialog popup, as Steam opens one, gets dialog.css, and not main.css.
+    let dialog = open_popup(&test, &main, "Properties", "<p>Settings</p>").await;
+    kit::eval(
+        &dialog,
+        "document.body.className = 'DesktopUI ModalDialogPopup'; true",
     )
     .await;
     kit::eventually(&dialog, &var("dialog"), json!("1")).await;
@@ -308,13 +315,15 @@ async fn millennium_patches_link_files_into_the_windows_they_match() {
     tokio::time::sleep(Duration::from_millis(800)).await;
     assert_eq!(kit::eval(&plain, &var("dialog")).await, json!(""));
     assert_eq!(kit::eval(&plain, &var("main")).await, json!(""));
-    // Content arriving later still counts, as with Steam rendering a dialog.
+    // Classes arriving later still count, as with Steam filling a popup in.
     kit::eval(
         &plain,
-        "document.body.insertAdjacentHTML('beforeend', '<div class=\"ModalDialogPopup\"></div>'); true",
+        "document.documentElement.classList.add('ModalDialogPopup'); true",
     )
     .await;
     kit::eventually(&plain, &var("dialog"), json!("1")).await;
+    // And the main window never took the dialog's file.
+    assert_eq!(kit::eval(&main, &var("dialog")).await, json!(""));
 
     // The theme's own name works as its address too (themes refer to their
     // files that way), and other folders aren't served.
@@ -335,5 +344,92 @@ async fn millennium_patches_link_files_into_the_windows_they_match() {
     )
     .await;
     kit::eventually(&main, &var("main"), json!("")).await;
+    host.shutdown().await;
+}
+
+/// Where windows can't load the files Stellar serves (here: a window whose
+/// policy allows only its own and inline styles), Millennium themes fall
+/// back to inline CSS, so they still show.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn millennium_themes_go_inline_where_served_files_cant_load() {
+    let chrome = require_chrome!();
+    stellar_testkit::init_tracing();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+
+    let dir = paths.themes().join("Moon-Dust-main");
+    write(
+        &dir.join("skin.json"),
+        r#"{"name": "Moon Dust", "author": "someone",
+            "Patches": [{"MatchRegexString": "^Steam$", "TargetCss": "main.css"}]}"#,
+    );
+    write(
+        &dir.join("main.css"),
+        "@import './parts/colors.css';\nhtml { --moon-main: 1; }",
+    );
+    write(&dir.join("parts/colors.css"), "html { --moon-colors: 1; }");
+    Config {
+        enabled: vec!["theme:moon-dust".into()],
+        ..Config::default()
+    }
+    .save(&paths.config_file())
+    .unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, main) = kit::open_page(&test, &fixtures.url("/library")).await;
+    kit::eval(
+        &main,
+        "document.head.insertAdjacentHTML('afterbegin', `<meta http-equiv=\"Content-Security-Policy\" content=\"style-src 'self' 'unsafe-inline'\">`); true",
+    )
+    .await;
+
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+        http: None,
+    })
+    .unwrap();
+
+    let var = |name: &str| {
+        format!(
+            "getComputedStyle(document.documentElement).getPropertyValue('--moon-{name}').trim()"
+        )
+    };
+    // The probe fails (with retries, a few seconds), then the CSS comes inline,
+    // its @import bundled in.
+    for _ in 0..3 {
+        if kit::eval(&main, &var("main")).await == json!("1") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+    kit::eventually(&main, &var("main"), json!("1")).await;
+    kit::eventually(&main, &var("colors"), json!("1")).await;
+    assert_eq!(
+        kit::eval(
+            &main,
+            "document.querySelectorAll('link[data-stellar-millennium]').length"
+        )
+        .await,
+        json!(0)
+    );
+    assert!(
+        host.state()
+            .logs
+            .iter()
+            .any(|l| l.level == "warn" && l.message.contains("inline")),
+        "the fallback is in the activity log"
+    );
     host.shutdown().await;
 }

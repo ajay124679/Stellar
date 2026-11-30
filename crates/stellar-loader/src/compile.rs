@@ -67,9 +67,27 @@ pub fn theme_matcher(targets: &[Target]) -> TargetMatcher {
     }
 }
 
+/// How Millennium themes reach Steam's windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Delivery {
+    /// Windows link the theme's files from `https://millennium.host/…`,
+    /// which Stellar answers (the default, and how Millennium does it).
+    #[default]
+    Linked,
+    /// Served files don't reach Steam's windows on this machine: the CSS is
+    /// put into each window inline, as other themes' is. Heavier, and the
+    /// theme's scripts (which load by address) can't run.
+    Inline,
+}
+
 /// Build injection sets for every enabled theme, in enabled order, plus the
 /// shared design tokens when at least one theme is active.
 pub fn compile_themes(lib: &Library, cfg: &Config) -> Vec<InjectionSet> {
+    compile_themes_with(lib, cfg, Delivery::Linked)
+}
+
+/// [`compile_themes`], choosing how Millennium themes are delivered.
+pub fn compile_themes_with(lib: &Library, cfg: &Config, delivery: Delivery) -> Vec<InjectionSet> {
     let themes: Vec<&Package> = cfg
         .enabled
         .iter()
@@ -101,8 +119,19 @@ pub fn compile_themes(lib: &Library, cfg: &Config) -> Vec<InjectionSet> {
     }
 
     for (order, pkg) in themes.into_iter().enumerate() {
-        let mut set = compile_theme(pkg, base_of(lib, pkg), order);
-        if let Some(m) = &pkg.millennium {
+        let mut set = compile_theme(pkg, base_of(lib, pkg), order, delivery);
+        if pkg.millennium.is_some() && delivery == Delivery::Inline {
+            // Links made before the switch go, with their loader.
+            set.items.push(
+                Injection::script(
+                    format!("{order:02}-millennium-unlink"),
+                    unlink_js(&pkg.manifest.id),
+                    World::Isolated("stellar".into()),
+                )
+                .only(client_windows()),
+            );
+        }
+        if let (Some(m), Delivery::Linked) = (&pkg.millennium, delivery) {
             // Its scripts: only once the user has allowed them.
             let allowed = cfg
                 .granted(&pkg.qualified_id())
@@ -124,7 +153,12 @@ pub fn base_of<'a>(lib: &'a Library, pkg: &Package) -> Option<&'a Package> {
         .then_some(base)
 }
 
-fn compile_theme(pkg: &Package, base: Option<&Package>, order: usize) -> InjectionSet {
+fn compile_theme(
+    pkg: &Package,
+    base: Option<&Package>,
+    order: usize,
+    delivery: Delivery,
+) -> InjectionSet {
     let id = &pkg.manifest.id;
     let mut items = Vec::new();
     let mut matchers = Vec::new();
@@ -133,13 +167,21 @@ fn compile_theme(pkg: &Package, base: Option<&Package>, order: usize) -> Injecti
         for (bi, block) in source.manifest.inject.iter().enumerate() {
             // A Millennium theme's windows link its files themselves
             // (`add_millennium`); only web pages take its CSS inline.
-            if source.millennium.is_some() && !web_only(&block.targets) {
+            // Unless linked files can't reach them.
+            if source.millennium.is_some()
+                && delivery == Delivery::Linked
+                && !web_only(&block.targets)
+            {
                 continue;
             }
             let m = theme_matcher(&block.targets);
             matchers.push(m.clone());
             for file in &block.css {
-                let css = source.files.get(file).cloned().unwrap_or_default();
+                let css = match (source.files.get(file), &source.millennium) {
+                    (Some(css), _) => css.clone(),
+                    (None, Some(mt)) => inline_css(mt, file),
+                    (None, None) => String::new(),
+                };
                 // A source comment makes injected styles traceable in DevTools.
                 let css = format!(
                     "/* stellar theme {} v{} — {file} */\n{css}",
@@ -168,6 +210,50 @@ fn compile_theme(pkg: &Package, base: Option<&Package>, order: usize) -> Injecti
         items,
         teardown: Some((World::Isolated("stellar".into()), marker_js(id, false))),
     }
+}
+
+/// A Millennium theme's stylesheet, bundled for inline delivery (imports,
+/// images and fonts pulled in, as for Stellar themes). Kept per theme
+/// revision, so unchanged themes aren't bundled again on every change.
+fn inline_css(m: &crate::library::MillenniumTheme, file: &str) -> String {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    type Key = (std::path::PathBuf, String, String);
+    static CACHE: OnceLock<Mutex<HashMap<Key, String>>> = OnceLock::new();
+    let key = (m.root.clone(), m.rev.clone(), file.to_owned());
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(css) = cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
+        return css;
+    }
+    let read = || -> Result<String, String> {
+        let real = m
+            .root
+            .join(file)
+            .canonicalize()
+            .map_err(|e| format!("`{file}`: {e}"))?;
+        if !real.starts_with(&m.root) {
+            return Err(format!("`{file}` resolves outside the theme"));
+        }
+        let len = real.metadata().map_err(|e| e.to_string())?.len();
+        if len > crate::library::MAX_FILE {
+            return Err(format!("`{file}` is {len} bytes"));
+        }
+        let text = std::fs::read_to_string(&real).map_err(|e| e.to_string())?;
+        Ok(crate::bundle::bundle_css(&m.root, file, &text)?.css)
+    };
+    let css = read().unwrap_or_else(|e| {
+        tracing::warn!(theme = %m.name, %e, "couldn't read a stylesheet");
+        String::new()
+    });
+    if let Ok(mut c) = cache.lock() {
+        // Another revision of this theme is stale now.
+        c.retain(|(root, rev, _), _| root != &m.root || rev == &m.rev);
+        if c.values().map(String::len).sum::<usize>() > 128 << 20 {
+            c.clear();
+        }
+        c.insert(key, css.clone());
+    }
+    css
 }
 
 /// Add a Millennium theme's patches to its set, as Millennium applies them.
@@ -291,9 +377,19 @@ pub fn patch_loader_js(
   if (old) old.stop();
   const added = new Set(), pending = PATCHES.map((_, i) => i), links = [];
   const url = (file) => BASE + file.split('/').map(encodeURIComponent).join('/');
+  // As Millennium matches: the pattern as a regular expression against the
+  // window's title, or as text within one of the classes on its <html> or
+  // <body> (".ModalDialogPopup"). "^Steam$" also means the games list window.
+  // Steam's web pages match by address too (their patches name URLs).
+  const web = location.protocol === 'https:' && location.hostname !== 'steamloopback.host';
   const matches = (pattern) => {{
-    try {{ const re = new RegExp(pattern); if (re.test(document.title) || re.test(location.href)) return true; }} catch (_) {{}}
-    try {{ if (document.querySelector(pattern)) return true; }} catch (_) {{}}
+    const classes = [document.documentElement, document.body]
+      .flatMap((el) => (el ? [...el.classList] : []))
+      .map((c) => '.' + c);
+    for (const p of pattern === '^Steam$' ? [pattern, '^Steam Games List$'] : [pattern]) {{
+      try {{ const re = new RegExp(p); if (re.test(document.title) || (web && re.test(location.href))) return true; }} catch (_) {{}}
+      if (classes.some((c) => c.includes(p))) return true;
+    }}
     return false;
   }};
   // After every element that isn't Stellar's: other Stellar styles keep
@@ -308,14 +404,28 @@ pub fn patch_loader_js(
     if (links.every((el) => el.parentNode === head && kids.indexOf(el) > foreign)) return;
     for (const el of links) head.appendChild(el);
   }};
+  // A file that fails to load (its window was linked before Stellar could
+  // answer for it) is tried again a few times, a little later each time.
+  let stopped = false;
+  const again = (n, retry) => {{ if (n < 4 && !stopped) setTimeout(() => {{ if (!stopped) retry(n + 1); }}, 500 * 2 ** n); }};
   const add = (file) => {{
     if (SCRIPTS) {{
-      import(url(file)).catch((e) => console.error('[stellar] ' + THEME + ': ' + file, e));
+      const load = (n) => import(url(file) + (n ? '?retry=' + n : '')).catch((e) => {{
+        if (n >= 3) console.error('[stellar] ' + THEME + ': ' + file, e);
+        again(n, load);
+      }});
+      load(0);
       return;
     }}
     const el = document.createElement('link');
     el.rel = 'stylesheet';
     el.href = url(file);
+    el.onerror = () => {{
+      let n = 0;
+      const retry = (k) => {{ n = k; el.href = url(file) + '?retry=' + k; }};
+      el.onerror = () => again(n, retry);
+      again(0, retry);
+    }};
     el.setAttribute('data-stellar-millennium', THEME);
     el.setAttribute('data-stellar', 'millennium/' + THEME + '/' + file);
     links.push(el);
@@ -331,23 +441,34 @@ pub fn patch_loader_js(
     }}
     last();
     if (!pending.length && watcher) {{ watcher.disconnect(); watcher = null; }}
+    else watch();
     if (!SCRIPTS && links.length && !headWatcher && document.head) {{
       headWatcher = new MutationObserver(last);
       headWatcher.observe(document.head, {{ childList: true }});
     }}
   }};
   const soon = () => {{ if (!timer) timer = setTimeout(() => {{ timer = 0; check(); }}, 150); }};
+  // Only the title and the <html>/<body> classes matter (Steam fills a
+  // popup's in after opening it), so only those are watched.
+  const watch = () => {{
+    const root = document.documentElement;
+    if (!watcher || !root) return;
+    watcher.observe(root, {{ childList: true, attributes: true, attributeFilter: ['class'] }});
+    if (document.head) watcher.observe(document.head, {{ subtree: true, childList: true, characterData: true }});
+    if (document.body) watcher.observe(document.body, {{ attributes: true, attributeFilter: ['class'] }});
+  }};
   const start = () => {{
     check();
     if (pending.length && !watcher) {{
       watcher = new MutationObserver(soon);
-      watcher.observe(document, {{ subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] }});
+      watch();
     }}
   }};
   reg[KEY] = {{
     base: BASE,
     check,
     stop() {{
+      stopped = true;
       if (watcher) watcher.disconnect();
       if (headWatcher) headWatcher.disconnect();
       clearTimeout(timer);
