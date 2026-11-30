@@ -43,6 +43,8 @@ so the panel never loads anything from the internet directly. It only ever downl
 theme from the GitHub repository the catalogue names for it, and never runs anything
 while installing: the theme's scripts still wait for **Allow scripts**.
 
+How the Workshop works, and why it's safe to use: [ADR-0008](adr/0008-workshop.md).
+
 Themes are made by their authors, not by Stellar or Millennium. Have a look at the source
 before you allow a theme's scripts.
 
