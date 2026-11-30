@@ -410,6 +410,8 @@ pub(crate) mod tests {
         std::fs::write(theme.join("js/a.js"), "1").unwrap();
         let zip = src.path().join("Aika-0.1.8.zip");
         if !make_zip(src.path(), "Aika", &zip) {
+            // Windows always has its own tar: there, this must not be skipped.
+            assert!(!cfg!(windows), "Windows' tar couldn't make a zip");
             return; // no zip tool to build the fixture
         }
         // An older copy is there already.
