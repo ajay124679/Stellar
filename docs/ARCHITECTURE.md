@@ -190,7 +190,10 @@ Steam's window titles and loopback URLs are **not a stable API**. They changed w
 | Injecting into the wrong process | Identity check plus a loopback-only WebSocket URL |
 | Leaking into Steam's JS context | Styles and plugins run in isolated worlds by default (Stage 3) |
 | Plugins reading auth tokens or cookies | Declared permissions, a static scan for sensitive APIs, world-level guards, and an explicit user acknowledgement for anything sensitive (Stage 3) |
-| Valve-server or anti-cheat territory | Overlay never attached. No network capability is offered to plugins by the host. Store and community pages are excluded from JS plugins |
+| Valve-server or anti-cheat territory | Overlay never attached. A plugin's only network access is `stellar.net.get`: HTTPS GET to public hosts, never Valve's or Steam's, with no cookies. Store and Community pages get plugins only with the sensitive `web` permission and only on the pages a plugin names; there, in-page requests and cookie access stay blocked |
+| A Workshop theme | The catalogue (steambrew.app, or Millennium's list on GitHub) only names themes; a theme downloads from the GitHub repository the catalogue names for it, at the commit it lists. The archive is unpacked by the system's own tool into a staging folder, checked to stay inside it, then moved into `themes/`; a copy it replaces goes to `backups/`. Nothing runs on install, and a theme's scripts still wait for **Allow scripts** |
+| Workshop previews | Fetched by the engine, not the panel (whose CSP allows only its own origin): only addresses the catalogue names, HTTPS only, hosts resolving to private or local addresses refused, at most 16 MB, served only when the first bytes are an image format |
+| Removing a package | Moves its folder to `backups/`; never deletes. Only folders directly in Stellar's `themes/` or `plugins/` are moved |
 
 ## 7. Testing strategy
 
