@@ -66,6 +66,22 @@ impl CdpError {
         )
     }
 
+    /// True when the document a command ran in went away (the page
+    /// navigated or reloaded) while the window itself lives on. A page's
+    /// worker carries on: the next document gets its own injections.
+    pub fn is_context_gone(&self) -> bool {
+        match self {
+            Self::Protocol { message, .. } => {
+                let m = message.to_ascii_lowercase();
+                m.contains("cannot find context with specified id")
+                    || m.contains("execution context was destroyed")
+                    || m.contains("inspected target navigated or closed")
+                    || m.contains("no frame for given id")
+            }
+            _ => false,
+        }
+    }
+
     /// True when a session/target vanished under us — normal when a Steam
     /// window closes or a page reloads mid-command.
     pub fn is_target_gone(&self) -> bool {
@@ -80,5 +96,29 @@ impl CdpError {
             }
             _ => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn protocol(message: &str) -> CdpError {
+        CdpError::Protocol {
+            method: "Runtime.evaluate".into(),
+            code: -32000,
+            message: message.into(),
+            data: None,
+        }
+    }
+
+    #[test]
+    fn a_document_going_away_is_not_the_window_going_away() {
+        let nav = protocol("Cannot find context with specified id");
+        assert!(nav.is_context_gone());
+        assert!(protocol("Execution context was destroyed.").is_context_gone());
+        let closed = protocol("No target with given id found");
+        assert!(closed.is_target_gone() && !closed.is_context_gone());
+        assert!(!CdpError::ConnectionClosed.is_context_gone());
     }
 }

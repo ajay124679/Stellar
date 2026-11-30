@@ -418,8 +418,8 @@ mod tests {
         assert_eq!(
             r.headers,
             vec![
-                ("accept".into(), "application/json".into()),
-                ("authorization".into(), "Bearer abc".into())
+                ("authorization".into(), "Bearer abc".into()),
+                ("accept".into(), "application/json".into())
             ]
         );
     }

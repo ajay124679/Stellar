@@ -24,6 +24,10 @@ pub struct Config {
     /// six hours). Nothing is sent but the request itself.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub check_updates: bool,
+    /// Millennium themes' options, as chosen in the settings panel:
+    /// `theme:<id>` → option → value. Unset options use the theme's default.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub theme_options: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 fn is_true(b: &bool) -> bool {
@@ -39,6 +43,7 @@ impl Default for Config {
             grants: BTreeMap::new(),
             design_tokens: false,
             check_updates: true,
+            theme_options: BTreeMap::new(),
         }
     }
 }

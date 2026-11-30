@@ -27,14 +27,15 @@ and applies themes and plugins to every Steam window: the library, store, friend
 Big Picture, menus and sign-in. Steam's own files are never changed, so a Steam update
 can't break your install. Quit Stellar and Steam is exactly as it was.
 
-* **Millennium themes, no Millennium needed.** Any Millennium theme works: drop its folder
-  in and switch it on. Stellar reads `skin.json` the way Millennium does (patches, default
-  patches, root colours, Store and Community styles, options at their defaults) and runs a
-  theme's scripts once you allow them. [How to install Millennium themes](docs/MILLENNIUM-THEMES.md).
-* **Two ready-made themes.** [SpaceTheme](https://github.com/SpaceTheme/Steam) comes with
-  Stellar, and [Aika](https://github.com/hatewxb/Aika) downloads from its author's GitHub
-  in one click. Get the rest from Millennium's theme store,
-  [steambrew.app](https://steambrew.app/themes).
+* **Millennium themes, no Millennium needed.** Any Millennium theme works. Stellar reads
+  `skin.json` the way Millennium does (patches, default patches, root colours, Store and
+  Community styles, options) and runs a theme's scripts once you allow them.
+  [How to install Millennium themes](docs/MILLENNIUM-THEMES.md).
+* **A Workshop built in.** Search every theme in Millennium's catalogue inside Stellar,
+  with previews, install counts and a link to each theme's source code. **Install** downloads
+  it from its author's GitHub; **Update** appears when the author publishes a new version.
+* **Theme settings.** A theme's own options (layouts, colours, sizes) open in a
+  **Settings** dialog and restyle Steam as you change them.
 * **Fast and light.** One small native program beside Steam, not inside it: no DLL in
   Steam's process, no Python or Node runtime. Theme files are served once and cached, not
   copied into every window.
@@ -170,10 +171,19 @@ Only one theme is on at a time; switching offers to restart Steam.
 | **SpaceTheme** | [SpaceTheme/Steam](https://github.com/SpaceTheme/Steam) by SpaceEnergy (MIT). Comes with Stellar, unchanged |
 | **Aika** | [hatewxb/Aika](https://github.com/hatewxb/Aika). Aika isn't licensed for redistribution, so Stellar never ships it: **Library → Get Aika** (or `stellar get aika`) downloads the author's latest release from GitHub onto your computer. The installer does this for you |
 
-**More themes.** Get any theme from Millennium's theme store,
-[steambrew.app/themes](https://steambrew.app/themes), or from GitHub, and drag its folder
-into **Library → Open themes folder**. Step by step:
+**More themes: the Workshop.** Every theme in Millennium's catalogue is a search away in
+the panel's **Workshop** (or `stellar workshop <search>`): previews, descriptions, tags,
+install counts and a link to the source code. **Install to Stellar** downloads a theme from
+its author's GitHub repository (never from anywhere else) into your themes folder, and
+**Update** shows on the theme, in the Library and on the Workshop icon when the author
+publishes a new version. A theme from anywhere else works too: drag its folder into
+**Library → Open themes folder**. Step by step:
 **[How to install Millennium themes](docs/MILLENNIUM-THEMES.md)**.
+
+**Theme settings.** Most Millennium themes come with options of their own (where the top
+bar sits, colours, sizes). **Library → Settings** on a theme lists them, grouped as the
+theme groups them, and Steam restyles as you change them. Your choices are saved in
+`config.toml` and survive theme updates.
 
 Millennium *plugins* aren't supported: they need Millennium's native backend.
 
@@ -183,7 +193,7 @@ Millennium *plugins* aren't supported: they need Millennium's native backend.
 |---|---|---|
 | **Command Palette** | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> | Fuzzy-search every button, tab and link in the window, then press Enter. Remembers your picks |
 | **Field Notes** | <kbd>Alt</kbd>+<kbd>N</kbd> | A notes panel that saves as you type, with separate notes for each game |
-| **FACEIT Stats** | none | On a Steam Community profile: the player's FACEIT CS2 level, Elo, win rate, K/D, headshots and recent results. Uses your own free FACEIT API key. Allow its `web` permission in the Library first. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
+| **FACEIT Stats** | none | On every Steam Community profile you open: one-click links to the player's CS2 stats on [csstats.gg](https://csstats.gg) and [Leetify](https://leetify.com), no key needed. Add your own free FACEIT API key to see their FACEIT level, Elo, win rate, K/D and recent results right on the profile. Allow its `web` permission in the Library first. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
 | **Install Size** | none | On a game's page: how much space it really takes (game, DLC, Workshop, shader cache) and which drive, in a pill on the game's banner. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
 | **Session Clock** | none | The time, and how long Steam has been open. Click to switch 12/24h |
@@ -285,6 +295,7 @@ does everything:
 | `stellar run [--panel]` | Inject, hot-reload, and clean up on exit |
 | `stellar stop` | Stop a Stellar running in the background; it cleans Steam up first |
 | `stellar steam-ready [on\|off]` · `startup [on\|off]` | Steam starting with debugging by itself; Stellar starting at sign-in (Windows) |
+| `stellar workshop [search]` · `--install <owner/repo>` | Search Millennium's theme catalogue, and install or update a theme from its author's GitHub |
 | `stellar add <dir>` · `new theme\|plugin <id>` | Install or create a package (a Millennium theme folder works too) |
 | `stellar targets` | Every Steam page and how Stellar classifies it |
 | `stellar inject-css '<css>'` | Quick experiments: one rule, live, until Ctrl-C |

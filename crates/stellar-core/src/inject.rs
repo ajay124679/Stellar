@@ -235,6 +235,16 @@ pub fn style_apply_js(dom_key: &str, css: &str) -> String {
   const prev = reg.get(KEY);
   if (prev && prev.observer) prev.observer.disconnect();
   const find = () => document.querySelector('style[data-stellar="' + KEY + '"]');
+  // Moving a <style> makes the browser parse it again, so it only moves
+  // when someone else's stylesheet lands after it, not for every script a
+  // page adds to <head> (Steam's store adds dozens while it loads).
+  const sheetAfter = (el) => {{
+    for (let n = el.nextElementSibling; n; n = n.nextElementSibling) {{
+      if (n.hasAttribute('data-stellar')) continue;
+      if (n.tagName === 'STYLE' || (n.tagName === 'LINK' && /\bstylesheet\b/i.test(n.rel))) return true;
+    }}
+    return false;
+  }};
   const put = () => {{
     const parent = document.head || document.documentElement;
     if (!parent) return false;
@@ -259,7 +269,7 @@ pub fn style_apply_js(dom_key: &str, css: &str) -> String {
       queueMicrotask(() => {{
         queued = false;
         const el = find();
-        if (!el || el.parentNode !== parent || (el.nextElementSibling && !el.nextElementSibling.hasAttribute('data-stellar'))) put();
+        if (!el || el.parentNode !== parent || sheetAfter(el)) put();
       }});
     }});
     entry.observer.observe(parent, {{ childList: true }});

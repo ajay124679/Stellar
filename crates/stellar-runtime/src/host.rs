@@ -97,6 +97,9 @@ pub struct PackageView {
     pub dir: String,
     /// A full theme: one at a time, best applied with a Steam restart.
     pub exclusive: bool,
+    /// A Millennium theme's options, with what's chosen now.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<stellar_loader::millennium::ThemeOption>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -136,6 +139,13 @@ enum Cmd {
         id: String,
         permission: Permission,
         on: bool,
+        reply: oneshot::Sender<Result<String, String>>,
+    },
+    SetOption {
+        id: String,
+        name: String,
+        /// `None` puts the option back to the theme's default.
+        value: Option<String>,
         reply: oneshot::Sender<Result<String, String>>,
     },
     Shutdown(oneshot::Sender<()>),
@@ -251,6 +261,27 @@ impl Host {
         rx.await.map_err(|_| "host stopped".to_owned())?
     }
 
+    /// Set one of a Millennium theme's options (`None`: back to its default;
+    /// an empty `name` with `None` resets them all). Only values the theme
+    /// itself offers are accepted.
+    pub async fn set_option(
+        &self,
+        id: &str,
+        name: &str,
+        value: Option<&str>,
+    ) -> Result<String, String> {
+        let (reply, rx) = oneshot::channel();
+        self.cmd
+            .send(Cmd::SetOption {
+                id: id.into(),
+                name: name.into(),
+                value: value.map(str::to_owned),
+                reply,
+            })
+            .map_err(|_| "host stopped".to_owned())?;
+        rx.await.map_err(|_| "host stopped".to_owned())?
+    }
+
     /// Unload everything from Steam and stop.
     pub async fn shutdown(&self) {
         let (tx, rx) = oneshot::channel();
@@ -329,6 +360,7 @@ impl Loop {
                     Some(Cmd::Reload) => self.apply(),
                     Some(Cmd::SetEnabled { id, on, reply }) => { let r = self.set_enabled(&id, on); let _ = reply.send(r); }
                     Some(Cmd::Grant { id, permission, on, reply }) => { let r = self.grant(&id, permission, on); let _ = reply.send(r); }
+                    Some(Cmd::SetOption { id, name, value, reply }) => { let r = self.set_option(&id, &name, value.as_deref()); let _ = reply.send(r); }
                     Some(Cmd::Shutdown(tx)) => {
                         self.sup.shutdown().await;
                         let _ = tx.send(());
@@ -364,7 +396,6 @@ impl Loop {
 
     /// Rescan, recompile, push to the supervisor, publish state.
     fn apply(&mut self) {
-        let lib = Library::scan(&self.cfg.paths, &self.profile);
         let (cfg, config_error) = match Config::load(&self.cfg.paths.config_file()) {
             Ok(c) => {
                 self.last_config = c.clone();
@@ -373,6 +404,8 @@ impl Loop {
             // A half-edited config must not unload everything: keep the last good one.
             Err(e) => (self.last_config.clone(), Some(e.to_string())),
         };
+        // Millennium themes read with the options chosen for them.
+        let lib = Library::scan_with(&self.cfg.paths, &self.profile, &cfg.theme_options);
 
         // Serve the enabled themes' files before any window links them.
         self.theme_files.update(&lib, &cfg);
@@ -464,6 +497,11 @@ impl Loop {
                     findings: plan.findings.get(&qid).cloned().unwrap_or_default(),
                     dir: p.dir.display().to_string(),
                     exclusive: p.manifest.exclusive,
+                    options: p
+                        .millennium
+                        .as_ref()
+                        .map(|m| m.options.clone())
+                        .unwrap_or_default(),
                 }
             })
             .collect();
@@ -538,6 +576,58 @@ impl Loop {
             cfg.grant(&qid, permission)
         } else {
             cfg.revoke(&qid, permission)
+        }
+        cfg.save(&path).map_err(|e| e.to_string())?;
+        self.apply();
+        Ok(qid)
+    }
+
+    fn set_option(&mut self, id: &str, name: &str, value: Option<&str>) -> Result<String, String> {
+        let path = self.cfg.paths.config_file();
+        let mut cfg = Config::load(&path).map_err(|e| e.to_string())?;
+        let lib = Library::scan_with(&self.cfg.paths, &self.profile, &cfg.theme_options);
+        let pkg = lib.resolve(id)?;
+        let qid = pkg.qualified_id();
+        let m = pkg
+            .millennium
+            .as_ref()
+            .ok_or_else(|| format!("{qid} has no options"))?;
+        if name.is_empty() && value.is_none() {
+            cfg.theme_options.remove(&qid);
+        } else {
+            let opt = m
+                .options
+                .iter()
+                .find(|o| o.name == name)
+                .ok_or_else(|| format!("{qid} has no option called \"{name}\""))?;
+            let entry = cfg.theme_options.entry(qid.clone()).or_default();
+            match value {
+                None => {
+                    entry.remove(name);
+                }
+                Some(v) => {
+                    let ok = match &opt.kind {
+                        stellar_loader::millennium::OptionKind::Choice { choices } => {
+                            choices.iter().any(|c| c == v)
+                        }
+                        stellar_loader::millennium::OptionKind::Slider { min, max, .. } => v
+                            .trim()
+                            .parse::<f64>()
+                            .is_ok_and(|n| n.is_finite() && n >= *min && n <= *max),
+                    };
+                    if !ok {
+                        return Err(format!("\"{v}\" isn't a value \"{name}\" offers"));
+                    }
+                    if *v == opt.default {
+                        entry.remove(name);
+                    } else {
+                        entry.insert(name.to_owned(), v.to_owned());
+                    }
+                }
+            }
+            if entry.is_empty() {
+                cfg.theme_options.remove(&qid);
+            }
         }
         cfg.save(&path).map_err(|e| e.to_string())?;
         self.apply();

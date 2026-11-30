@@ -3,13 +3,13 @@
 import * as api from './api.js';
 import * as motion from './motion.js';
 import * as views from './views.js';
-import { h, mount } from './dom.js';
+import { h, icon, mount } from './dom.js';
 import { loadModel, GalaxyRenderer } from './galaxy.js';
 import { Snow } from './snow.js';
 
 const $ = (s) => document.querySelector(s);
-const ROUTES = ['overview', 'library', 'trust', 'activity', 'system'];
-const TITLES = { overview: 'Overview', library: 'Library', trust: 'Trust', activity: 'Activity', system: 'System' };
+const ROUTES = ['overview', 'library', 'workshop', 'trust', 'activity', 'system'];
+const TITLES = { overview: 'Overview', library: 'Library', workshop: 'Workshop', trust: 'Trust', activity: 'Activity', system: 'System' };
 
 const app = {
   state: null,
@@ -39,6 +39,29 @@ const app = {
       await refreshFeatured();
     },
     setFilter(f) { app.ui.libraryFilter = f; render(false); },
+    // Workshop: Millennium's catalogue. `frame` redraws the whole page;
+    // otherwise only the grid changes, so the search box keeps its focus.
+    workshop: { status: 'idle', data: null, error: null, query: '', sort: 'popular', filter: 'all', tag: '' },
+    workshopBusy: new Set(),
+    workshopImage: (o, r, w) => api.workshopImage(o, r, w),
+    loadWorkshop(refresh) { loadWorkshop(refresh); },
+    wsSet(patch, frame = false) {
+      Object.assign(app.ui.workshop, patch);
+      if (frame || 'tag' in patch) renderWorkshop(true); else renderWorkshop(false);
+    },
+    wsReset() { Object.assign(app.ui.workshop, { query: '', tag: '', filter: 'all' }); renderWorkshop(true); },
+    pkgFor(t) {
+      if (!t.installed || !app.state) return null;
+      const pkgs = app.state.host.packages;
+      return pkgs.find((p) => p.id === t.installed.id)
+        || pkgs.find((p) => p.kind === 'theme' && p.dir.split(/[\\/]/).pop() === t.installed.folder) || null;
+    },
+    isEnabled(t) { const p = app.ui.pkgFor(t); return !!(p && p.enabled); },
+    installTheme(t) { installTheme(t); },
+    switchOn(t) { switchOn(t); },
+    openTheme(t) { openTheme(t); },
+    themeUpdate(p) { return workshopFor(p); },
+    openSettings(p) { openSettings(p); },
     setLogFilter(f) { app.ui.logFilter = f; render(false); },
     expand(id, row, btn) {
       const open = !app.ui.open.has(id);
@@ -138,6 +161,13 @@ function render(animate) {
   const scrollY = app.lenis ? app.lenis.scroll : $('#scroller').scrollTop;
   if (r === 'overview') views.overview(root, app.state, app.linkUp, go, app.ui, steamAction);
   else if (r === 'library') views.library(root, app.state, app.ui);
+  else if (r === 'workshop') {
+    // State events arrive often; they only change which cards say "On".
+    if (!animate && root.querySelector('#ws-grid') && !app.wsFrame) { renderWorkshopGrid(); renderLink(); return; }
+    app.wsFrame = false;
+    views.workshop(root, app.state, app.ui);
+    if (app.ui.workshop.status === 'idle') loadWorkshop(false);
+  }
   else if (r === 'trust') views.trust(root, app.state, app.ui);
   else if (r === 'activity') views.activity(root, app.state, app.ui);
   else views.system(root, app.state, app.linkUp, app.ui);
@@ -399,6 +429,315 @@ function openUpdate() {
   setTimeout(() => primary.focus(), 50);
 }
 
+// ── Workshop ───────────────────────────────────────────────────────────
+// Millennium's theme catalogue (steambrew.app, or its list on GitHub), with
+// installs and updates straight from each author's repository.
+
+function renderWorkshop(frame) {
+  if (app.route !== 'workshop') return;
+  if (frame) { app.wsFrame = true; render(false); return; }
+  renderWorkshopGrid();
+}
+
+function renderWorkshopGrid() {
+  const grid = document.getElementById('ws-grid');
+  if (grid) views.workshopGrid(grid, app.ui);
+}
+
+/** Updates waiting, on the rail and in the Library. */
+function applyWorkshopBadge() {
+  const themes = (app.ui.workshop.data && app.ui.workshop.data.themes) || [];
+  const n = themes.filter((t) => t.update).length;
+  const badge = $('#ws-badge');
+  badge.hidden = !n;
+  badge.textContent = n ? String(n) : '';
+  const link = badge.closest('a');
+  link.setAttribute('aria-label', n ? `Workshop, ${n} theme ${n === 1 ? 'update' : 'updates'}` : 'Workshop');
+}
+
+async function loadWorkshop(refresh) {
+  const ws = app.ui.workshop;
+  if (ws.status === 'loading') return;
+  ws.status = 'loading';
+  ws.error = null;
+  renderWorkshop(true);
+  try {
+    ws.data = await api.getWorkshop(refresh);
+    ws.status = 'ready';
+    if (refresh) toast(`${ws.data.themes.length} Millennium themes, freshly checked`, 'ok');
+  } catch (e) {
+    ws.status = 'error';
+    ws.error = e.message;
+    if (ws.data) toast(`Couldn't refresh the Workshop: ${e.message}`, 'error');
+  }
+  applyWorkshopBadge();
+  renderWorkshop(true);
+  if (app.route === 'library') render(false);
+}
+
+/** The Workshop entry for an installed package, if it came from there. */
+function workshopFor(p) {
+  const themes = (app.ui.workshop.data && app.ui.workshop.data.themes) || [];
+  const folder = p.dir.split(/[\\/]/).pop();
+  return themes.find((t) => t.installed && (t.installed.id === p.id || t.installed.folder === folder)) || null;
+}
+
+async function installTheme(t) {
+  const key = `${t.owner}/${t.repo}`;
+  if (app.ui.workshopBusy.has(key)) return;
+  const updating = !!t.update;
+  app.ui.workshopBusy.add(key);
+  refreshThemeViews();
+  try {
+    const r = await api.post(`/workshop/${encodeURIComponent(t.owner)}/${encodeURIComponent(t.repo)}/install`);
+    const v = r.version ? ` v${String(r.version).replace(/^v/i, '')}` : '';
+    toast(updating ? `${t.name} is updated to${v}` : `${t.name}${v} is installed. Switch it on when you're ready`, 'ok');
+    // The catalogue's view of what's installed changed; the library
+    // picks the new folder up on its own.
+    const fresh = await api.getWorkshop(false);
+    app.ui.workshop.data = fresh;
+    applyWorkshopBadge();
+  } catch (e) {
+    toast(`Couldn't install ${t.name}: ${e.message}`, 'error');
+  }
+  app.ui.workshopBusy.delete(key);
+  refreshThemeViews(true);
+}
+
+function refreshThemeViews(frame = false) {
+  if (app.route === 'workshop') renderWorkshop(frame);
+  else if (app.route === 'library') render(false);
+  if (app.themeModal) app.themeModal();
+}
+
+/** Switch on a theme the Workshop installed; the library may need a moment to see it. */
+async function switchOn(t) {
+  let pkg = app.ui.pkgFor(t);
+  for (let i = 0; !pkg && i < 10; i++) { await new Promise((r) => setTimeout(r, 300)); pkg = app.ui.pkgFor(t); }
+  if (!pkg) { toast(`${t.name} isn't in your library yet. Try again in a moment`, 'error'); return; }
+  if (pkg.enabled) return;
+  try {
+    await api.post(`/packages/${encodeURIComponent(pkg.id)}/enable`);
+    toast(`${pkg.name} is on`, 'ok');
+    if (pkg.exclusive) confirmFreshStart(pkg, true);
+  } catch (e) { toast(e.message, 'error'); }
+  refreshThemeViews();
+}
+
+const ago = (iso) => {
+  const t = Date.parse(iso);
+  if (isNaN(t)) return null;
+  const d = Math.max(0, (Date.now() - t) / 86400000);
+  if (d < 1) return 'today';
+  if (d < 2) return 'yesterday';
+  if (d < 45) return `${Math.round(d)} days ago`;
+  if (d < 365 * 1.5) return `${Math.round(d / 30)} months ago`;
+  return `${Math.round(d / 365)} years ago`;
+};
+
+function openTheme(t0) {
+  const scrim = $('#scrim'), modal = $('#modal');
+  const key = `${t0.owner}/${t0.repo}`;
+  const current = () => ((app.ui.workshop.data && app.ui.workshop.data.themes) || []).find((x) => `${x.owner}/${x.repo}` === key) || t0;
+  const close = () => {
+    app.themeModal = null;
+    modal.classList.remove('modal-wide');
+    motion.closeModal(scrim, modal);
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const draw = () => {
+    const t = current();
+    const pkg = app.ui.pkgFor(t);
+    const facts = [
+      t.downloads != null ? [t.downloads.toLocaleString(), 'installs'] : null,
+      t.version ? [`v${t.version.replace(/^v/i, '')}`, 'version'] : null,
+      t.updated && ago(t.updated) ? [ago(t.updated), 'last change'] : null,
+      t.options ? [String(t.options), t.options === 1 ? 'setting' : 'settings'] : null,
+    ].filter(Boolean);
+    const actions = [];
+    const busy = app.ui.workshopBusy.has(key);
+    if (busy) actions.push(h('button', { class: 'btn btn-primary', disabled: true, 'aria-busy': 'true' }, t.installed ? 'Updating…' : 'Installing…'));
+    else if (!t.installed) actions.push(h('button', { class: 'btn btn-primary', 'data-ws-action': 'install', onclick: () => installTheme(t) }, 'Install to Stellar'));
+    else {
+      if (t.update) actions.push(h('button', { class: 'btn btn-primary', 'data-ws-action': 'update', onclick: () => installTheme(t) }, `Update to v${(t.version || '').replace(/^v/i, '')}`));
+      if (pkg && pkg.options && pkg.options.length) actions.push(h('button', { class: 'btn', onclick: () => { close(); setTimeout(() => openSettings(pkg), 260); } }, icon('i-sliders', 'btn-icon'), 'Settings'));
+      if (pkg && !pkg.enabled) actions.push(h('button', { class: t.update ? 'btn' : 'btn btn-primary', 'data-ws-action': 'switch-on', onclick: () => switchOn(t) }, 'Switch on'));
+      if (pkg && pkg.enabled) actions.push(h('span', { class: 'ws-state' }, '● On in Steam'));
+    }
+    const links = [
+      h('a', { class: 'link-out', href: t.source, target: '_blank', rel: 'noopener' }, 'Source code ↗'),
+      t.steambrewId ? h('a', { class: 'link-out', href: `https://steambrew.app/theme/${encodeURIComponent(t.steambrewId)}`, target: '_blank', rel: 'noopener' }, 'steambrew.app ↗') : null,
+      t.discord ? h('a', { class: 'link-out', href: `https://discord.gg/${encodeURIComponent(t.discord)}`, target: '_blank', rel: 'noopener' }, 'Support Discord ↗') : null,
+    ];
+    mount(modal,
+      h('div', { class: 'ws-detail-shot' }, views.wsPreview(t, app.ui, 'header')),
+      h('div', { class: 'ws-detail' },
+        h('p', { class: 'eyebrow' }, t.installed ? (t.update ? 'Update available' : 'Installed') : 'Millennium theme'),
+        h('h2', { id: 'modal-title' }, t.name),
+        h('p', { class: 'ws-detail-by' }, 'by ', h('b', {}, t.author)),
+        t.description ? h('p', { class: 'ws-detail-desc' }, t.description) : null,
+        facts.length ? h('dl', { class: 'ws-facts' }, facts.map(([v, k]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))) : null,
+        t.tags.length ? h('div', { class: 'ws-tags' }, t.tags.map((g) => h('span', { class: 'ws-tag', 'aria-pressed': 'false' }, g))) : null,
+        t.scripts ? h('p', { class: 'ws-note' }, 'This theme has scripts. Its CSS works straight away; its scripts stay off until you allow them in the Library.') : null,
+        h('p', { class: 'ws-note' }, 'Downloads from ', h('span', { class: 'mono' }, `github.com/${t.owner}/${t.repo}`), '. Themes are made by their authors, not by Stellar or Millennium.'),
+        h('div', { class: 'ws-detail-foot' },
+          h('div', { class: 'ws-links' }, links),
+          h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', onclick: () => close() }, 'Close'), actions))));
+  };
+  app.themeModal = draw;
+  modal.classList.add('modal-wide');
+  draw();
+  document.addEventListener('keydown', onKey);
+  scrim.onclick = (e) => { if (e.target === scrim) close(); };
+  motion.openModal(scrim, modal);
+  setTimeout(() => (modal.querySelector('[data-ws-action]') || modal.querySelector('.btn-ghost')).focus(), 50);
+}
+
+// ── Theme settings ─────────────────────────────────────────────────────
+// A Millennium theme's own options (its skin.json "Conditions"). Each change
+// saves at once and Steam restyles live.
+
+/** Theme authors write a little BBCode in descriptions; show it as plain text. */
+const plain = (text) => String(text || '')
+  .replace(/\[url=[^\]]*\]([\s\S]*?)\[\/url\]/gi, '$1')
+  .replace(/\[\/?(?:b|i|u|s|code|color(?:=[^\]]*)?|size(?:=[^\]]*)?)\]/gi, '')
+  .replace(/\s+/g, ' ').trim();
+
+function openSettings(p0) {
+  const scrim = $('#scrim'), modal = $('#modal');
+  const id = p0.id;
+  const pkg = () => (app.state && app.state.host.packages.find((x) => x.id === id)) || p0;
+  const close = () => { motion.closeModal(scrim, modal); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const timers = new Map();
+  // What each option is set to, as this dialog last saved it.
+  const cur = new Map((p0.options || []).map((o) => [o.name, o.current]));
+  async function set(o, value, quiet) {
+    try {
+      await api.post(`/packages/${encodeURIComponent(id)}/options/set?name=${encodeURIComponent(o.name)}&value=${encodeURIComponent(value)}`);
+      cur.set(o.name, String(value));
+      marks();
+      if (!quiet) toast(`${o.name}: ${value}`, 'ok');
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  async function resetAll() {
+    try {
+      await api.post(`/packages/${encodeURIComponent(id)}/options/reset`);
+      for (const o of pkg().options || []) cur.set(o.name, o.default);
+      toast(`${pkg().name} is back to its defaults`, 'ok');
+      draw();
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  /** The changed-from-default dots and the Reset button, without redrawing the controls. */
+  function marks() {
+    const opts = pkg().options || p0.options || [];
+    let changed = 0;
+    for (const o of opts) {
+      const on = String(cur.get(o.name)) !== String(o.default);
+      if (on) changed++;
+      const row = [...modal.querySelectorAll('.opt-row')].find((r) => r.dataset.opt === o.name);
+      const dot = row && row.querySelector('.opt-dot');
+      if (dot) dot.hidden = !on;
+    }
+    const reset = modal.querySelector('[data-reset]');
+    if (reset) {
+      reset.disabled = !changed;
+      reset.textContent = changed ? `Reset ${changed} to defaults` : 'All on defaults';
+    }
+  }
+  function control(o) {
+    const label = `opt-${o.name.replace(/[^\w-]/g, '_')}`;
+    if (o.kind === 'slider') {
+      const num = (v) => Number.parseFloat(v);
+      const out = h('output', { class: 'opt-value', for: label }, `${cur.get(o.name)}${o.unit || ''}`);
+      const range = h('input', { type: 'range', id: label, min: o.min, max: o.max, step: o.step || 1, value: num(cur.get(o.name)),
+        'aria-describedby': o.description ? `${label}-d` : null,
+        oninput: (e) => {
+          out.textContent = `${e.target.value}${o.unit || ''}`;
+          clearTimeout(timers.get(o.name));
+          timers.set(o.name, setTimeout(() => set(o, e.target.value, true), 180));
+        } });
+      return h('div', { class: 'opt-slider' }, range, out);
+    }
+    if (o.choices.length <= 3 && o.choices.every((c) => c.length <= 14)) {
+      const seg = h('div', { class: 'segmented opt-seg', role: 'radiogroup', 'aria-labelledby': `${label}-l` }, h('span', { class: 'thumb', 'aria-hidden': 'true' }),
+        o.choices.map((c) => {
+          const on = c === cur.get(o.name);
+          return h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), tabindex: on ? '0' : '-1', 'data-on': on || null,
+            onclick: (e) => pick(e.currentTarget, c) }, c);
+        }));
+      // One radio group: Tab reaches the chosen one, arrows move between them.
+      const pick = (btn, c) => {
+        for (const b of seg.querySelectorAll('button')) {
+          const on = b === btn;
+          b.setAttribute('aria-checked', String(on));
+          b.tabIndex = on ? 0 : -1;
+          b.toggleAttribute('data-on', on);
+        }
+        motion.thumb(seg.querySelector('.thumb'), btn);
+        set(o, c);
+      };
+      seg.addEventListener('keydown', (e) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const btns = [...seg.querySelectorAll('button')];
+        const i = (btns.indexOf(document.activeElement) + step + btns.length) % btns.length;
+        btns[i].focus();
+        pick(btns[i], o.choices[i]);
+      });
+      return seg;
+    }
+    return h('select', { id: label, class: 'opt-select', onchange: (e) => set(o, e.target.value) },
+      o.choices.map((c) => h('option', { value: c, selected: c === cur.get(o.name) || null }, c)));
+  }
+  function draw() {
+    const p = pkg();
+    const opts = p.options || [];
+    // Grouped like the theme groups them: by tab, then section.
+    const tabs = new Map();
+    for (const o of opts) {
+      const t = o.tab || 'General';
+      if (!tabs.has(t)) tabs.set(t, new Map());
+      const sec = tabs.get(t);
+      const s = o.section || '';
+      if (!sec.has(s)) sec.set(s, []);
+      sec.get(s).push(o);
+    }
+    mount(modal,
+      h('p', { class: 'eyebrow' }, 'Theme settings'),
+      h('h2', { id: 'modal-title' }, p.name),
+      h('p', { class: 'opt-lede' }, `${opts.length} ${opts.length === 1 ? 'setting' : 'settings'} from the theme's author. Changes show in Steam as you make them.`),
+      h('div', { class: 'opt-groups' }, [...tabs].map(([tab, secs]) => h('section', { class: 'opt-tab' },
+        tabs.size > 1 ? h('h3', { class: 'opt-tab-title' }, tab) : null,
+        [...secs].map(([sec, list]) => h('div', { class: 'opt-section' },
+          sec ? h('h4', { class: 'opt-section-title' }, sec) : null,
+          list.map((o) => {
+            const label = `opt-${o.name.replace(/[^\w-]/g, '_')}`;
+            return h('div', { class: 'opt-row', 'data-opt': o.name },
+              h('div', { class: 'opt-text' },
+                h('label', { id: `${label}-l`, for: o.kind === 'choice' && o.choices.length <= 3 ? null : label }, o.name,
+                  h('span', { class: 'opt-dot', title: `Changed from ${o.default}`, hidden: true })),
+                o.description ? h('p', { id: `${label}-d` }, plain(o.description)) : null),
+              control(o));
+          })))))),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn btn-ghost', 'data-reset': '', onclick: () => resetAll() }, 'All on defaults'),
+        h('button', { class: 'btn btn-primary', onclick: () => close() }, 'Done')));
+    marks();
+    for (const seg of modal.querySelectorAll('.segmented')) {
+      const on = seg.querySelector('[aria-checked="true"]');
+      if (on) requestAnimationFrame(() => motion.thumb(seg.querySelector('.thumb'), on, { instant: true }));
+    }
+  }
+  draw();
+  document.addEventListener('keydown', onKey);
+  scrim.onclick = (e) => { if (e.target === scrim) close(); };
+  motion.openModal(scrim, modal);
+  setTimeout(() => { const f = modal.querySelector('.opt-groups button, .opt-groups input, .opt-groups select'); if (f) f.focus(); }, 50);
+}
+
 // ── Full themes ────────────────────────────────────────────────────────
 // They rebuild Steam's layout, which only looks right on a fresh Steam
 // window, so switching one offers a restart.
@@ -607,6 +946,8 @@ async function main() {
   refreshUpdate();
   refreshSystem();
   refreshFeatured();
+  // The catalogue is cached for hours, so this is cheap; it lights the update badge.
+  setTimeout(() => { if (app.ui.workshop.status === 'idle') loadWorkshop(false); }, 1500);
   setTimeout(refreshUpdate, 6000);
   setInterval(refreshUpdate, 30 * 60 * 1000);
   render(false);

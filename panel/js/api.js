@@ -55,6 +55,19 @@ export async function getFeatured() {
   return r.json();
 }
 
+/** Millennium's theme catalogue, with what's installed here. */
+export async function getWorkshop(refresh = false) {
+  const r = await fetch('/api/workshop?token=' + token + (refresh ? '&refresh=1' : ''), { cache: 'no-store' });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || ('workshop ' + r.status));
+  return body;
+}
+
+/** A catalogue theme's preview, through Stellar (which caches it). */
+export function workshopImage(owner, repo, which) {
+  return `/api/workshop/image/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${which}?token=${token}`;
+}
+
 export async function post(path) {
   const r = await fetch('/api' + path, { method: 'POST', headers: { 'X-Stellar-Token': token } });
   const body = await r.json().catch(() => ({}));

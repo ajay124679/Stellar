@@ -33,7 +33,7 @@ Every other theme comes from Millennium's theme store,
 | **Command Palette** | `Ctrl+K` / `⌘K` | Fuzzy-search every button, tab and link in the current window and activate it from the keyboard. Remembers recent picks | dom-read, dom-write, storage |
 | **Field Notes** | `Alt+N` | A notes panel. Each game page gets its own notes, and everything else shares a general page. Saved as you type | dom-write, storage |
 | **Break Reminder** | — | A gentle nudge every 30, 45, 60 or 90 minutes in Steam (click to cycle). Counts across window reloads and resets after a real break | dom-write, storage |
-| **FACEIT Stats** | — | On a Steam Community profile, a card with the player's FACEIT CS2 level, Elo, matches, win rate, K/D, headshot rate and last five results. Add your own free key from [developers.faceit.com](https://developers.faceit.com/) in the card once. Reads the SteamID from the page and makes no requests to Steam; runs only on profile pages, never in the overlay. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) | dom-read, dom-write, storage, network, **web** |
+| **FACEIT Stats** | — | On every Steam Community profile you open, a card with one-click links to the player's CS2 stats on [csstats.gg](https://csstats.gg) and [Leetify](https://leetify.com), no key needed. Optionally, add your own free key from [developers.faceit.com](https://developers.faceit.com/) to see their FACEIT level, Elo, matches, win rate, K/D, headshot rate and last five results right on the profile. Reads the SteamID from the page and makes no requests to Steam; runs only on profile pages, never in the overlay. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) | dom-read, dom-write, storage, network, **web** |
 | **Install Size** | — | On a game's page, a chip with the space the game really takes: Steam's own figure plus Workshop content and shader cache, with a breakdown (game, DLC, Workshop, shader cache) and the drive. Hover for the breakdown, click to keep it open. Hidden for games that aren't installed. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) | dom-write, library |
 | **Session Clock** | — | Time and session length in the library corner. Click to switch 12/24h | dom-write, storage |
 
@@ -46,7 +46,7 @@ Every other theme comes from Millennium's theme store,
 None of them read cookies. FACEIT Stats is the only one with a sensitive permission,
 `web`, because it runs on Community profile pages, where you're signed in: allow it in the
 Library first. It can't send requests from those pages. It's also the only one that uses the
-network, and only FACEIT's official API (`open.faceit.com`), through `stellar.net.get`. Install Size's
+network, and only FACEIT's official API (`open.faceit.com`, once you add a key), through `stellar.net.get`. csstats.gg and Leetify are plain links that open in your browser: their sites block programs from reading stats, so FACEIT Stats doesn't try. Install Size's
 `library` permission is read-only: it reads Steam's own files on your disk
 (`libraryfolders.vdf`, the game's `appmanifest`, Workshop manifests and the shader cache
 folder), never talks to Steam or Valve's servers, and never sees a full path.

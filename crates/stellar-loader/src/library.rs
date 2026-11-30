@@ -49,6 +49,8 @@ pub struct MillenniumTheme {
     /// from `…/<folder>/~r<rev>/`, so browsers can cache it for good and
     /// still see edits.
     pub rev: String,
+    /// Its options, with what's chosen now (the settings panel).
+    pub options: Vec<crate::millennium::ThemeOption>,
 }
 
 impl MillenniumTheme {
@@ -105,6 +107,16 @@ impl Library {
     /// Scan both directories. Never fails as a whole: broken packages are
     /// listed in `errors` and the rest load normally.
     pub fn scan(paths: &Paths, steam_profile: &str) -> Library {
+        Self::scan_with(paths, steam_profile, &crate::millennium::Chosen::new())
+    }
+
+    /// [`Library::scan`], applying the Millennium theme options chosen in
+    /// `config.toml`.
+    pub fn scan_with(
+        paths: &Paths,
+        steam_profile: &str,
+        chosen: &crate::millennium::Chosen,
+    ) -> Library {
         let version = semver::Version::parse(env!("CARGO_PKG_VERSION"))
             .unwrap_or(semver::Version::new(0, 0, 0));
         let mut lib = Library::default();
@@ -125,7 +137,7 @@ impl Library {
                 let Some(pkg_dir) = package_dir(&dir) else {
                     continue;
                 };
-                match load_package(&pkg_dir, kind, &version, steam_profile) {
+                match load_package(&pkg_dir, kind, &version, steam_profile, chosen) {
                     Ok(pkg) => {
                         let qid = pkg.qualified_id();
                         if lib.packages.iter().any(|p| p.qualified_id() == qid) {
@@ -243,11 +255,13 @@ fn fetches_remote(css: &str) -> bool {
 }
 
 /// A short fingerprint of a folder's files (names, sizes and modification
-/// times) and of `generated`, so it changes when anything in it does.
-fn folder_rev(root: &Path, generated: &[(String, String)]) -> String {
+/// times), of `generated` and of the options chosen, so it changes when any
+/// of them does. Windows keep a theme's links while it's unchanged.
+fn folder_rev(root: &Path, generated: &[(String, String)], picks: &[(&str, &str)]) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     generated.hash(&mut h);
+    picks.hash(&mut h);
     let mut stack = vec![root.to_path_buf()];
     let mut seen = 0usize;
     let mut entries: Vec<(String, u64, u128)> = Vec::new();
@@ -291,13 +305,16 @@ fn load_package(
     expected: Kind,
     version: &semver::Version,
     profile: &str,
+    chosen: &crate::millennium::Chosen,
 ) -> Result<Package, String> {
     // A Millennium theme (skin.json, no stellar.toml) is read as a full theme.
     let millennium = expected == Kind::Theme
         && !dir.join(FILE_NAME).is_file()
         && dir.join(crate::millennium::SKIN).is_file();
+    let mut options = Vec::new();
     let (text, mut notes, generated, patches) = if millennium {
-        let c = crate::millennium::manifest_for(dir)?;
+        let c = crate::millennium::manifest_with(dir, chosen)?;
+        options = c.options;
         (c.manifest, c.notes, c.generated, Some(c.patches))
     } else {
         let text = std::fs::read_to_string(dir.join(FILE_NAME))
@@ -389,8 +406,16 @@ fn load_package(
         name: manifest.name.clone(),
         root: root.clone(),
         patches,
-        rev: folder_rev(&root, &generated),
+        rev: folder_rev(
+            &root,
+            &generated,
+            &options
+                .iter()
+                .map(|o| (o.name.as_str(), o.current.as_str()))
+                .collect::<Vec<_>>(),
+        ),
         generated: generated.into_iter().collect(),
+        options,
     });
     // A theme on signed-in web pages is fine as long as its CSS doesn't
     // fetch from the internet (which could reveal what you browse there).

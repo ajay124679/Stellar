@@ -133,23 +133,34 @@ pub fn get(paths: &Paths, f: &Featured) -> Result<Got, String> {
 
 /// Unpack `zip` and put the theme in `themes/<folder>`.
 pub fn install_zip(paths: &Paths, f: &Featured, zip: &Path, version: &str) -> Result<Got, String> {
+    install_zip_as(paths, f.folder, f.title, zip, version)
+}
+
+/// Unpack `zip` (a theme, its `skin.json` at the top or one folder down)
+/// into `themes/<folder>`, keeping any copy already there in `backups/`.
+pub fn install_zip_as(
+    paths: &Paths,
+    folder: &str,
+    title: &str,
+    zip: &Path,
+    version: &str,
+) -> Result<Got, String> {
+    if !safe_folder(folder) {
+        return Err(format!("`{folder}` isn't a usable folder name"));
+    }
     let staging = paths
         .state()
         .join("downloads")
-        .join(format!("{}.unpacked", f.folder));
+        .join(format!("{folder}.unpacked"));
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     let result = (|| {
         unpack(zip, &staging)?;
         let staging_real = staging.canonicalize().map_err(|e| e.to_string())?;
         check_inside(&staging_real)?;
-        let root = theme_root(&staging_real).ok_or_else(|| {
-            format!(
-                "the download has no skin.json: it isn't a {} theme",
-                f.title
-            )
-        })?;
-        let target = paths.themes().join(f.folder);
+        let root = theme_root(&staging_real)
+            .ok_or_else(|| format!("the download has no skin.json: it isn't a {title} theme"))?;
+        let target = paths.themes().join(folder);
         std::fs::create_dir_all(paths.themes()).map_err(|e| e.to_string())?;
         let backup = if target.exists() {
             let stamp = std::time::SystemTime::now()
@@ -160,11 +171,11 @@ pub fn install_zip(paths: &Paths, f: &Featured, zip: &Path, version: &str) -> Re
                 .home
                 .join("backups")
                 .join("themes")
-                .join(format!("{}-{stamp}", f.folder));
+                .join(format!("{folder}-{stamp}"));
             std::fs::create_dir_all(b.parent().unwrap_or(&paths.home))
                 .map_err(|e| e.to_string())?;
             std::fs::rename(&target, &b)
-                .map_err(|e| format!("could not set the old {} aside: {e}", f.title))?;
+                .map_err(|e| format!("could not set the old {title} aside: {e}"))?;
             Some(b)
         } else {
             None
@@ -174,7 +185,7 @@ pub fn install_zip(paths: &Paths, f: &Featured, zip: &Path, version: &str) -> Re
             if let Some(b) = &backup {
                 let _ = std::fs::rename(b, &target);
             }
-            return Err(format!("could not install {}: {e}", f.title));
+            return Err(format!("could not install {title}: {e}"));
         }
         Ok(Got {
             version: version.to_owned(),
@@ -184,6 +195,16 @@ pub fn install_zip(paths: &Paths, f: &Featured, zip: &Path, version: &str) -> Re
     })();
     let _ = std::fs::remove_dir_all(&staging);
     result
+}
+
+/// A folder name that stays one plain folder inside `themes/`.
+pub fn safe_folder(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 100
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
 /// Unpack with the system's own tool: Windows' `tar` (bsdtar) reads zips;

@@ -251,6 +251,12 @@ fn sdk_source(
             "try {{\n(function (stellar) {{\n\"use strict\";\n{src}\n}}).call(undefined, sdk);\n}} catch (e) {{\n  console.error(tag, {label}, e);\n  notify('log', {{ level: 'error', message: {label} + ': ' + (e && e.stack || e) }});\n}}\n"
         ));
     }
+    // A page that loads anew runs this before its content exists (no
+    // `<body>` yet). Plugin code runs once the page is parsed, so it always
+    // finds what it's looking for, whether it arrived early or late.
+    let body = format!(
+        "const __stellarRun = () => {{\n{body}}};\nif (document.readyState === 'loading') {{\n  document.addEventListener('DOMContentLoaded', __stellarRun, {{ once: true }});\n  cleanups.push(() => document.removeEventListener('DOMContentLoaded', __stellarRun));\n}} else {{\n  __stellarRun();\n}}\n"
+    );
     crate::SDK_JS
         .replacen("__STELLAR_CONFIG__", &cfg.to_string(), 1)
         .replacen("__STELLAR_PLUGIN_FILES__", &body, 1)

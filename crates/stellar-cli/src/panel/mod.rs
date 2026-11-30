@@ -374,6 +374,18 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
             let r = ctx.host.grant(id, p, *action == "grant").await;
             result_reply(&mut stream, r).await
         }
+        // A Millennium theme's options: set one (`?name=&value=`), reset one
+        // (`?name=`), or reset all (no name). The host checks each value
+        // against what the theme offers.
+        ("POST", ["packages", id, "options", action @ ("set" | "reset")]) => {
+            let name = req.query("name").unwrap_or("").to_owned();
+            let value = (*action == "set").then(|| req.query("value").unwrap_or("").to_owned());
+            if *action == "set" && name.is_empty() {
+                return json_reply(&mut stream, 400, &json!({"error": "which option?"})).await;
+            }
+            let r = ctx.host.set_option(id, &name, value.as_deref()).await;
+            result_reply(&mut stream, r).await
+        }
         ("GET", ["update"]) => json_reply(&mut stream, 200, &json!(ctx.updater.view())).await,
         ("POST", ["update", "check"]) => {
             let v = ctx.updater.check(true).await;
@@ -425,6 +437,64 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
                 &json!({ "opened": opened.is_ok(), "dir": shown, "error": opened.err() }),
             )
             .await
+        }
+        // The Workshop: Millennium's theme catalogue. Installs and previews
+        // are only ever for themes the catalogue lists.
+        ("GET", ["workshop"]) => {
+            let paths = ctx.paths.clone();
+            let refresh = req.query("refresh") == Some("1");
+            match tokio::task::spawn_blocking(move || crate::workshop::view(&paths, refresh))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
+            {
+                Ok(v) => json_reply(&mut stream, 200, &v).await,
+                Err(e) => json_reply(&mut stream, 502, &json!({ "error": e })).await,
+            }
+        }
+        (
+            "GET",
+            [
+                "workshop",
+                "image",
+                owner,
+                repo,
+                which @ ("header" | "splash"),
+            ],
+        ) => {
+            let (paths, owner, repo, which) = (
+                ctx.paths.clone(),
+                owner.to_string(),
+                repo.to_string(),
+                which.to_string(),
+            );
+            match tokio::task::spawn_blocking(move || {
+                crate::workshop::image(&paths, &owner, &repo, &which)
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()))
+            {
+                Ok((mime, bytes)) => {
+                    respond(
+                        &mut stream,
+                        200,
+                        mime,
+                        &bytes,
+                        &[("Cache-Control", "private, max-age=86400")],
+                    )
+                    .await
+                }
+                Err(_) => respond(&mut stream, 404, "text/plain", b"no image", &[]).await,
+            }
+        }
+        ("POST", ["workshop", owner, repo, "install"]) => {
+            let (paths, owner, repo) = (ctx.paths.clone(), owner.to_string(), repo.to_string());
+            match tokio::task::spawn_blocking(move || crate::workshop::install(&paths, &owner, &repo))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
+            {
+                Ok(g) => json_reply(&mut stream, 200, &json!({ "ok": true, "version": g.version, "folder": g.dir.file_name().map(|f| f.to_string_lossy().into_owned()) })).await,
+                Err(e) => json_reply(&mut stream, 502, &json!({ "error": e })).await,
+            }
         }
         // Featured Millennium themes Stellar can download from their authors'
         // GitHub. The page only names one of them; it never gives a URL.

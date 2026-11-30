@@ -67,6 +67,125 @@ pub struct Converted {
     /// Its patches, in the order Millennium applies them. Scripts run only
     /// once the user grants the theme `main-world`.
     pub patches: Vec<Patch>,
+    /// Its options (`Conditions`), with what's chosen now.
+    pub options: Vec<ThemeOption>,
+}
+
+/// One of a Millennium theme's options, for the settings panel.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeOption {
+    pub name: String,
+    pub description: String,
+    /// Millennium groups options in tabs, and sections within them.
+    pub tab: Option<String>,
+    pub section: Option<String>,
+    #[serde(flatten)]
+    pub kind: OptionKind,
+    pub default: String,
+    pub current: String,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum OptionKind {
+    /// Pick one of these (an empty choice turns the option off).
+    Choice { choices: Vec<String> },
+    /// A number, written to a CSS variable.
+    Slider {
+        min: f64,
+        max: f64,
+        step: f64,
+        unit: String,
+    },
+}
+
+/// Chosen option values, per theme (`theme:<id>` → option → value), as kept
+/// in `config.toml`.
+pub type Chosen = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
+
+fn num(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+/// A theme's options, each with its value: the one chosen when it's valid
+/// (one of the option's own values, or a number in its range), else the
+/// theme's default.
+fn read_options(
+    skin: &Value,
+    chosen: Option<&std::collections::BTreeMap<String, String>>,
+) -> Vec<ThemeOption> {
+    let Some(conds) = skin["Conditions"].as_object() else {
+        return Vec::new();
+    };
+    conds
+        .iter()
+        .filter_map(|(name, c)| {
+            let text = |v: &Value| v.as_str().map(|s| s.chars().take(400).collect::<String>());
+            let pick = chosen.and_then(|m| m.get(name));
+            let (kind, default, current) = if let Some(sl) = c["slider"].as_object() {
+                let field = |k: &str| sl.get(k).and_then(num);
+                let (min, max) = (field("min").unwrap_or(0.0), field("max").unwrap_or(100.0));
+                let step = field("step").filter(|s| *s > 0.0).unwrap_or(1.0);
+                let default = num(&c["default"])
+                    .unwrap_or(min)
+                    .clamp(min.min(max), max.max(min));
+                let current = pick
+                    .and_then(|v| v.trim().parse::<f64>().ok())
+                    .filter(|v| v.is_finite() && *v >= min && *v <= max)
+                    .unwrap_or(default);
+                let unit = sl
+                    .get("unit")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned();
+                (
+                    OptionKind::Slider {
+                        min,
+                        max,
+                        step,
+                        unit,
+                    },
+                    fmt_num(default),
+                    fmt_num(current),
+                )
+            } else {
+                let values = c["values"].as_object()?;
+                let choices: Vec<String> = values.keys().cloned().collect();
+                let default = c["default"]
+                    .as_str()
+                    .filter(|d| values.contains_key(*d))
+                    .map(str::to_owned)
+                    .or_else(|| choices.first().cloned())?;
+                let current = pick
+                    .filter(|v| values.contains_key(v.as_str()))
+                    .cloned()
+                    .unwrap_or_else(|| default.clone());
+                (OptionKind::Choice { choices }, default, current)
+            };
+            Some(ThemeOption {
+                name: name.clone(),
+                description: text(&c["description"]).unwrap_or_default(),
+                tab: text(&c["tab"]),
+                section: text(&c["section"]),
+                kind,
+                default,
+                current,
+            })
+        })
+        .collect()
+}
+
+fn fmt_num(v: f64) -> String {
+    if v.fract() == 0.0 && v.abs() < 1e15 {
+        format!("{}", v as i64)
+    } else {
+        format!("{v}")
+    }
 }
 
 /// The patches Millennium adds for a theme with `"UseDefaultPatches"`: Steam's
@@ -123,10 +242,27 @@ fn patch_entries(skin: &Value) -> Vec<Value> {
 
 /// Read the Millennium theme in `dir`.
 pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
+    manifest_with(dir, &Chosen::new())
+}
+
+/// [`manifest_for`], with the options chosen in `config.toml` in place of the
+/// theme's defaults.
+pub fn manifest_with(dir: &Path, chosen: &Chosen) -> Result<Converted, String> {
     let text =
         std::fs::read_to_string(dir.join(SKIN)).map_err(|e| format!("cannot read {SKIN}: {e}"))?;
     let skin: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
         .map_err(|e| format!("{SKIN} isn't valid JSON: {e}"))?;
+    let name = skin["name"].as_str().unwrap_or("Imported theme");
+    let id = slug(name)
+        .or_else(|| dir.file_name().and_then(|n| slug(&n.to_string_lossy())))
+        .unwrap_or_else(|| "imported-theme".into());
+    let options = read_options(&skin, chosen.get(&format!("theme:{id}")));
+    let value_of = |cond: &str| {
+        options
+            .iter()
+            .find(|o| o.name == cond)
+            .map(|o| o.current.clone())
+    };
     let exists = |p: &str| p == OPTIONS_CSS || dir.join(p).is_file();
 
     let mut blocks: Vec<(Vec<String>, Vec<String>)> = Vec::new();
@@ -196,16 +332,14 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
     let webkit = skin["Steam-WebKit"]
         .as_str()
         .filter(|p| exists(p.trim_start_matches("./")));
-    // Slider options: CSS variables at their defaults.
+    // Slider options: CSS variables, at the chosen values.
     let mut vars = String::new();
     if let Some(conds) = skin["Conditions"].as_object() {
-        for cond in conds.values() {
+        for (cname, cond) in conds {
             if let Some(var) = cond["slider"]["cssVariable"].as_str() {
                 let unit = cond["slider"]["unit"].as_str().unwrap_or("");
-                let value = match &cond["default"] {
-                    Value::Number(n) => n.to_string(),
-                    Value::String(s) => s.clone(),
-                    _ => continue,
+                let Some(value) = value_of(cname) else {
+                    continue;
                 };
                 if var.starts_with("--") && !value.contains([';', '}']) {
                     vars.push_str(&format!("  {var}: {value}{unit};\n"));
@@ -252,13 +386,16 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
             None => overlay += 1,
         }
     }
-    // Options at their defaults.
+    // Options, as chosen (their defaults unless changed).
     if let Some(conds) = skin["Conditions"].as_object() {
-        for cond in conds.values() {
-            let Some(default) = cond["default"].as_str() else {
+        for (cname, cond) in conds {
+            if cond["slider"].is_object() {
+                continue;
+            }
+            let Some(pick) = value_of(cname) else {
                 continue;
             };
-            let chosen = &cond["values"][default];
+            let chosen = &cond["values"][pick.as_str()];
             for (key, target) in [
                 ("TargetCss", &chosen["TargetCss"]),
                 ("TargetJs", &chosen["TargetJs"]),
@@ -309,10 +446,6 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
         return Err(format!("{SKIN} names no stylesheets Stellar can use"));
     }
 
-    let name = skin["name"].as_str().unwrap_or("Imported theme");
-    let id = slug(name)
-        .or_else(|| dir.file_name().and_then(|n| slug(&n.to_string_lossy())))
-        .unwrap_or_else(|| "imported-theme".into());
     let version = skin["version"]
         .as_str()
         .and_then(|v| semver::Version::parse(v.trim_start_matches(['v', 'V'])).ok())
@@ -393,6 +526,7 @@ pub fn manifest_for(dir: &Path) -> Result<Converted, String> {
         notes,
         generated,
         patches,
+        options,
     })
 }
 
@@ -458,7 +592,7 @@ pub fn targets_for(pattern: &str) -> Option<Vec<String>> {
 }
 
 /// `"Space Theme!"` → `space-theme`, when that makes a valid Stellar id.
-fn slug(name: &str) -> Option<String> {
+pub fn slug(name: &str) -> Option<String> {
     let mut s = String::new();
     for c in name.chars() {
         if c.is_ascii_alphanumeric() {
@@ -577,6 +711,83 @@ mod tests {
         // Missing files and the overlay are left out.
         assert_eq!(get("^Steam Big Picture Mode$"), None);
         assert_eq!(get("^SP Overlay:"), None);
+    }
+
+    #[test]
+    fn chosen_options_replace_the_defaults() {
+        let d = tempfile::tempdir().unwrap();
+        for f in ["main.css", "dark.css", "light.css"] {
+            std::fs::write(d.path().join(f), ".x{}").unwrap();
+        }
+        std::fs::write(
+            d.path().join(SKIN),
+            r#"{"name": "Moon", "Patches": [{"MatchRegexString": "^Steam$", "TargetCss": "main.css"}],
+                "Conditions": {
+                  "Mode": {"description": "Dark or light", "tab": "Look", "default": "Dark",
+                           "values": {"Dark": {"TargetCss": {"affects": [".*"], "src": "dark.css"}},
+                                      "Light": {"TargetCss": {"affects": [".*"], "src": "light.css"}},
+                                      "Off": {}}},
+                  "Radius": {"default": 6, "slider": {"cssVariable": "--moon-r", "min": 0, "max": 20, "step": 2, "unit": "px"}}
+                }}"#,
+        )
+        .unwrap();
+        let files = |c: &Converted| -> Vec<String> {
+            c.patches.iter().flat_map(|p| p.css.clone()).collect()
+        };
+        let options_css = |c: &Converted| {
+            c.generated
+                .iter()
+                .find(|(n, _)| n == OPTIONS_CSS)
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
+        // Defaults.
+        let c = manifest_for(d.path()).unwrap();
+        assert!(files(&c).contains(&"dark.css".into()) && !files(&c).contains(&"light.css".into()));
+        assert!(options_css(&c).contains("--moon-r: 6px"));
+        let mode = c.options.iter().find(|o| o.name == "Mode").unwrap();
+        assert_eq!(
+            (mode.current.as_str(), mode.tab.as_deref()),
+            ("Dark", Some("Look"))
+        );
+        assert!(matches!(&mode.kind, OptionKind::Choice { choices } if choices.len() == 3));
+        // Chosen.
+        let mut chosen = Chosen::new();
+        chosen.insert(
+            "theme:moon".into(),
+            [
+                ("Mode".into(), "Light".into()),
+                ("Radius".into(), "14".into()),
+            ]
+            .into(),
+        );
+        let c = manifest_with(d.path(), &chosen).unwrap();
+        assert!(files(&c).contains(&"light.css".into()) && !files(&c).contains(&"dark.css".into()));
+        assert!(options_css(&c).contains("--moon-r: 14px"));
+        // "Off" turns it off; nonsense falls back to the default.
+        chosen.insert(
+            "theme:moon".into(),
+            [
+                ("Mode".into(), "Off".into()),
+                ("Radius".into(), "999".into()),
+            ]
+            .into(),
+        );
+        let c = manifest_with(d.path(), &chosen).unwrap();
+        assert!(
+            !files(&c)
+                .iter()
+                .any(|f| f == "dark.css" || f == "light.css")
+        );
+        assert!(
+            options_css(&c).contains("--moon-r: 6px"),
+            "out of range: the default"
+        );
+        chosen.insert(
+            "theme:moon".into(),
+            [("Mode".into(), "Purple".into())].into(),
+        );
+        assert!(files(&manifest_with(d.path(), &chosen).unwrap()).contains(&"dark.css".into()));
     }
 
     #[test]

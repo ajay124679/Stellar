@@ -106,14 +106,13 @@ function metric(value, label) {
   return h('div', { class: 'metric', role: 'listitem' }, h('div', { class: 'value' }, String(value).padStart(2, '0')), h('div', { class: 'label' }, label));
 }
 
-const GALLERY = 'https://steambrew.app/themes';
 const GUIDE = 'https://github.com/ajay124679/Stellar/blob/main/docs/MILLENNIUM-THEMES.md';
 
 /** Ready-made themes: the ones Stellar fetches from their authors, and where to find more. */
 function featuredThemes(ui) {
   return h('div', { class: 'section featured reveal' },
     h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Ready-made themes')),
-    h('p', { class: 'add-hint' }, 'Stellar runs Millennium themes. SpaceTheme comes with it; Aika downloads from its author\'s GitHub with one click. Any other Millennium theme works too.'),
+    h('p', { class: 'add-hint' }, 'Stellar runs Millennium themes. SpaceTheme comes with it; Aika downloads from its author\'s GitHub with one click. Every other theme in Millennium\'s catalogue is in the Workshop.'),
     h('ul', { class: 'featured-list' }, ui.featured.map((f) => {
       const busy = ui.getting === f.name;
       return h('li', { class: 'featured-card' },
@@ -126,7 +125,7 @@ function featuredThemes(ui) {
         f.installed ? h('span', { class: 'meta mono' }, `v${f.installed} installed`) : null);
     })),
     h('div', { class: 'add-actions' },
-      h('a', { class: 'btn', href: GALLERY, target: '_blank', rel: 'noopener' }, 'Browse Millennium themes ↗'),
+      h('a', { class: 'btn', href: '#/workshop' }, icon('i-workshop', 'btn-icon'), 'Browse the Workshop'),
       h('a', { class: 'btn btn-ghost', href: GUIDE, target: '_blank', rel: 'noopener' }, 'How to install them ↗')));
 }
 
@@ -158,6 +157,13 @@ export function library(root, state, ui) {
 function pkgRow(p, ui) {
   const open = ui.open.has(p.id);
   const sw = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(p.enabled), 'aria-label': `${p.enabled ? 'Disable' : 'Enable'} ${p.name}`, onclick: (e) => ui.toggle(p, e.currentTarget) }, h('span', { class: 'knob' }));
+  const ws = p.kind === 'theme' && ui.themeUpdate ? ui.themeUpdate(p) : null;
+  const tools = h('div', { class: 'pkg-tools' },
+    ws && ws.update ? h('button', { class: 'btn btn-sm btn-primary', 'data-update': p.id, disabled: ui.workshopBusy.has(`${ws.owner}/${ws.repo}`) || null,
+      title: `${ws.name} v${(ws.version || '').replace(/^v/i, '')} is out`, onclick: () => ui.installTheme(ws) },
+      icon('i-update', 'btn-icon'), ui.workshopBusy.has(`${ws.owner}/${ws.repo}`) ? 'Updating…' : 'Update') : null,
+    p.options && p.options.length ? h('button', { class: 'btn btn-sm', 'data-settings': p.id, 'aria-label': `${p.name} settings`, onclick: () => ui.openSettings(p) },
+      icon('i-sliders', 'btn-icon'), 'Settings') : null);
   const chips = h('div', { class: 'chips' },
     p.exclusive ? h('span', { class: 'chip', 'data-full': '', title: 'Redesigns all of Steam. One full theme at a time.' }, 'full theme') : null,
     p.kind === 'theme' && p.needs.length ? h('span', { class: 'chip', 'data-risk': 'elevated', title: 'Its CSS runs; its scripts wait until you allow them.' }, 'scripts off') : null,
@@ -185,7 +191,7 @@ function pkgRow(p, ui) {
       h('div', { class: 'pkg-main' },
         h('div', { class: 'pkg-title' }, h('span', { class: 'n' }, p.name), h('span', { class: 'v' }, `${p.kind} · v${p.version}`)),
         p.description ? h('div', { class: 'pkg-desc' }, p.description) : null),
-      chips, sw),
+      chips, tools.childNodes.length ? tools : null, sw),
     body);
   return el;
 }
@@ -338,4 +344,163 @@ export function system(root, state, linkUp, ui = {}) {
         state.host.config_error ? h('li', { class: 'row' }, h('span', { class: 'kind' }, 'config'), h('span', { class: 'name' }, state.host.config_error), h('span')) : null,
         state.host.errors.map((e) => h('li', { class: 'row' }, h('span', { class: 'kind' }, e.kind), h('span', { class: 'name', title: e.message }, `${e.dir} — ${e.message.split('\n').slice(0, 2).join(' ')}`), h('span'))))) : null,
   );
+}
+
+// ── Workshop ────────────────────────────────────────────────────────────
+// Millennium's theme catalogue, searchable, with one-click installs. The
+// page frame renders once; typing only redraws the grid, so the search box
+// keeps its focus.
+
+const WS_SORTS = [['popular', 'Popular'], ['updated', 'Updated'], ['name', 'A–Z']];
+const WS_FILTERS = [['all', 'All'], ['installed', 'Installed'], ['updates', 'Updates']];
+
+const compact = (n) => (n == null ? null : n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '')}k` : String(n));
+
+function wsMatches(t, ws) {
+  if (ws.filter === 'installed' && !t.installed) return false;
+  if (ws.filter === 'updates' && !t.update) return false;
+  if (ws.tag && !t.tags.some((g) => g.toLowerCase() === ws.tag)) return false;
+  const words = ws.query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = `${t.name} ${t.author} ${t.repo} ${t.description} ${t.tags.join(' ')}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+function wsSorted(list, sort) {
+  const by = {
+    popular: (a, b) => (b.downloads || 0) - (a.downloads || 0) || a.name.localeCompare(b.name),
+    updated: (a, b) => String(b.updated || '').localeCompare(String(a.updated || '')) || a.name.localeCompare(b.name),
+    name: (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+  }[sort];
+  return [...list].sort(by);
+}
+
+/** A theme's preview: Stellar fetches it, or a lettered tile if there isn't one. */
+export function wsPreview(t, ui, which = 'splash') {
+  const has = which === 'header' ? t.headerImage || t.splashImage : t.splashImage || t.headerImage;
+  const fallback = h('div', { class: 'ws-fallback', 'aria-hidden': 'true' }, t.name.slice(0, 1).toUpperCase());
+  if (!has) return h('div', { class: 'ws-shot' }, fallback);
+  const pick = which === 'header' ? (t.headerImage ? 'header' : 'splash') : (t.splashImage ? 'splash' : 'header');
+  const img = h('img', { src: ui.workshopImage(t.owner, t.repo, pick), alt: '', loading: 'lazy', decoding: 'async' });
+  const shot = h('div', { class: 'ws-shot' }, fallback, img);
+  img.addEventListener('load', () => shot.setAttribute('data-loaded', ''));
+  img.addEventListener('error', () => img.remove());
+  return shot;
+}
+
+export function wsAction(t, ui, size = '') {
+  const busy = ui.workshopBusy.has(`${t.owner}/${t.repo}`);
+  if (busy) return h('button', { class: `btn btn-primary ${size}`, disabled: true, 'aria-busy': 'true' }, 'Installing…');
+  if (t.update) return h('button', { class: `btn btn-primary ${size}`, onclick: (e) => { e.stopPropagation(); ui.installTheme(t); } }, 'Update');
+  if (t.installed) {
+    const on = ui.isEnabled(t);
+    return on
+      ? h('span', { class: `ws-state ${size}` }, '● On')
+      : h('button', { class: `btn ${size}`, onclick: (e) => { e.stopPropagation(); ui.switchOn(t); } }, 'Switch on');
+  }
+  return h('button', { class: `btn btn-primary ${size}`, onclick: (e) => { e.stopPropagation(); ui.installTheme(t); } }, 'Install');
+}
+
+function wsCard(t, ui) {
+  const status = t.update ? h('span', { class: 'ws-badge', 'data-kind': 'update' }, 'Update') : t.installed ? h('span', { class: 'ws-badge', 'data-kind': 'installed' }, 'Installed') : null;
+  return h('article', { class: 'ws-card', 'data-key': `${t.owner}/${t.repo}` },
+    h('button', { class: 'ws-open', 'aria-label': `${t.name} by ${t.author}: details`, onclick: () => ui.openTheme(t) },
+      wsPreview(t, ui),
+      status),
+    h('div', { class: 'ws-body' },
+      h('div', { class: 'ws-head' },
+        h('h3', { class: 'ws-name' }, t.name),
+        h('span', { class: 'ws-by' }, `by ${t.author}`)),
+      t.description ? h('p', { class: 'ws-desc' }, t.description) : null,
+      h('div', { class: 'ws-foot' },
+        h('span', { class: 'ws-meta' },
+          t.downloads != null ? h('span', { title: `${t.downloads.toLocaleString()} installs through Millennium` }, `↓ ${compact(t.downloads)}`) : null,
+          t.version ? h('span', {}, `v${t.version.replace(/^v/i, '')}`) : null,
+          t.options ? h('span', { title: 'Settings you can change in Stellar' }, `${t.options} ${t.options === 1 ? 'setting' : 'settings'}`) : null),
+        wsAction(t, ui, 'btn-sm'))));
+}
+
+export function workshopGrid(grid, ui) {
+  const ws = ui.workshop;
+  const all = (ws.data && ws.data.themes) || [];
+  const list = wsSorted(all.filter((t) => wsMatches(t, ws)), ws.sort);
+  const count = document.getElementById('ws-count');
+  if (count) count.textContent = `${list.length} of ${all.length} themes`;
+  if (!list.length) {
+    return mount(grid, h('div', { class: 'ws-empty' },
+      h('p', {}, ws.filter === 'updates' ? 'Every installed theme is up to date.' : ws.filter === 'installed' ? 'No Workshop themes installed yet.' : `No themes match “${ws.query || ws.tag}”.`),
+      ws.query || ws.tag ? h('button', { class: 'btn btn-ghost', onclick: () => ui.wsReset() }, 'Clear search') : null));
+  }
+  // Cards are kept between redraws while nothing about them changed, so
+  // previews don't flicker as Steam's state streams in.
+  const keep = new Map();
+  const cards = list.map((t) => {
+    const key = `${t.owner}/${t.repo}`;
+    const sig = [t.version, t.update, !!t.installed, ui.workshopBusy.has(key), ui.isEnabled(t)].join('|');
+    const old = wsCards.get(key);
+    const el = old && old.sig === sig ? old.el : wsCard(t, ui);
+    keep.set(key, { sig, el });
+    return el;
+  });
+  wsCards = keep;
+  return mount(grid, cards);
+}
+
+let wsCards = new Map();
+
+export function workshop(root, state, ui) {
+  const ws = ui.workshop;
+  const themes = (ws.data && ws.data.themes) || [];
+  const updates = themes.filter((t) => t.update).length;
+  // The ten most used tags, for one-click filtering.
+  const counts = new Map();
+  for (const t of themes) for (const g of t.tags) { const k = g.toLowerCase(); counts.set(k, (counts.get(k) || 0) + 1); }
+  const tags = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k]) => k);
+
+  const search = h('label', { class: 'ws-search' },
+    h('span', { class: 'sr-only' }, 'Search themes'),
+    icon('i-search'),
+    h('input', { type: 'search', id: 'ws-q', placeholder: 'Search themes, authors, tags', value: ws.query, autocomplete: 'off', spellcheck: 'false',
+      oninput: (e) => ui.wsSet({ query: e.target.value }) }));
+
+  // The GitHub list has no dates: then there's nothing to sort by.
+  const sorts = themes.some((t) => t.updated) ? WS_SORTS : WS_SORTS.filter(([v]) => v !== 'updated');
+  const sinceCheck = (secs) => {
+    const m = Math.round((Date.now() / 1000 - secs) / 60);
+    return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+  };
+  const seg = (items, current, key, label) => h('div', { class: 'segmented', role: 'group', 'aria-label': label }, h('span', { class: 'thumb', 'aria-hidden': 'true' }),
+    items.map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(v === current), onclick: () => ui.wsSet({ [key]: v }, true) },
+      l, v === 'updates' && updates ? h('span', { class: 'ws-count-pill' }, String(updates)) : null)));
+
+  const grid = h('div', { class: 'ws-grid', id: 'ws-grid', 'aria-live': 'polite' });
+  let body;
+  if (ws.status === 'error' && !themes.length) {
+    body = h('div', { class: 'notice' }, `Couldn't load Millennium's theme catalogue: ${ws.error}. `, h('button', { class: 'btn btn-sm', onclick: () => ui.loadWorkshop(true) }, 'Try again'));
+  } else if (!themes.length) {
+    body = h('div', { class: 'ws-grid', 'aria-busy': 'true' }, Array.from({ length: 6 }, () => h('div', { class: 'ws-card ws-skeleton', 'aria-hidden': 'true' }, h('div', { class: 'ws-shot' }), h('div', { class: 'ws-body' }, h('span'), h('span'), h('span')))));
+  } else {
+    body = grid;
+  }
+
+  const fetched = ws.data && ws.data.fetchedAt ? new Date(ws.data.fetchedAt * 1000) : null;
+  mount(root,
+    h('p', { class: 'eyebrow reveal' }, 'Millennium themes'),
+    h('h1', { class: 'title reveal', id: 'h-workshop' }, 'Workshop'),
+    h('p', { class: 'lede reveal' }, 'Every theme in Millennium\'s catalogue, ready for Stellar. Each one downloads straight from its author\'s GitHub.'),
+    h('div', { class: 'ws-toolbar reveal' },
+      search,
+      seg(sorts, ws.sort, 'sort', 'Sort'),
+      seg(WS_FILTERS, ws.filter, 'filter', 'Show')),
+    tags.length ? h('div', { class: 'ws-tags reveal', role: 'group', 'aria-label': 'Tags' },
+      tags.map((g) => h('button', { type: 'button', class: 'ws-tag', 'aria-pressed': String(ws.tag === g), onclick: () => ui.wsSet({ tag: ws.tag === g ? '' : g }) }, g))) : null,
+    h('div', { class: 'section-head ws-status reveal' },
+      h('span', { class: 'count', id: 'ws-count' }),
+      h('span', { class: 'meta' },
+        ws.status === 'loading' && themes.length ? 'Refreshing… ' : null,
+        fetched ? h('span', { title: fetched.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) },
+          `From ${ws.data.from === 'github' ? 'Millennium\'s theme list on GitHub' : 'steambrew.app'}, checked ${sinceCheck(ws.data.fetchedAt)} `) : null,
+        themes.length ? h('button', { class: 'btn btn-ghost btn-sm', onclick: () => ui.loadWorkshop(true), disabled: ws.status === 'loading' || null }, 'Refresh') : null)),
+    body);
+  if (body === grid) workshopGrid(grid, ui);
 }

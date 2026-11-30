@@ -13,7 +13,7 @@
 
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, cpSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, cpSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,6 +60,31 @@ writeFileSync(join(home, 'themes', 'Moon-Dust-main', 'js', 'main.js'), 'document
 writeFileSync(join(home, 'config.toml'), 'enabled = ["theme:spacetheme-for-steam", "plugin:session-clock", "plugin:account-badge"]\n');
 writeFileSync(join(home, 'steam-profile.toml'), `name = "ui-check"\nloopback_origins = ["${origin}", "about:blank"]\n[[rules]]\nkind = "main-window"\ntitle = { equals = "Steam" }\n[[rules]]\nkind = "friends-list"\ntitle = { equals = "Friends List" }\n[[rules]]\nkind = "big-picture"\ntitle = { equals = "Steam Big Picture Mode" }\n`);
 
+// A theme from the Workshop, one version behind, with settings of its own.
+mkdirSync(join(home, 'themes', 'Paper'), { recursive: true });
+writeFileSync(join(home, 'themes', 'Paper', 'skin.json'), JSON.stringify({
+  name: 'Paper', author: 'inkwell', version: '1.0', github: { owner: 'inkwell', repo_name: 'Paper' },
+  Patches: [{ MatchRegexString: '^Steam$', TargetCss: 'paper.css' }],
+  Conditions: {
+    Accent: { description: 'The [b]colour[/b] of links. [i]Default: Blue[/i]', default: 'Blue', tab: 'Colours', values: { Blue: {}, Red: {}, Green: {} } },
+    'Corner radius': { description: 'How round the corners are', default: '6', tab: 'Layout', slider: { cssVariable: '--paper-radius', min: 0, max: 16, step: 1, unit: 'px' } },
+  },
+}));
+writeFileSync(join(home, 'themes', 'Paper', 'paper.css'), 'html { --paper: 1; }');
+// Millennium's catalogue, as steambrew.app serves it (no preview images, so
+// nothing reaches the network).
+const workshopFeed = join(home, 'steambrew.json');
+const listing = (owner, repo, name, description, tags, downloads, version, commit, date) => ({
+  name, description, version, tags, download: `https://github.com/${owner}/${repo}/archive/refs/heads/main.zip`,
+  commit_data: { oid: commit, committedDate: date }, data: { github: { owner, repo }, download: downloads, id: `${repo}-id` },
+  skin_data: { name, author: owner, github: { owner, repo_name: repo }, tags },
+});
+writeFileSync(workshopFeed, JSON.stringify([
+  listing('SpaceTheme', 'Steam', 'SpaceTheme for Steam', 'Dark and modular.', ['dark', 'modular'], 525560, null, 'aaa111', '2026-11-26T10:00:00Z'),
+  listing('inkwell', 'Paper', 'Paper', 'A light theme like a notebook.', ['light', 'minimal'], 1200, '1.1', 'bbb222', '2026-11-29T10:00:00Z'),
+  listing('nova', 'Nebula-Glass', 'Nebula Glass', 'Frosted glass over a deep violet sky.', ['dark', 'glass'], 34100, '2.4', 'ccc333', '2026-10-02T10:00:00Z'),
+]));
+
 // A newer "release", as GitHub would describe it, so the update UI shows.
 const feed = join(home, 'latest-release.json');
 writeFileSync(feed, JSON.stringify({
@@ -71,7 +96,7 @@ writeFileSync(feed, JSON.stringify({
 }));
 
 // 4. The real daemon.
-const daemon = spawn(bin, ['--color', 'never', '--endpoint', `127.0.0.1:${cdpPort}`, 'run', '--panel'], { env: { ...process.env, STELLAR_HOME: home, STELLAR_UPDATE_FEED: feed } });
+const daemon = spawn(bin, ['--color', 'never', '--endpoint', `127.0.0.1:${cdpPort}`, 'run', '--panel'], { env: { ...process.env, STELLAR_HOME: home, STELLAR_UPDATE_FEED: feed, STELLAR_WORKSHOP_FEED: workshopFeed } });
 const url = await new Promise((resolve, reject) => {
   let buf = '';
   const t = setTimeout(() => reject(new Error('daemon did not print a panel URL:\n' + buf)), 20000);
@@ -136,7 +161,7 @@ try {
   await page.mouse.move(720, 890);
   await page.screenshot({ path: join(out, 'overview.png') });
 
-  for (const r of ['library', 'trust', 'activity', 'system', 'overview']) {
+  for (const r of ['library', 'workshop', 'trust', 'activity', 'system', 'overview']) {
     await page.click(`.nav a[data-route="${r}"]`);
     await page.waitForFunction((r) => !document.querySelector(`[data-view="${r}"]`).hidden && document.querySelector(`.nav a[data-route="${r}"]`).getAttribute('aria-current') === 'page', r);
   }
@@ -166,7 +191,94 @@ try {
   await page.waitForSelector('.featured-card [data-featured="aika"]', { timeout: 5000 });
   const getAika = (await page.locator('.featured-card [data-featured="aika"]').innerText()).trim();
   const links = await page.locator('.featured a[href]').evaluateAll((as) => as.map((a) => a.href));
-  check(getAika === 'Get Aika' && links.includes('https://github.com/hatewxb/Aika') && links.some((h) => h.startsWith('https://steambrew.app')) && links.some((h) => h.endsWith('MILLENNIUM-THEMES.md')), `library: ready-made themes offer Aika, Millennium's gallery and the guide (${getAika})`);
+  check(getAika === 'Get Aika' && links.includes('https://github.com/hatewxb/Aika') && links.some((h) => h.endsWith('#/workshop')) && links.some((h) => h.endsWith('MILLENNIUM-THEMES.md')), `library: ready-made themes offer Aika, the Workshop and the guide (${getAika})`);
+
+  // ── Workshop: Millennium's catalogue ──
+  await page.click('.nav a[data-route="workshop"]');
+  await page.waitForSelector('#ws-grid .ws-card', { timeout: 15000 });
+  check((await page.textContent('#ws-count')) === '3 of 3 themes', `workshop: lists the catalogue (${await page.textContent('#ws-count')})`);
+  const order = await page.locator('#ws-grid .ws-name').allInnerTexts();
+  check(order.join(',') === 'SpaceTheme for Steam,Nebula Glass,Paper', `workshop: most installed first (${order})`);
+  check((await page.textContent('#ws-badge')) === '1', 'workshop: the rail shows one theme update waiting');
+  const paperCard = page.locator('.ws-card[data-key="inkwell/Paper"]');
+  check((await paperCard.locator('.ws-badge').innerText()).toLowerCase() === 'update' && await paperCard.getByRole('button', { name: 'Update' }).isVisible(), 'workshop: an installed theme with a newer version offers Update');
+  check((await page.locator('.ws-card[data-key="SpaceTheme/Steam"] .ws-badge').innerText()).toLowerCase() === 'installed', 'workshop: a theme already in the library is marked installed');
+  await page.fill('#ws-q', 'violet');
+  await page.waitForFunction(() => document.querySelectorAll('#ws-grid .ws-card').length === 1);
+  check(await page.evaluate(() => document.activeElement?.id === 'ws-q'), 'workshop: search narrows the grid and keeps the cursor in the box');
+  await page.fill('#ws-q', 'zzz-nothing');
+  await page.waitForSelector('.ws-empty');
+  check((await page.locator('.ws-empty').innerText()).includes('No themes match'), 'workshop: says when nothing matches');
+  await page.locator('.ws-empty').getByRole('button', { name: 'Clear search' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#ws-grid .ws-card').length === 3);
+  await page.getByRole('button', { name: /^Updates/ }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#ws-grid .ws-card').length === 1);
+  check(true, 'workshop: the Updates filter shows only themes with updates');
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#ws-grid .ws-card').length === 3);
+  await page.mouse.move(720, 890);
+  await page.screenshot({ path: join(out, 'workshop.png') });
+  // Details: links to the source, and Install. Downloads are stubbed: the
+  // check never reaches GitHub.
+  await page.route('**/api/workshop/*/*/install', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"version":"2.4","folder":"Nebula-Glass"}' }));
+  await page.locator('.ws-card[data-key="nova/Nebula-Glass"] .ws-open').click();
+  await page.waitForSelector('.modal-wide #modal-title');
+  const detail = await page.evaluate(() => ({
+    title: document.querySelector('#modal-title').textContent,
+    links: [...document.querySelectorAll('.modal .ws-links a')].map((a) => a.href),
+    facts: document.querySelector('.modal .ws-facts').textContent,
+    primary: document.querySelector('.modal [data-ws-action]')?.textContent,
+  }));
+  check(detail.title === 'Nebula Glass' && detail.links[0] === 'https://github.com/nova/Nebula-Glass' && detail.links.some((l) => l.startsWith('https://steambrew.app/theme/')), `workshop: details link to the source code (${detail.links})`);
+  check(detail.facts.includes('34,100') && detail.facts.includes('v2.4') && detail.primary === 'Install to Stellar', `workshop: details show installs and version, with Install (${detail.facts})`);
+  await page.screenshot({ path: join(out, 'workshop-detail.png') });
+  await page.locator('.modal [data-ws-action="install"]').click();
+  const installed = await page.locator('.toast', { hasText: 'Nebula Glass' }).last().innerText({ timeout: 5000 }).catch(() => '');
+  check(installed.includes('is installed'), `workshop: Install downloads it and says so (${installed})`);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('#scrim').hidden);
+  await page.unroute('**/api/workshop/*/*/install');
+
+  // ── Library: Update and Settings on a Workshop theme ──
+  await page.click('.nav a[data-route="library"]');
+  const paper = page.locator('.pkg[data-id="theme:paper"]');
+  await paper.waitFor();
+  check(await paper.locator('[data-update]').isVisible(), 'library: a theme with a Workshop update shows Update');
+  await paper.locator('[data-settings]').click();
+  await page.waitForSelector('.modal .opt-row');
+  const opts = await page.evaluate(() => ({
+    title: document.querySelector('#modal-title').textContent,
+    tabs: [...document.querySelectorAll('.modal .opt-tab-title')].map((t) => t.textContent),
+    desc: document.querySelector('.modal .opt-text p').textContent,
+    slider: document.querySelector('.modal input[type=range]')?.value,
+  }));
+  check(opts.title === 'Paper' && opts.tabs.join() === 'Colours,Layout' && opts.slider === '6', `settings: grouped by the theme's tabs, sliders at their default (${opts.tabs})`);
+  check(opts.desc === 'The colour of links. Default: Blue', `settings: theme markup shows as plain text (${opts.desc})`);
+  await page.locator('.modal .opt-seg button', { hasText: 'Red' }).click();
+  let chosen = false;
+  for (let i = 0; i < 40 && !chosen; i++) {
+    chosen = /Accent = "Red"/.test(readFileSync(join(home, 'config.toml'), 'utf8'));
+    if (!chosen) await page.waitForTimeout(100);
+  }
+  check(chosen, 'settings: a choice is saved to config.toml');
+  await page.keyboard.press('ArrowRight');
+  let arrowed = false;
+  for (let i = 0; i < 40 && !arrowed; i++) {
+    arrowed = /Accent = "Green"/.test(readFileSync(join(home, 'config.toml'), 'utf8'));
+    if (!arrowed) await page.waitForTimeout(100);
+  }
+  check(arrowed && await page.evaluate(() => document.activeElement?.getAttribute('aria-checked') === 'true' && document.activeElement.textContent === 'Green'), 'settings: arrow keys move through a choice, as a radio group');
+  await page.screenshot({ path: join(out, 'theme-settings.png') });
+  await page.waitForFunction(() => /Reset 1/.test(document.querySelector('.modal .actions .btn-ghost').textContent), null, { timeout: 5000 }).catch(() => {});
+  await page.locator('.modal .actions .btn-ghost').click();
+  let reset = false;
+  for (let i = 0; i < 40 && !reset; i++) {
+    reset = !/Accent/.test(readFileSync(join(home, 'config.toml'), 'utf8'));
+    if (!reset) await page.waitForTimeout(100);
+  }
+  check(reset, 'settings: Reset puts the theme back to its defaults');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.waitForFunction(() => document.querySelector('#scrim').hidden);
 
   // Library → Open themes folder, then a theme dragged into it shows up on its own.
   await page.click('.nav a[data-route="library"]');
@@ -231,7 +343,6 @@ try {
   check(/INSTALLED\s*v\d+\./i.test(text) && text.includes('v9.9.0 · new') && text.includes('Check for updates when Stellar starts'), 'system: Updates shows installed and latest versions');
   await upd.locator('.switch').click();
   await page.waitForFunction(() => document.querySelector('[data-view="system"] [aria-labelledby="auto-update-label"]').getAttribute('aria-checked') === 'false');
-  const { readFileSync } = await import('node:fs');
   // The switch flips at once; the save lands a moment later.
   let saved = false;
   for (let i = 0; i < 40 && !saved; i++) {

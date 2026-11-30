@@ -503,13 +503,16 @@ pub fn patch_loader_js(
   }};
   // After every element that isn't Stellar's: other Stellar styles keep
   // themselves last the same way, and each lets the other's stay there.
+  // Only stylesheets count: moving a link makes the browser apply it again,
+  // so scripts a page adds to <head> leave the links where they are.
   const ours = (el) => el.hasAttribute('data-stellar');
+  const sheet = (el) => el.tagName === 'STYLE' || (el.tagName === 'LINK' && /\bstylesheet\b/i.test(el.rel));
   const last = () => {{
     const head = document.head;
     if (!head || !links.length) return;
     const kids = [...head.children];
     let foreign = -1;
-    kids.forEach((el, i) => {{ if (!ours(el)) foreign = i; }});
+    kids.forEach((el, i) => {{ if (!ours(el) && sheet(el)) foreign = i; }});
     if (links.every((el) => el.parentNode === head && kids.indexOf(el) > foreign)) return;
     for (const el of links) head.appendChild(el);
   }};

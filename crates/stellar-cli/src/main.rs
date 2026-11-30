@@ -8,6 +8,7 @@ mod startup;
 mod steam;
 mod ui;
 mod update;
+mod workshop;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -156,6 +157,18 @@ pub enum Command {
     /// Download a featured Millennium theme from its author's GitHub and add
     /// it to your themes (leave the name out to see which there are).
     Get { name: Option<String> },
+    /// Search Millennium's theme catalogue (the Workshop), or install one
+    /// from it: `stellar workshop dark`, `stellar workshop --install owner/repo`.
+    Workshop {
+        /// Words to search names, authors, tags and descriptions for.
+        query: Vec<String>,
+        /// Install (or update) this catalogue theme, as `owner/repo`.
+        #[arg(long)]
+        install: Option<String>,
+        /// Fetch the catalogue again instead of using the cached copy.
+        #[arg(long)]
+        refresh: bool,
+    },
     /// Stop a running Stellar: it removes everything it injected, then exits.
     Stop,
     /// Let Steam start with debugging on by itself, without the launch flag

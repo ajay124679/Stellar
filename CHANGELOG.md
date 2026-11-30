@@ -3,6 +3,59 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0]
+
+A Workshop for Millennium's themes, theme settings, and faster Store and Community pages.
+
+### Added
+
+- **Workshop.** A new page in the panel (and `stellar workshop [search]`) lists every theme
+  in Millennium's catalogue: preview, author, description, tags, install count, version,
+  last change, and links to its source code, its steambrew.app page and its support Discord.
+  Search by name, author or tag, sort by popularity, last update or name, and filter to
+  installed themes or ones with updates. **Install to Stellar** (or
+  `stellar workshop --install owner/repo`) downloads a theme from its author's GitHub
+  repository, the exact commit the catalogue lists, into your themes folder; **Switch on**
+  turns it on. The catalogue comes from steambrew.app, or Millennium's theme list on GitHub
+  when that's unreachable, and is kept for six hours. Previews are fetched by Stellar (only
+  addresses the catalogue names, only real images) and cached, so the panel itself still
+  loads nothing from the internet.
+- **Theme updates.** When a theme's author publishes a new version, **Update** shows on the
+  theme in the Workshop and in the Library, and the Workshop icon counts the updates
+  waiting. Updating keeps the old copy in `backups/` and keeps your settings. Themes you
+  installed by hand are recognised from the `github` entry in their `skin.json`.
+- **Theme settings.** A Millennium theme's own options (its `skin.json` `Conditions`) open
+  from **Library → Settings**: choices as buttons or a list, sliders for CSS variables,
+  grouped by the theme's tabs and sections, with a mark on what you changed and **Reset to
+  defaults**. Steam restyles as you change them. Choices are saved in `config.toml` under
+  `[theme-options]`; only values the theme offers are accepted.
+
+### Changed
+
+- **FACEIT Stats 0.9.0 needs no API key.** On every Community profile it shows one-click
+  links to the player's CS2 stats on csstats.gg and Leetify. (Both sites block programs
+  from reading their pages, so Stellar links to them rather than scraping them.) Your own
+  FACEIT key is optional and adds the FACEIT level, Elo and recent results on the profile.
+- **Library → Ready-made themes** links to the Workshop instead of steambrew.app.
+
+### Fixed
+
+- **Store and Community pages load faster with a theme on.** Stellar keeps its styles after
+  the page's own, and it used to move them back to the end every time a page added anything
+  to `<head>`. Moving a `<style>` makes the browser parse it again, and the Store adds
+  dozens of scripts while it loads. In a test page that adds 150 scripts under a 600 KB
+  theme, that was 2.2 seconds of extra work; it's now under 0.1. Styles only move when
+  another stylesheet lands after them.
+- **FACEIT Stats only appeared on the first profile you opened.** Plugins ran when a page
+  started, before it had a body, so opening another profile showed nothing. They now run
+  once the page's document is ready, and a page that reloads gets everything it's missing.
+- **A plugin could get stuck after you moved between pages quickly.** If a page navigated
+  while Stellar was answering a plugin, Stellar took the old document vanishing for the
+  window closing and stopped looking after that window, so the plugin's answer never came
+  (FACEIT Stats stayed on "Loading…"). A document going away is now treated as part of
+  navigating. FACEIT Stats also shows its csstats.gg and Leetify links before anything
+  else loads.
+
 ## [1.1.0]
 
 Stellar's themes are Millennium themes now.

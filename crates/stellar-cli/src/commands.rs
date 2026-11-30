@@ -65,6 +65,11 @@ pub async fn dispatch(cli: Cli) -> Result {
         Command::SteamReady { switch } => steam_ready(*switch).await,
         Command::Startup { switch } => startup(*switch),
         Command::Get { name } => get(&paths, name.as_deref()),
+        Command::Workshop {
+            query,
+            install,
+            refresh,
+        } => workshop(&paths, query, install.as_deref(), *refresh),
     }
 }
 
@@ -168,6 +173,78 @@ fn startup(switch: Option<Switch>) -> Result {
             );
         }
     }
+    Ok(())
+}
+
+fn workshop(paths: &Paths, query: &[String], install: Option<&str>, refresh: bool) -> Result {
+    use crate::workshop;
+    paths.ensure().map_err(|e| e.to_string())?;
+    if let Some(which) = install {
+        let (owner, repo) = which
+            .split_once('/')
+            .ok_or("give the theme as owner/repo, as `stellar workshop` lists it")?;
+        println!("Downloading {owner}/{repo} from GitHub ...");
+        let got = workshop::install(paths, owner, repo)?;
+        println!(
+            "{} installed in {}{}",
+            ui::paint(AURORA, "✓"),
+            got.dir.display(),
+            if got.version.is_empty() {
+                String::new()
+            } else {
+                format!(" (v{})", got.version)
+            }
+        );
+        if let Some(b) = got.backup {
+            println!("  the copy it replaced is kept in {}", b.display());
+        }
+        println!("  switch it on in the Library, or with `stellar enable`");
+        return Ok(());
+    }
+    let cat = workshop::catalogue(paths, refresh)?;
+    let here = workshop::installed(paths);
+    let words: Vec<String> = query.iter().map(|w| w.to_lowercase()).collect();
+    let hits: Vec<_> = cat
+        .themes
+        .iter()
+        .filter(|e| {
+            let hay = format!(
+                "{} {} {} {} {}",
+                e.name,
+                e.author,
+                e.repo,
+                e.description,
+                e.tags.join(" ")
+            )
+            .to_lowercase();
+            words.iter().all(|w| hay.contains(w.as_str()))
+        })
+        .collect();
+    println!(
+        "{} of {} Millennium themes (from {}):",
+        hits.len(),
+        cat.themes.len(),
+        cat.source
+    );
+    for e in hits {
+        let state = match here.get(&e.key().to_lowercase()) {
+            Some(i) if workshop::has_update(e, i) => ui::paint(EMBER, "update available"),
+            Some(_) => ui::paint(AURORA, "installed"),
+            None => String::new(),
+        };
+        println!(
+            "  {}  {} {} {}",
+            ui::paint(ICE, &e.name),
+            ui::paint(HAZE, format!("by {}", e.author)),
+            ui::paint(MIST, e.key()),
+            state
+        );
+        if !e.description.is_empty() {
+            let d: String = e.description.chars().take(110).collect();
+            println!("      {d}");
+        }
+    }
+    println!("Install one: stellar workshop --install owner/repo");
     Ok(())
 }
 

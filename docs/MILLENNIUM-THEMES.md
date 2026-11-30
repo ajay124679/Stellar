@@ -13,7 +13,43 @@ Two themes are ready out of the box:
   The installer gets it for you the first time. Aika isn't licensed for redistribution, so
   Stellar never ships a copy; it fetches the author's own release, as you would by hand.
 
-Every other Millennium theme installs by hand, in the five steps below.
+## The easy way: the Workshop
+
+Every theme in Millennium's catalogue is in Stellar's **Workshop** (the grid icon in the
+panel's rail):
+
+1. **Search** by name, author or tag, or click a tag (`dark`, `minimal`, `glass`…). Sort by
+   **Popular**, **Updated** or **A–Z**.
+2. Click a theme for its preview, description, install count, last change and a
+   **Source code** link to its GitHub repository.
+3. Click **Install to Stellar**. Stellar downloads the theme from its author's GitHub
+   repository (the exact version Millennium's catalogue lists) into your themes folder.
+4. Click **Switch on**. If the theme has settings, **Settings** opens them.
+
+From a terminal:
+
+```bash
+stellar workshop glass
+```
+
+```bash
+stellar workshop --install owner/repo
+```
+
+The catalogue comes from [steambrew.app](https://steambrew.app/themes), Millennium's theme
+store, or from Millennium's theme list on GitHub when steambrew.app can't be reached. Stellar
+keeps a copy for six hours (**Refresh** fetches it again) and shows previews through itself,
+so the panel never loads anything from the internet directly. It only ever downloads a
+theme from the GitHub repository the catalogue names for it, and never runs anything
+while installing: the theme's scripts still wait for **Allow scripts**.
+
+Themes are made by their authors, not by Stellar or Millennium. Have a look at the source
+before you allow a theme's scripts.
+
+## By hand
+
+A theme from anywhere else (a fork, a theme still in development, one you made) installs in
+the five steps below.
 
 ## 1. Find a theme
 
@@ -67,9 +103,28 @@ Millennium, so only allow scripts from themes you trust.
 
 ## Updating a theme
 
-Download the new version and drag its folder in again, replacing the old one. For Aika,
-click **Update Aika** in the Library (or run `stellar get aika` again); the copy it replaces
-is kept in `backups/`.
+When the author of a theme in the Workshop publishes a new version, an **Update** button
+shows on the theme in the Workshop and in the Library, and the Workshop icon counts the
+updates waiting. Click it and Stellar replaces the theme with the new version; the copy it
+replaces is kept in `backups/`, and your settings for it stay as they were. A theme you
+installed by hand is recognised too, from the `github` entry in its `skin.json`.
+
+For a theme from elsewhere, download the new version and drag its folder in again,
+replacing the old one. For Aika, **Update Aika** in the Library (or `stellar get aika`)
+works as well.
+
+## Theme settings
+
+Many themes have options: where the top bar sits, colours, corner sizes, which parts of
+Steam to hide. **Library → Settings** on a theme lists them, grouped by the theme's own tabs
+and sections:
+
+* **Choices** are buttons (or a list, when there are many).
+* **Sliders** set a CSS variable the theme reads.
+* A dot marks a setting you've changed; **Reset to defaults** undoes them all.
+
+Steam restyles as you change them, with no restart. Your choices are saved in `config.toml`
+under `[theme-options]`, and only values the theme itself offers are accepted.
 
 ## What works
 
@@ -81,13 +136,12 @@ Stellar reads a theme's `skin.json` the way Millennium does:
 | `UseDefaultPatches` | ✅ Millennium's default patches (`libraryroot.custom.css`, `friends.custom.css`, …) |
 | `RootColors` | ✅ |
 | `Steam-WebKit` (Store and Community pages) | ✅ |
-| `Conditions` (theme options) | ✅ At their defaults; slider options become CSS variables |
+| `Conditions` (theme options) | ✅ In **Library → Settings**, applied live; slider options become CSS variables |
 | Theme scripts (`TargetJs`) | ✅ Once you click **Allow scripts** |
 | Files at `https://millennium.host/v1/themes/…` (fonts, images, imports) | ✅ Stellar serves them from the theme's folder |
 | Readable class names (`.BottomBar`, `.TitleBarControls`) on Steam builds that only ship generated ones | ✅ Stellar adds them while the theme is on |
 | The in-game overlay | ❌ Stellar never touches the overlay |
 | Millennium *plugins* (Lua/Python backends) | ❌ They need Millennium itself |
-| An options menu to change a theme's settings | ❌ Not yet: options stay at their defaults |
 
 ## If something looks wrong
 

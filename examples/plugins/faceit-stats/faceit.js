@@ -1,10 +1,15 @@
 // FACEIT Stats: a Stellar example plugin.
 //
-// On a Steam Community profile, a card with the player's FACEIT CS2 level,
-// Elo and lifetime stats. Everything comes from FACEIT's official Data API
-// (open.faceit.com) with *your own* API key, requested through
-// `stellar.net.get`, which Stellar makes for the plugin: no Steam cookies
-// are ever sent, and FACEIT never sees which page you're on.
+// On a Steam Community profile, a card linking straight to the player's
+// csstats.gg and Leetify pages: no key, nothing to set up. Those sites sit
+// behind Cloudflare's bot check, so no program can read them directly; the
+// links open them in Steam's own browser, where they work as usual.
+//
+// Optionally, with your own free FACEIT API key, the card also shows the
+// player's FACEIT level, Elo and lifetime stats, from FACEIT's official Data
+// API (open.faceit.com) through `stellar.net.get`, which Stellar makes for
+// the plugin: no Steam cookies are ever sent, and FACEIT never sees which
+// page you're on.
 //
 // The profile's SteamID is read from the page you're already looking at
 // (the URL, or the profile data Steam puts in it). The plugin makes no
@@ -94,9 +99,14 @@ function start(steamId) {
       button.save:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
       a.help { color: #66c0f4; }
       .err { color: #ff8f8f; }
+      .links { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+      a.out { color: #fff; text-decoration: none; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 3px; background: rgb(255 255 255 / 0.08); border: 1px solid rgb(255 255 255 / 0.12); }
+      a.out:hover, a.out:focus-visible { background: rgb(255 85 0 / 0.25); border-color: rgb(255 85 0 / 0.6); }
+      button.linkish { all: unset; cursor: pointer; color: #66c0f4; font-size: 11px; }
+      button.linkish:hover, button.linkish:focus-visible { color: #fff; text-decoration: underline; }
     </style>
     <section class="card" aria-label="FACEIT statistics">
-      <header><span class="brand">FACEIT</span><button type="button" class="gear" title="FACEIT API key" aria-label="Change FACEIT API key">⚙</button></header>
+      <header><span class="brand">CS2 STATS</span><button type="button" class="gear" title="FACEIT API key" aria-label="Change FACEIT API key">⚙</button></header>
       <div class="body" aria-live="polite"></div>
     </section>`;
   const body = root.querySelector('.body');
@@ -131,7 +141,7 @@ function start(steamId) {
     const save = el('button', { type: 'submit', class: 'save' }, 'Save');
     const status = el('p', { class: 'note' }, message || '');
     const form = el('form', {},
-      note('Add your FACEIT API key to see stats. It\'s free: sign in at '),
+      note('Optional: a FACEIT API key shows the player\'s FACEIT level, Elo and stats right here. It\'s free: sign in at '),
       el('p', { class: 'note' }, el('a', { class: 'help', href: 'https://developers.faceit.com/', target: '_blank', rel: 'noopener' }, 'developers.faceit.com'), ', create an app, then copy its Server-side API key.'),
       el('div', { class: 'row' }, input, save),
       status);
@@ -187,13 +197,30 @@ function start(steamId) {
     };
   }
 
+  // Where this player's stats live, one click away, no key needed. They
+  // open in Steam's own browser, where those sites work as usual.
+  function links() {
+    const link = (label, href) => el('a', { class: 'out', href, target: '_blank', rel: 'noopener' }, label + ' ↗');
+    return el('div', { class: 'links' },
+      link('csstats.gg', `https://csstats.gg/player/${steamId}`),
+      link('Leetify', `https://leetify.com/app/profile/${steamId}`));
+  }
+
   async function load(fresh = false) {
+    // The links need nothing but the profile, so they show at once; FACEIT's
+    // numbers (with a key) follow.
+    if (!fresh) show(links(), note('Loading…', 'muted'));
     const key = await stellar.storage.get('apiKey');
-    if (!key) return showKeyForm();
+    if (!key) {
+      // No key: the stats sites, and the key as an option, not a gate.
+      const more = el('button', { type: 'button', class: 'linkish' }, 'Show FACEIT level and Elo here');
+      more.addEventListener('click', () => showKeyForm());
+      return show(links(), el('div', { class: 'muted' }, more));
+    }
     const cache = (await stellar.storage.get('cache')) || {};
     const hit = cache[steamId];
     if (!fresh && hit && Date.now() - hit.at < CACHE_MINUTES * 60_000) return render(hit.data, hit.at);
-    show(note('Loading…', 'muted'));
+    show(links(), note('Loading FACEIT…', 'muted'));
     try {
       const data = await fetchStats(key);
       const at = Date.now();
@@ -206,7 +233,7 @@ function start(steamId) {
       if (e.status === 401 || e.status === 403) return showKeyForm(e.message + ' Check it and save it again.');
       const retry = el('button', { type: 'button', class: 'save' }, 'Try again');
       retry.addEventListener('click', () => load(true));
-      show(note(e instanceof ApiError ? e.message : 'Couldn\'t reach FACEIT.', 'note err'), el('div', { class: 'muted' }, retry));
+      show(note(e instanceof ApiError ? e.message : 'Couldn\'t reach FACEIT.', 'note err'), el('div', { class: 'muted' }, retry), links());
     }
   }
 
@@ -215,7 +242,7 @@ function start(steamId) {
   const num = (v) => (v == null || v === '' ? '–' : Number(v).toLocaleString());
 
   function render({ player, stats }, at) {
-    if (!player) return show(note('No FACEIT CS2 account is linked to this Steam profile.'));
+    if (!player) return show(note('No FACEIT CS2 account is linked to this Steam profile.'), links());
     const cs2 = (player.games && player.games.cs2) || {};
     const level = Number(cs2.skill_level) || 0;
     const life = (stats && stats.lifetime) || {};
@@ -246,7 +273,7 @@ function start(steamId) {
 
     const mins = Math.max(0, Math.round((Date.now() - at) / 60_000));
     const when = el('div', { class: 'muted' }, `Data from FACEIT · ${mins < 1 ? 'just now' : `${mins} min ago`}`);
-    show(who, grid, recent, when);
+    show(who, grid, recent, links(), when);
   }
 
   load();

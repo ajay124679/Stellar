@@ -36,6 +36,9 @@ pub(crate) enum PageCmd {
         expression: String,
         reply: oneshot::Sender<Result<Value, CoreError>>,
     },
+    /// The page finished parsing a new document: put back anything that
+    /// missed it.
+    Loaded,
     /// Remove everything we injected, then exit.
     Unload(oneshot::Sender<()>),
 }
@@ -232,6 +235,9 @@ impl PageWorker {
                         self.reconcile(&desired).await?;
                     }
                 }
+                PageCmd::Loaded => {
+                    self.refresh_document(&desired).await?;
+                }
                 PageCmd::Evaluate {
                     realm,
                     expression,
@@ -241,7 +247,9 @@ impl PageWorker {
                         Realm::World(w) => self.eval_raw(&w, &expression).await,
                         Realm::Context(id) => self.eval_in(id, &expression).await,
                     };
-                    let gone = matches!(&r, Err(CoreError::Cdp(e)) if e.is_target_gone() || e.is_disconnect());
+                    // A reply to a document that has since gone is dropped;
+                    // only a closed window or a lost connection ends us.
+                    let gone = matches!(&r, Err(CoreError::Cdp(e)) if (e.is_target_gone() && !e.is_context_gone()) || e.is_disconnect());
                     let _ = reply.send(r);
                     if gone {
                         return Ok(());
@@ -321,6 +329,83 @@ impl PageWorker {
             applied,
             error: last_error,
         });
+        Ok(())
+    }
+
+    /// After a new document loaded: put back what missed it. An apply can
+    /// race a navigation (it lands on the page being left, and the new page
+    /// started before the add-script registration), so ask the page which
+    /// of our items it lacks, and send only those again. Re-applying is
+    /// harmless: scripts run once per document, styles reuse their element.
+    async fn refresh_document(&mut self, desired: &[InjectionSet]) -> Result<(), CdpError> {
+        let (kind, title, url) = (self.kind, self.info.title.clone(), self.info.url.clone());
+        let mut by_world: Vec<(World, Vec<(String, &Injection)>)> = Vec::new();
+        for set in desired
+            .iter()
+            .filter(|s| self.applied.contains_key(&s.id) && s.matcher.matches(kind, &title, &url))
+        {
+            let (items, _) = effective(set, kind, &title, &url);
+            for item in items {
+                let world = match item {
+                    Injection::Style { .. } => World::Isolated(STYLE_WORLD.into()),
+                    Injection::Script { world, .. } => world.clone(),
+                    Injection::Binding { .. } => continue,
+                };
+                let key = inject::dom_key(&set.id, item.key());
+                match by_world.iter_mut().find(|(w, _)| *w == world) {
+                    Some((_, v)) => v.push((key, item)),
+                    None => by_world.push((world, vec![(key, item)])),
+                }
+            }
+        }
+        for (world, items) in by_world {
+            let want: Vec<(&str, &str)> = items
+                .iter()
+                .map(|(k, i)| {
+                    (
+                        k.as_str(),
+                        if matches!(i, Injection::Style { .. }) {
+                            "style"
+                        } else {
+                            "script"
+                        },
+                    )
+                })
+                .collect();
+            let check = format!(
+                "(() => {{ const done = globalThis.__stellarScripts; return {}.filter(([k, t]) => t === 'style' ? !document.querySelector('style[data-stellar=\"' + CSS.escape(k) + '\"]') : !(done && done.has(k))).map(([k]) => k); }})()",
+                serde_json::to_string(&want).unwrap_or_else(|_| "[]".into())
+            );
+            // Only a closed page or a lost connection ends the worker: the
+            // document may already be giving way to the next one, which
+            // gets its own refresh.
+            let missing: Vec<String> = match self.eval_raw(&world, &check).await {
+                Ok(v) => serde_json::from_value(v).unwrap_or_default(),
+                Err(CoreError::Cdp(e))
+                    if e.is_disconnect() || (e.is_target_gone() && !e.is_context_gone()) =>
+                {
+                    return Err(e);
+                }
+                Err(_) => continue,
+            };
+            for (key, item) in items.iter().filter(|(k, _)| missing.contains(k)) {
+                let source = match item {
+                    Injection::Style { css, .. } => inject::style_apply_js(key, css),
+                    Injection::Script { source, .. } => inject::script_wrap_js(key, source),
+                    Injection::Binding { .. } => continue,
+                };
+                tracing::debug!(%key, target = %self.info.title, "re-applied after a navigation");
+                match self.eval_raw(&world, &source).await {
+                    Err(CoreError::Cdp(e))
+                        if e.is_disconnect() || (e.is_target_gone() && !e.is_context_gone()) =>
+                    {
+                        return Err(e);
+                    }
+                    Err(e) => tracing::debug!(%key, %e, "re-apply didn't land"),
+                    Ok(_) => {}
+                }
+            }
+        }
         Ok(())
     }
 
@@ -429,6 +514,11 @@ impl PageWorker {
             .await?;
         // And now for the document that is already loaded.
         match self.eval_raw(&world, &source).await {
+            // The document is giving way to the next, which the registration
+            // above already covers.
+            Err(CoreError::Cdp(c)) if c.is_context_gone() => {
+                tracing::debug!(%key, "document changed while applying");
+            }
             Err(CoreError::Cdp(c)) => return Err(c),
             Err(other) => tracing::warn!(%key, %other, "current-document apply threw"),
             Ok(_) => {}
@@ -477,6 +567,7 @@ impl PageWorker {
             && let Err(CoreError::Cdp(e)) = self
                 .eval_raw(&item.world, &inject::style_remove_js(&item.key))
                 .await
+            && !e.is_context_gone()
         {
             return Err(e);
         }
@@ -494,6 +585,7 @@ impl PageWorker {
             // never collides with earlier evaluations in the same world.
             let wrapped = format!("(() => {{\n{source}\n}})()");
             match self.eval_raw(world, &wrapped).await {
+                Err(CoreError::Cdp(e)) if e.is_context_gone() => {}
                 Err(CoreError::Cdp(e)) => return Err(e),
                 Err(e) => tracing::warn!(set = %id, %e, "teardown threw"),
                 Ok(_) => {}

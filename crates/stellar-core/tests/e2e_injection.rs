@@ -282,3 +282,57 @@ async fn url_targeted_sets_follow_in_page_route_changes() {
     assert_eq!(sup.status().page(&id).unwrap().kind, PageKind::MainWindow);
     sup.shutdown().await;
 }
+
+/// Stellar's styles stay after the page's own stylesheets, so they win ties,
+/// but they don't move for every script a page adds to `<head>`: moving a
+/// `<style>` makes the browser parse it again, and Steam's store adds dozens
+/// of scripts while it loads.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn styles_stay_last_without_moving_for_scripts() {
+    let chrome = require_chrome!();
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, common::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_lib, lib) = common::open_page(&test, &fixtures.url("/library")).await;
+    let sup = supervisor(&browser, &fixtures);
+    sup.set_layer(
+        "poc",
+        vec![InjectionSet::css(
+            "poc:frost",
+            TargetMatcher::Kinds(vec![PageKind::MainWindow]),
+            frost_css(11, 16, 32),
+        )],
+    );
+    applied(&sup, "poc:frost").await;
+    common::eventually(&lib, BG, json!("rgb(11, 16, 32)")).await;
+
+    // Count how often the style is put back into <head>.
+    common::eval(
+        &lib,
+        "(() => { window.__moves = 0; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.dataset && n.dataset.stellar) window.__moves++; }).observe(document.head, { childList: true }); return true; })()",
+    )
+    .await;
+    common::eval(
+        &lib,
+        "(() => { for (let i = 0; i < 40; i++) document.head.appendChild(Object.assign(document.createElement('script'), { type: 'text/x-none' })); return true; })()",
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(common::eval(&lib, "window.__moves").await, json!(0));
+
+    // A stylesheet of the page's own, added later, still lands before ours.
+    common::eval(
+        &lib,
+        "(() => { const s = document.createElement('style'); s.textContent = 'body { background: rgb(200, 0, 0) !important; }'; document.head.appendChild(s); return true; })()",
+    )
+    .await;
+    common::eventually(&lib, BG, json!("rgb(11, 16, 32)")).await;
+    common::eventually(
+        &lib,
+        "document.head.lastElementChild.getAttribute('data-stellar') !== null",
+        json!(true),
+    )
+    .await;
+    assert_eq!(common::eval(&lib, "window.__moves").await, json!(1));
+    sup.shutdown().await;
+}

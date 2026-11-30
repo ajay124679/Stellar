@@ -424,17 +424,42 @@ async fn faceit_stats_on_a_community_profile() {
         .await
         .unwrap();
 
-    // No key yet: the card asks for one, and nothing is requested.
+    // No key needed: the card links to this player's stats sites, and
+    // nothing is requested.
     let card =
         "document.querySelector('.profile_rightcol > [data-stellar-plugin=\"faceit-stats\"]')";
     let sr = format!("{card}.shadowRoot");
     kit::eventually(
         &page,
-        &format!("!!({card} && {sr}.querySelector('input[type=password]'))"),
+        &format!("{card} ? [...{sr}.querySelectorAll('a.out')].map((a) => a.href) : null"),
+        json!([
+            "https://csstats.gg/player/76561198000000001",
+            "https://leetify.com/app/profile/76561198000000001"
+        ]),
+    )
+    .await;
+    assert_eq!(
+        kit::eval(
+            &page,
+            &format!("!!{sr}.querySelector('input[type=password]')")
+        )
+        .await,
+        json!(false),
+        "no key form until asked for"
+    );
+    assert!(seen.lock().unwrap().is_empty());
+    // The key is optional, one click away.
+    kit::eval(
+        &page,
+        &format!("{sr}.querySelector('button.linkish').click(); true"),
+    )
+    .await;
+    kit::eventually(
+        &page,
+        &format!("!!{sr}.querySelector('input[type=password]')"),
         json!(true),
     )
     .await;
-    assert!(seen.lock().unwrap().is_empty());
 
     // A malformed key is refused in the card; a real-looking one is saved and used.
     let submit = |key: &str| {
@@ -530,5 +555,177 @@ async fn faceit_stats_on_a_community_profile() {
             json!(0)
         );
     }
+    host.shutdown().await;
+}
+
+/// Steam loads each Community page anew. FACEIT Stats must come back on
+/// every profile, straight from one to the next, by ID or custom URL, not
+/// only on the first (plugins once ran before the page had any content).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn faceit_stats_on_every_profile_you_open() {
+    let _serial = SERIAL.lock().await;
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    copy_dir(
+        &examples().join("plugins/faceit-stats"),
+        &paths.home.join("plugins/faceit-stats"),
+    );
+    let mut cfg = Config {
+        enabled: vec!["plugin:faceit-stats".into()],
+        ..Config::default()
+    };
+    cfg.grant("plugin:faceit-stats", Permission::Web);
+    cfg.save(&paths.config_file()).unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_a, page) = kit::open_page(&test, &fixtures.url("/library")).await;
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: stellar_core::SteamProfile::default(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+        http: None,
+    })
+    .unwrap();
+
+    let card = "document.querySelector('.profile_rightcol > [data-stellar-plugin=\"faceit-stats\"]') ? document.querySelector('[data-stellar-plugin=\"faceit-stats\"]').shadowRoot.querySelector('a.out')?.href ?? null : null";
+    for (path, id) in [
+        (
+            "/steamcommunity.com/profiles/76561198000000001",
+            "76561198000000001",
+        ),
+        (
+            "/steamcommunity.com/profiles/76561198000000003",
+            "76561198000000003",
+        ),
+        // A custom URL: the ID comes from the page, which must exist by then.
+        ("/steamcommunity.com/id/ada", "76561198000000002"),
+        ("/library", ""),
+        (
+            "/steamcommunity.com/profiles/76561198000000004",
+            "76561198000000004",
+        ),
+    ] {
+        page.call_raw("Page.navigate", json!({ "url": fixtures.url(path) }))
+            .await
+            .unwrap();
+        let want = if id.is_empty() {
+            Value::Null
+        } else {
+            json!(format!("https://csstats.gg/player/{id}"))
+        };
+        kit::eventually(&page, card, want).await;
+    }
+    host.shutdown().await;
+}
+
+/// A Millennium theme's own settings (its skin.json "Conditions"): a choice
+/// swaps the stylesheet it links, a slider sets its CSS variable, and both
+/// show in the open window without a reload.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn theme_settings_restyle_the_open_window() {
+    let _serial = SERIAL.lock().await;
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    let dir = paths.themes().join("Tinted");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("skin.json"),
+        json!({
+            "name": "Tinted",
+            "Patches": [{ "MatchRegexString": ".*", "TargetCss": "main.css" }],
+            "Conditions": {
+                "Accent": {
+                    "default": "Blue",
+                    "values": {
+                        "Blue": { "TargetCss": { "affects": [".*"], "src": "blue.css" } },
+                        "Red": { "TargetCss": { "affects": [".*"], "src": "red.css" } }
+                    }
+                },
+                "Radius": {
+                    "default": "4",
+                    "slider": { "cssVariable": "--tint-radius", "min": 0, "max": 20, "step": 1, "unit": "px" }
+                }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(dir.join("main.css"), "html { --tinted: 1; }").unwrap();
+    std::fs::write(dir.join("blue.css"), "html { --tint: blue; }").unwrap();
+    std::fs::write(dir.join("red.css"), "html { --tint: red; }").unwrap();
+    let id = "theme:tinted";
+    Config {
+        enabled: vec![id.into()],
+        ..Config::default()
+    }
+    .save(&paths.config_file())
+    .unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, page) = kit::open_page(&test, &fixtures.url("/library")).await;
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable {
+            library: "/library".into(),
+            game: r"/library/app/(\d+)".into(),
+        },
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+        http: None,
+    })
+    .unwrap();
+
+    let var = |name: &str| {
+        format!("getComputedStyle(document.documentElement).getPropertyValue('{name}').trim()")
+    };
+    kit::eventually(&page, &var("--tinted"), json!("1")).await;
+    kit::eventually(&page, &var("--tint"), json!("blue")).await;
+    kit::eventually(&page, &var("--tint-radius"), json!("4px")).await;
+
+    // The panel's options, as the host describes them.
+    let state = host.watch_state().borrow().clone();
+    let pkg = state.packages.iter().find(|p| p.id == id).unwrap();
+    let opts = serde_json::to_value(&pkg.options).unwrap();
+    assert_eq!(opts[0]["name"], "Accent");
+    assert_eq!(opts[0]["choices"], json!(["Blue", "Red"]));
+    assert_eq!(opts[1]["kind"], "slider");
+
+    host.set_option(id, "Accent", Some("Red")).await.unwrap();
+    kit::eventually(&page, &var("--tint"), json!("red")).await;
+    host.set_option(id, "Radius", Some("12")).await.unwrap();
+    kit::eventually(&page, &var("--tint-radius"), json!("12px")).await;
+    // Out of range or unknown: refused, nothing changes.
+    assert!(host.set_option(id, "Accent", Some("Purple")).await.is_err());
+    assert!(host.set_option(id, "Nope", Some("1")).await.is_err());
+    let saved = Config::load(&paths.config_file()).unwrap();
+    assert_eq!(saved.theme_options[id]["Accent"], "Red");
+
+    // Reset everything: back to the theme's defaults, and out of the config.
+    host.set_option(id, "", None).await.unwrap();
+    kit::eventually(&page, &var("--tint"), json!("blue")).await;
+    kit::eventually(&page, &var("--tint-radius"), json!("4px")).await;
+    let saved = Config::load(&paths.config_file()).unwrap();
+    assert!(!saved.theme_options.contains_key(id));
     host.shutdown().await;
 }

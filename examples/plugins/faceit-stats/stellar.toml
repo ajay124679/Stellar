@@ -2,9 +2,9 @@ manifest = 1
 id = "faceit-stats"
 kind = "plugin"
 name = "FACEIT Stats"
-version = "0.8.0"
+version = "0.9.0"
 authors = ["Stellar contributors"]
-description = "Shows a player's FACEIT CS2 level, Elo, win rate, K/D, headshot rate and recent results on their Steam Community profile. Uses your own free FACEIT API key; talks only to FACEIT's official API. Inspired by alowave's FACEIT stats plugin for Millennium."
+description = "On a Steam Community profile: one-click links to the player's csstats.gg and Leetify stats, no key needed. Add your own free FACEIT API key (optional) to also see their FACEIT level, Elo, win rate, K/D and recent results on the card. Inspired by alowave's FACEIT stats plugin for Millennium."
 license = "MIT"
 permissions = ["dom-read", "dom-write", "storage", "network", "web"]
 

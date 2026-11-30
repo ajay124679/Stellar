@@ -533,6 +533,16 @@ impl Supervisor {
                 }
             }
             Event::LoadEventFired | Event::DomContentEventFired => {
+                // A new document is parsed: anything that raced the
+                // navigation goes back in (only what's missing).
+                if matches!(event, Event::DomContentEventFired)
+                    && let Some(w) = from
+                        .as_ref()
+                        .and_then(|id| pages.get(id))
+                        .and_then(|p| p.worker.as_ref())
+                {
+                    let _ = w.send(PageCmd::Loaded);
+                }
                 if let Some(id) = from {
                     refresh_info(conn, report_tx, &id);
                     if matches!(event, Event::LoadEventFired) {
