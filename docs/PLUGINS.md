@@ -92,6 +92,12 @@ never sends cookies, and follows no redirects. It uses the system's `curl` (buil
 Windows 10 and later). Plugins that call it are flagged by `stellar inspect` unless they
 declare `network`.
 
+**When your code runs.** Once per document, when its HTML has been read
+(`DOMContentLoaded`), so `document.body` and the page's own markup are there. A page
+that loads anew (Steam's Store and Community pages do, on every link) runs your code
+again on the new document. Within a single-page app, such as Steam's library, use
+`onNavigate`.
+
 **Clean up in `onUnload`.** Remove every element you added and stop every timer. On a hot
 update Stellar unloads the old instance before running the new one, so a plugin that
 cleans up properly never shows up twice.
