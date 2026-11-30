@@ -23,6 +23,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   at something on your network.) A host that can't be looked up locally is still reached
   through your proxy, as before.
 - The Workshop's preview cache stays under 200 MB; the oldest previews go first.
+- On Windows, theme downloads are unpacked by Windows' own `tar.exe`, by its full path, so
+  a `tar` placed earlier on PATH is never used (as Stellar already does for `curl`). The
+  install tests now run on Windows too.
 - Piping Stellar's output (`stellar list | head`) no longer ends with a panic message when
   the reader stops early.
 

@@ -226,7 +226,10 @@ fn plain_component(name: &str) -> bool {
 fn unpack(zip: &Path, into: &Path) -> Result<(), String> {
     let mut tries: Vec<std::process::Command> = Vec::new();
     if cfg!(windows) {
-        let mut c = std::process::Command::new("tar");
+        // Windows' own tar, by absolute path, so one planted earlier on PATH
+        // isn't picked up.
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        let mut c = std::process::Command::new(Path::new(&root).join("System32").join("tar.exe"));
         c.arg("-xf").arg(zip).arg("-C").arg(into);
         tries.push(c);
     } else {
@@ -299,7 +302,7 @@ fn theme_root(dir: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
@@ -347,14 +350,49 @@ mod tests {
         }
     }
 
+    /// Zip `name` (a folder or file in `dir`) into `out` with whatever this
+    /// machine has: `zip`, or on Windows its own `tar -a`, which writes zips.
+    /// False if neither is there.
+    pub(crate) fn make_zip(dir: &Path, name: &str, out: &Path) -> bool {
+        let zip = std::process::Command::new("zip")
+            .current_dir(dir)
+            .args(["-qr"])
+            .arg(out)
+            .arg(name)
+            .status();
+        if zip.is_ok_and(|s| s.success()) {
+            return true;
+        }
+        if !cfg!(windows) {
+            return false;
+        }
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        std::process::Command::new(Path::new(&root).join("System32").join("tar.exe"))
+            .current_dir(dir)
+            .args(["-a", "-c", "-f"])
+            .arg(out)
+            .arg(name)
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    /// Whether this machine can unpack zips the way Stellar does.
+    pub(crate) fn can_unpack() -> bool {
+        cfg!(windows)
+            || std::process::Command::new("unzip")
+                .arg("-v")
+                .output()
+                .is_ok()
+            || std::process::Command::new("bsdtar")
+                .arg("--version")
+                .output()
+                .is_ok()
+    }
+
     #[test]
     fn installs_from_a_zip_and_keeps_the_old_copy() {
-        if std::process::Command::new("unzip")
-            .arg("-v")
-            .output()
-            .is_err()
-        {
-            return; // no unzip on this machine
+        if !can_unpack() {
+            return; // nothing to unpack zips with on this machine
         }
         let home = tempfile::tempdir().unwrap();
         let paths = Paths::new(home.path());
@@ -371,11 +409,7 @@ mod tests {
         std::fs::write(theme.join("main.css"), "html{}").unwrap();
         std::fs::write(theme.join("js/a.js"), "1").unwrap();
         let zip = src.path().join("Aika-0.1.8.zip");
-        let ok = std::process::Command::new("zip")
-            .current_dir(src.path())
-            .args(["-qr", zip.to_str().unwrap(), "Aika"])
-            .status();
-        if !ok.is_ok_and(|s| s.success()) {
+        if !make_zip(src.path(), "Aika", &zip) {
             return; // no zip tool to build the fixture
         }
         // An older copy is there already.
@@ -396,11 +430,7 @@ mod tests {
         // Not a theme: refused, and the installed one is left alone.
         let junk = src.path().join("junk.zip");
         std::fs::write(src.path().join("readme.txt"), "x").unwrap();
-        std::process::Command::new("zip")
-            .current_dir(src.path())
-            .args(["-q", junk.to_str().unwrap(), "readme.txt"])
-            .status()
-            .unwrap();
+        assert!(make_zip(src.path(), "readme.txt", &junk));
         assert!(install_zip(&paths, &AIKA, &junk, "9").is_err());
         assert_eq!(installed(&paths, &AIKA).as_deref(), Some("0.1.8"));
     }

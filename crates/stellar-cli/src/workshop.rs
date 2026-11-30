@@ -762,13 +762,8 @@ mod tests {
 
     #[test]
     fn an_installed_theme_is_known_until_a_new_commit_lands() {
-        let zip_tool = std::process::Command::new("zip").arg("-v").output().is_ok();
-        let unzip_tool = std::process::Command::new("unzip")
-            .arg("-v")
-            .output()
-            .is_ok();
-        if !zip_tool || !unzip_tool {
-            return; // no zip tools to build the fixture
+        if !crate::featured::tests::can_unpack() {
+            return; // nothing to unpack zips with on this machine
         }
         let home = tempfile::tempdir().unwrap();
         let paths = Paths::new(home.path());
@@ -780,12 +775,8 @@ mod tests {
         std::fs::write(root.join("skin.json"), aika_skin().to_string()).unwrap();
         std::fs::write(root.join("main.css"), "html{}").unwrap();
         let zip = src.path().join("a.zip");
-        let ok = std::process::Command::new("zip")
-            .current_dir(src.path())
-            .args(["-qr", zip.to_str().unwrap(), "Aika-aaa"])
-            .status();
-        if !ok.is_ok_and(|s| s.success()) {
-            return;
+        if !crate::featured::tests::make_zip(src.path(), "Aika-aaa", &zip) {
+            return; // no zip tool to build the fixture
         }
         let mut e = entry_from_skin("hatewxb", "Aika", &aika_skin()).unwrap();
         e.commit = Some("aaa".into());
