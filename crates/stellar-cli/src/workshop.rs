@@ -279,7 +279,7 @@ fn fetch_github() -> Result<Vec<Entry>, String> {
     Ok(list)
 }
 
-fn load_cached(paths: &Paths) -> Option<Catalogue> {
+pub fn load_cached(paths: &Paths) -> Option<Catalogue> {
     let text = std::fs::read_to_string(dir(paths).join("catalogue.json")).ok()?;
     serde_json::from_str(&text).ok()
 }

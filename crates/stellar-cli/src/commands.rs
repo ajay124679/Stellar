@@ -1587,6 +1587,59 @@ async fn doctor(cli: &Cli, paths: &Paths) -> Result {
         Some(d) => ok("daemon", format!("pid {} on {}", d.pid, d.api)),
         None => meh("daemon", "not running (`stellar run`)".into()),
     }
+
+    // From the saved catalogue only: the doctor doesn't go online.
+    println!("\n{}", ui::label("workshop"));
+    match crate::workshop::load_cached(paths) {
+        Some(cat) => {
+            let age = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs().saturating_sub(cat.fetched_at))
+                .unwrap_or(0);
+            let when = match age {
+                0..=119 => "just now".to_owned(),
+                120..=7199 => format!("{} min ago", age / 60),
+                _ => format!("{} h ago", age / 3600),
+            };
+            ok(
+                "catalogue",
+                format!(
+                    "{} themes from {}, fetched {when}",
+                    cat.themes.len(),
+                    cat.source
+                ),
+            );
+            let here = crate::workshop::installed(paths);
+            let updates: Vec<&str> = cat
+                .themes
+                .iter()
+                .filter(|e| {
+                    here.get(&e.key().to_lowercase())
+                        .is_some_and(|i| crate::workshop::has_update(e, i))
+                })
+                .map(|e| e.name.as_str())
+                .collect();
+            if updates.is_empty() {
+                ok(
+                    "installed",
+                    format!("{} from the catalogue, all up to date", here.len()),
+                );
+            } else {
+                meh(
+                    "updates",
+                    format!(
+                        "{} ({})",
+                        updates.join(", "),
+                        "Workshop → Update, or `stellar workshop --install owner/repo`"
+                    ),
+                );
+            }
+        }
+        None => meh(
+            "catalogue",
+            "not fetched yet (open the Workshop, or `stellar workshop`)".into(),
+        ),
+    }
     Ok(())
 }
 

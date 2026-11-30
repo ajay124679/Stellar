@@ -11,6 +11,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   details, or `stellar remove <ids…>`. It comes off Steam at once. Nothing is deleted: the
   folder moves to `backups/themes` or `backups/plugins`, and `config.toml` forgets its
   settings and permissions.
+- **`stellar doctor` has a Workshop section**: the saved catalogue, and which installed
+  themes have updates (from the saved copy; the doctor doesn't go online).
 - **`stellar options <theme> [name value]`** lists a Millennium theme's settings, changes
   one, or (`--reset`) puts them back, with the same checks as the panel.
 
