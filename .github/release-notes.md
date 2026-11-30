@@ -12,7 +12,8 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **Every Stellar look, rebuilt.** Afterglow, Aurora, Deep Space, Glacier, Nebula, Noir, OLED, Sakura, Snowfall and Synthwave now sit on a new base, **Stellar**, instead of SpaceTheme's layout. They restyle Steam (colours, surfaces, corners, the selected game, the Play button, menus, dialogs) without rearranging it, so game names and lists stay where Steam puts them, and the SpaceTheme mark is gone. Each keeps its own palette, atmosphere and Theme Tuner control. **Stellar** is the new starter look; SpaceTheme stays available as the original port.
+- **FACEIT Stats works in Steam.** Stellar keeps plugins off Steam's signed-in web pages, which meant FACEIT Stats never appeared on Community profiles. Plugins can now ask for a **`web`** permission: allow it for FACEIT Stats in the Library (**Trust**), open a profile, and add your free FACEIT API key in the card once. Even with it, a plugin can't send requests from those pages, and no plugin request ever reaches Valve's servers.
+- From 1.0.6: every Stellar look rebuilt on a new base, **Stellar**, which restyles Steam without rearranging it.
 - From 1.0.5: plugins recognise game pages in real Steam, dropdowns grow to fit bigger themed menus, Install Size is a pill on the game's banner, and rescans are about 15 times faster.
 - From 1.0.4: Millennium themes like Aika change the library, top bar, menus and dialogs on current Steam builds (readable class names, read from Steam's own files).
 - From 1.0.3: Millennium theme files are served the way Millennium does, with a check in each window and an inline fallback.

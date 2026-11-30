@@ -8,7 +8,11 @@
 const CFG = __STELLAR_CONFIG__;
 const W = globalThis;
 const reg = (W.__stellarPlugin ||= { instances: new Map(), pending: new Map(), seq: 0, guarded: false });
-const has = (p) => CFG.permissions.includes(p);
+// A Steam Store or Community page (signed in), not one of Steam's windows:
+// in-page requests and cookies stay blocked here whatever is granted.
+const onWeb = /^https?:$/.test(location.protocol)
+  && !['steamloopback.host', '127.0.0.1', 'localhost'].includes(location.hostname);
+const has = (p) => CFG.permissions.includes(p) && !(onWeb && (p === 'network' || p === 'cookies'));
 const tag = '[stellar:' + CFG.id + ']';
 
 // ── One instance per block; an updated block replaces its predecessor ──

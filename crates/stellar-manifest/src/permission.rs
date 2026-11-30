@@ -28,6 +28,10 @@ pub enum Permission {
     /// Run in Steam's own JavaScript world instead of an isolated one,
     /// with access to Steam's internal client APIs. **Sensitive.**
     MainWorld,
+    /// Run on the Steam Store and Community web pages the plugin's `url:`
+    /// targets name, where the user is signed in. In-page network requests
+    /// and cookies stay blocked there whatever else is granted. **Sensitive.**
+    Web,
 }
 
 /// How much a permission should worry the user.
@@ -42,7 +46,7 @@ pub enum Risk {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 7] = [
+    pub const ALL: [Permission; 8] = [
         Self::DomRead,
         Self::DomWrite,
         Self::Storage,
@@ -50,13 +54,14 @@ impl Permission {
         Self::Network,
         Self::Cookies,
         Self::MainWorld,
+        Self::Web,
     ];
 
     pub fn risk(self) -> Risk {
         match self {
             Self::DomRead | Self::DomWrite | Self::Storage | Self::Library => Risk::Normal,
             Self::Network => Risk::Elevated,
-            Self::Cookies | Self::MainWorld => Risk::Sensitive,
+            Self::Cookies | Self::MainWorld | Self::Web => Risk::Sensitive,
         }
     }
 
@@ -69,6 +74,7 @@ impl Permission {
             Self::Network => "network",
             Self::Cookies => "cookies",
             Self::MainWorld => "main-world",
+            Self::Web => "web",
         }
     }
 
@@ -85,6 +91,9 @@ impl Permission {
             Self::Cookies => "read cookies of Steam pages, which can include session credentials",
             Self::MainWorld => {
                 "run inside Steam's own JavaScript, with access to internal client APIs and account data"
+            }
+            Self::Web => {
+                "run on the Steam Store and Community pages it names, where you're signed in (it can read and change those pages, but never send requests from them)"
             }
         }
     }

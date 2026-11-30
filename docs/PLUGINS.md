@@ -131,10 +131,13 @@ routes are not a stable API. **(unverified on Steam)**
 | `network` | elevated | `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon` throw, and `stellar.net.get` rejects in the page *and* in the host |
 | `cookies` | **sensitive** | `document.cookie` throws |
 | `main-world` | **sensitive** | The plugin runs isolated (the default) |
+| `web` | **sensitive** | The plugin never runs on Steam's Store and Community pages. With it, it runs on the ones its `url:` targets name, and nowhere else on the web; in-page requests and cookies stay blocked there whatever else is granted (use `stellar.net.get`) |
 
 * **Sensitive permissions block the plugin until the user grants them** with
   `stellar grant <id> <permission>` (which requires a typed confirmation) or in the panel.
   They're never silently allowed.
+* **`stellar.net.get` never reaches Steam's or Valve's servers** (steampowered.com,
+  steamcommunity.com, their CDNs, …), whatever the permissions.
 * **Steam's own `localStorage`, `sessionStorage` and `indexedDB` are never available** to
   plugins, whatever the permissions. Use `stellar.storage`.
 * **`main-world` plugins** run inside Steam's JavaScript with no guards and no host

@@ -231,7 +231,7 @@ Community pages. There's also a startup screen in the main window while Steam lo
 |---|---|---|
 | **Command Palette** | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> | Fuzzy-search every button, tab and link in the window, then press Enter. Remembers your picks |
 | **Field Notes** | <kbd>Alt</kbd>+<kbd>N</kbd> | A notes panel that saves as you type, with separate notes for each game |
-| **FACEIT Stats** | none | On a Steam Community profile: the player's FACEIT CS2 level, Elo, win rate, K/D, headshots and recent results. Uses your own free FACEIT API key. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
+| **FACEIT Stats** | none | On a Steam Community profile: the player's FACEIT CS2 level, Elo, win rate, K/D, headshots and recent results. Uses your own free FACEIT API key. Allow its `web` permission in the Library first. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
 | **Install Size** | none | On a game's page: how much space it really takes (game, DLC, Workshop, shader cache) and which drive, in a pill on the game's banner. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) |
 | **Theme Tuner** | <kbd>Alt</kbd>+<kbd>T</kbd> | Live sliders for every adjustable theme: tints, glows, stars, petals and snow |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
@@ -304,6 +304,7 @@ what it needs in its manifest. Everything is enforced at runtime:
 | `network` | elevated | `fetch` and friends (blocked otherwise), and `stellar.net.get` |
 | `cookies` | **sensitive** | `document.cookie`. **Blocked until you run `stellar grant`** |
 | `main-world` | **sensitive** | Run alongside Steam's own JavaScript. **Blocked until granted** |
+| `web` | **sensitive** | Run on the Steam Store/Community pages it names, where you're signed in; never sends requests from them. **Blocked until granted** |
 
 `stellar inspect <id>` lists the APIs the code actually uses, alongside what it declares.
 The full reference is the [plugin guide](docs/PLUGINS.md).
@@ -393,8 +394,9 @@ Stellar sticks to the look and feel of the Steam client, and these limits are bu
 * **No Valve systems.** It never touches Valve's servers, the store, market, trading,
   achievements or matchmaking, or anything near anti-cheat. **It never attaches to the
   in-game overlay.** Plugins run on Steam's websites only when their manifest names them
-  (FACEIT Stats does, for Community profiles), and Stellar warns about it, because those
-  pages carry your login.
+  and you grant them the `web` permission (FACEIT Stats asks for it, for Community
+  profiles), because those pages carry your login; even then they can't send requests
+  from those pages, and no plugin request ever reaches Valve's servers.
 * **No credentials.** Stellar never reads your login, tokens or cookies, and a plugin can
   only reach cookies if you grant it the `cookies` permission yourself.
 * **Local, except where it says so.** It connects only to a debug endpoint on your own

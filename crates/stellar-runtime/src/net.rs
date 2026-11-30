@@ -57,6 +57,23 @@ impl std::fmt::Debug for HttpOverride {
     }
 }
 
+/// Valve's domains (Steam's servers, store, community, CDNs, chat).
+const VALVE: [&str; 13] = [
+    "steampowered.com",
+    "steamcommunity.com",
+    "steamgames.com",
+    "steamstatic.com",
+    "steamcontent.com",
+    "steamserver.net",
+    "steamusercontent.com",
+    "steam-chat.com",
+    "steamchina.com",
+    "valvesoftware.com",
+    "steamcommunity-a.akamaihd.net",
+    "steamstore-a.akamaihd.net",
+    "steamcdn-a.akamaihd.net",
+];
+
 /// Check a plugin's `{ url, headers }`.
 pub(crate) fn parse(args: &Value) -> Result<GetRequest, String> {
     let raw = args
@@ -83,6 +100,13 @@ pub(crate) fn parse(args: &Value) -> Result<GetRequest, String> {
     };
     if host == "localhost" || host.ends_with(".localhost") || !host.contains('.') {
         return Err("only public hosts are allowed".into());
+    }
+    // Nothing in Stellar talks to Valve's servers on a plugin's behalf.
+    if VALVE
+        .iter()
+        .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+    {
+        return Err("Steam's and Valve's own servers are off limits".into());
     }
 
     let mut headers = Vec::new();
@@ -364,6 +388,23 @@ fn curl_exe() -> Result<std::path::PathBuf, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn valve_servers_are_refused() {
+        for url in [
+            "https://steamcommunity.com/id/x",
+            "https://api.steampowered.com/ISteamUser/x",
+            "https://store.steampowered.com/",
+            "https://cdn.akamai.steamstatic.com/x.jpg",
+            "https://steamcommunity-a.akamaihd.net/x",
+        ] {
+            let e = parse(&json!({ "url": url })).unwrap_err();
+            assert!(e.contains("off limits"), "{url}: {e}");
+        }
+        // A look-alike that isn't Valve's is fine.
+        assert!(parse(&json!({ "url": "https://notsteamcommunity.com/x" })).is_ok());
+        assert!(parse(&json!({ "url": "https://open.faceit.com/data/v4/players" })).is_ok());
+    }
 
     #[test]
     fn accepts_a_plain_https_get() {

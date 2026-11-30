@@ -3,7 +3,23 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.6]
+## [1.0.7]
+
+### Fixed
+
+- **FACEIT Stats works in Steam.** Stellar never runs plugins on Steam's web pages (the
+  Store and Community, where you're signed in), and in Steam a Community profile is one, so
+  FACEIT Stats could never appear. (The tests served the profile from a local address,
+  which hid this.) A new sensitive permission, **`web`**, lets a plugin run on the web
+  pages its manifest names, and only those, once you allow it in the Library or with
+  `stellar grant`. On those pages its in-page requests and cookie access stay blocked
+  whatever else it's granted; its network access goes through `stellar.net.get`, which
+  sends no cookies. FACEIT Stats (0.8.0) asks for it.
+- **`stellar.net.get` refuses Steam's and Valve's servers** (steampowered.com,
+  steamcommunity.com, their CDNs and chat), so no plugin request reaches them through
+  Stellar.
+
+## [1.0.6] (2026-11-30)
 
 ### Changed
 

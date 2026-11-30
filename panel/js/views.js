@@ -169,7 +169,7 @@ function kv(k, v) {
   return [h('dt', {}, k), h('dd', {}, v)];
 }
 
-const PERMS = ['dom-read', 'dom-write', 'storage', 'library', 'network', 'cookies', 'main-world'];
+const PERMS = ['dom-read', 'dom-write', 'storage', 'library', 'network', 'cookies', 'main-world', 'web'];
 
 export function trust(root, state, ui) {
   const plugins = state.host.packages.filter((p) => p.kind === 'plugin');
@@ -178,7 +178,7 @@ export function trust(root, state, ui) {
   mount(root, 
     h('p', { class: 'eyebrow reveal' }, 'Permissions'),
     h('h1', { class: 'title reveal', id: 'h-trust' }, 'Trust'),
-    h('p', { class: 'lede reveal' }, 'What each plugin declares it can touch. Anything that can reach cookies or Steam\'s internals stays off until you approve it here or with ', h('code', {}, 'stellar grant'), '.'),
+    h('p', { class: 'lede reveal' }, 'What each plugin declares it can touch. Anything that can reach cookies, Steam\'s internals or its signed-in web pages stays off until you approve it here or with ', h('code', {}, 'stellar grant'), '.'),
     blocked.length ? h('div', { class: 'section reveal' },
       h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Waiting for you'), h('span', { class: 'count' }, String(blocked.length))),
       blocked.map((p) => h('div', { class: 'pending-row' },

@@ -14,6 +14,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use stellar_core::{IdentityPolicy, LocatorConfig, SupervisorConfig};
 use stellar_loader::{Config, Paths};
+use stellar_manifest::Permission;
 use stellar_runtime::{Host, HostConfig, RouteTable};
 use stellar_testkit::{self as kit, Browser, Fixtures, require_chrome};
 
@@ -107,11 +108,13 @@ async fn all_examples_work_together() {
     }
     let steam = tempfile::tempdir().unwrap();
     fake_steam(steam.path());
-    let cfg = Config {
+    let mut cfg = Config {
         enabled: ids.clone(),
         design_tokens: true,
         ..Config::default()
     };
+    // FACEIT Stats waits for its `web` grant, as a user would give it.
+    cfg.grant("plugin:faceit-stats", Permission::Web);
     cfg.save(&paths.config_file()).unwrap();
 
     // Pre-seed storage: a tuned Nebula, and a break reminder due almost at once.
@@ -646,7 +649,8 @@ async fn faceit_stats_on_a_community_profile() {
         paths: paths.clone(),
         supervisor: SupervisorConfig {
             locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
-            profile: fixtures.profile(),
+            // Steam's own rules: the profile is a web page, as in Steam.
+            profile: stellar_core::SteamProfile::default(),
             ..Default::default()
         },
         routes: RouteTable::default(),
@@ -657,12 +661,29 @@ async fn faceit_stats_on_a_community_profile() {
     })
     .unwrap();
 
-    // No key yet: the card asks for one, and nothing is requested.
+    // A signed-in web page: nothing runs there until `web` is granted.
     let (_a, page) = kit::open_page(
         &test,
         &fixtures.url("/steamcommunity.com/profiles/76561198000000001"),
     )
     .await;
+    let view = host
+        .state()
+        .packages
+        .into_iter()
+        .find(|p| p.id == "plugin:faceit-stats")
+        .unwrap();
+    assert_eq!(view.needs, vec![Permission::Web]);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        kit::eval(&page, "!!document.querySelector('[data-stellar-plugin]')").await,
+        json!(false)
+    );
+    host.grant("plugin:faceit-stats", Permission::Web, true)
+        .await
+        .unwrap();
+
+    // No key yet: the card asks for one, and nothing is requested.
     let card =
         "document.querySelector('.profile_rightcol > [data-stellar-plugin=\"faceit-stats\"]')";
     let sr = format!("{card}.shadowRoot");

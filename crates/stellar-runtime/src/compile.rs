@@ -178,13 +178,38 @@ fn compile_plugin(pkg: &Package, routes: &RouteTable, binding: &str) -> Injectio
         });
     }
 
+    // Plugins never run on remote web pages, whatever their targets say,
+    // unless the user granted `web`: then only on the pages its `url:`
+    // targets name (never in the main world, which has no guards).
+    let windows = TargetMatcher::AllOf(vec![
+        TargetMatcher::AnyOf(matchers),
+        TargetMatcher::NotKinds(vec![PageKind::Web]),
+    ]);
+    let web_pages: Vec<TargetMatcher> = m
+        .inject
+        .iter()
+        .flat_map(|b| &b.targets)
+        .filter_map(|t| match t {
+            stellar_manifest::Target::UrlContains(u) => Some(TargetMatcher::UrlContains(u.clone())),
+            _ => None,
+        })
+        .collect();
+    let matcher =
+        if m.permissions.contains(&Permission::Web) && !main_world && !web_pages.is_empty() {
+            TargetMatcher::AnyOf(vec![
+                windows,
+                TargetMatcher::AllOf(vec![
+                    TargetMatcher::AnyOf(web_pages),
+                    TargetMatcher::Kinds(vec![PageKind::Web]),
+                ]),
+            ])
+        } else {
+            windows
+        };
+
     InjectionSet {
         id: pkg.qualified_id(),
-        // Plugins never run on remote web pages, whatever their targets say.
-        matcher: TargetMatcher::AllOf(vec![
-            TargetMatcher::AnyOf(matchers),
-            TargetMatcher::NotKinds(vec![PageKind::Web]),
-        ]),
+        matcher,
         items,
         teardown: Some((
             world,
@@ -249,6 +274,40 @@ mod tests {
         let lib = Library::scan(&paths, "x");
         assert!(lib.errors.is_empty(), "{:?}", lib.errors);
         (dir, lib)
+    }
+
+    #[test]
+    fn web_pages_only_with_the_web_grant_and_only_those_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = stellar_loader::Paths::new(dir.path());
+        let p = paths.plugins().join("cards");
+        std::fs::create_dir_all(&p).unwrap();
+        std::fs::write(
+            p.join("stellar.toml"),
+            "manifest = 1\nid = \"cards\"\nkind = \"plugin\"\nname = \"Cards\"\nversion = \"0.1.0\"\npermissions = [\"dom-write\", \"web\"]\n[[inject]]\ntargets = [\"main-window\", \"url:steamcommunity.com/id/\"]\njs = [\"main.js\"]\n",
+        )
+        .unwrap();
+        std::fs::write(p.join("main.js"), "1;").unwrap();
+        let lib = Library::scan(&paths, "x");
+        let mut tokens = BindingTokens::default();
+        let mut cfg = Config::default();
+        cfg.set_enabled("plugin:cards", true);
+        let plan = compile_plugins(&lib, &cfg, &RouteTable::default(), &mut tokens);
+        assert_eq!(
+            plan.status["plugin:cards"],
+            PluginStatus::Blocked {
+                needs: vec![Permission::Web]
+            }
+        );
+        cfg.grant("plugin:cards", Permission::Web);
+        let plan = compile_plugins(&lib, &cfg, &RouteTable::default(), &mut tokens);
+        let m = &plan.sets[0].matcher;
+        let profile = "https://steamcommunity.com/id/someone/";
+        assert!(m.matches(PageKind::Web, "", profile));
+        assert!(m.matches(PageKind::MainWindow, "Steam", ""));
+        // Other web pages, and the store, stay off limits.
+        assert!(!m.matches(PageKind::Web, "", "https://store.steampowered.com/app/730"));
+        assert!(!m.matches(PageKind::Web, "", "https://example.com/"));
     }
 
     #[test]
