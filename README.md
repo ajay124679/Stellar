@@ -63,7 +63,7 @@ can't break your install. Quit Stellar and Steam is exactly as it was.
     <td align="center"><sub><b>Install Size</b> on a game's page</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/media/example-faceit-stats.webp" alt="FACEIT Stats on a Steam Community profile: created August 31, 2016, no restrictions, CS2 since February 11, 2024, 1,424 hours, FACEIT level 2, 107 matches, 606 Elo, 0.7 K/D"></td>
+    <td colspan="2"><img src="docs/media/example-faceit-stats.webp" alt="FACEIT Stats on a Steam Community profile: created August 31, 2016, no restrictions, CS2 since February 11, 2024, 1,424 hours, FACEIT level 2, 107 matches, 0.7 K/D, 46% win rate"></td>
   </tr>
   <tr><td align="center" colspan="2"><sub><b>FACEIT Stats</b> on a Community profile</sub></td></tr>
 </table>
@@ -193,7 +193,7 @@ Millennium *plugins* aren't supported: they need Millennium's native backend.
 |---|---|---|
 | **Command Palette** | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> | Fuzzy-search every button, tab and link in the window, then press Enter. Remembers your picks |
 | **Field Notes** | <kbd>Alt</kbd>+<kbd>N</kbd> | A notes panel that saves as you type, with separate notes for each game |
-| **FACEIT Stats** | none | On every Steam Community profile you open: when the account was made, its VAC, trade and limited-account restrictions, when they started CS2, their CS2 hours, and their FACEIT nickname, level, Elo, matches and K/D. No API key needed (FACEIT levels come from Leetify's public API for players who use it); your own free FACEIT key, optional, covers every player. Allow its `web` permission in the Library first. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
+| **FACEIT Stats** | none | On every Steam Community profile you open: when the account was made, its VAC, trade and limited-account restrictions, when they started CS2, their CS2 hours, and their FACEIT level and stats. No API key needed (FACEIT levels come from Leetify's public API for players who use it); your own free FACEIT key, optional, adds their nickname and lifetime stats for every player. Allow its `web` permission in the Library first. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
 | **Install Size** | none | On a game's page: how much space it really takes (game, DLC, Workshop, shader cache) and which drive, in a pill on the game's banner. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
 | **Session Clock** | none | The time, and how long Steam has been open. Click to switch 12/24h |

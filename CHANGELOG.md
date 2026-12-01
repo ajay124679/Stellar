@@ -7,8 +7,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **FACEIT Stats 1.0.1 uses FACEIT's own level icons** (levels 1 to 10, the vector icons
-  FACEIT's site draws) and FACEIT's arrow mark, instead of drawn stand-ins.
+- **FACEIT Stats 1.0.1 looks the part.** FACEIT's own level icons (the vector icons FACEIT's
+  site draws) and arrow mark instead of drawn stand-ins; stats as three even tiles (value
+  over label) that page with a click or Enter; a compact row when a player has no public
+  FACEIT level, with a link to find them; the source and age moved into the footer's
+  tooltip; visible keyboard focus on every control.
+- **No Elo on the card.** Without a key there's no reliable source for it, so FACEIT Stats
+  no longer shows one. Without a key the level comes from Leetify; with your own key the
+  tiles are matches, K/D, win rate, headshots, ADR and best win streak.
 
 ## [1.3.1]
 

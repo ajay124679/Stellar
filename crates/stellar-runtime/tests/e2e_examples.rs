@@ -426,7 +426,7 @@ async fn faceit_stats_on_a_community_profile() {
                level: {sr}.querySelector('.level svg').getAttribute('aria-label'), \
                name: {sr}.querySelector('.title').textContent, \
                stats: {sr}.querySelector('.stats').textContent, \
-               via: {sr}.querySelector('.via').textContent.split(' · ')[0], \
+               via: {sr}.querySelector('.faceit').dataset.source, \
                more: {sr}.querySelector('a.more').href, \
                sites: [...{sr}.querySelectorAll('.sites a')].map((a) => a.href) }})"
         )
@@ -436,9 +436,9 @@ async fn faceit_stats_on_a_community_profile() {
         json!({
             "flags": ["flag-bad", "flag-ok", "flag-ok"],
             "level": "FACEIT level 8",
-            "name": "Ada",
-            "stats": "ELO: 2,145Premier: 18,250WIN: 54%",
-            "via": "via Leetify",
+            "name": "FACEITLevel 8",
+            "stats": "18,250Premier54%Win rate312Matches",
+            "via": "leetify",
             "more": "https://faceitfinder.com/profile/76561198000000001",
             "sites": [
                 "https://csstats.gg/player/76561198000000001",
@@ -454,7 +454,7 @@ async fn faceit_stats_on_a_community_profile() {
     .await;
     assert_eq!(
         kit::eval(&page, &format!("{sr}.querySelector('.stats').textContent")).await,
-        json!("Matches: 312Aim: 71Util: 48")
+        json!("71Aim48Utility+2.1Leetify")
     );
     kit::pixel(&page, 0, 0, Some("faceit-stats-leetify.png")).await;
     {
@@ -501,10 +501,8 @@ async fn faceit_stats_on_a_community_profile() {
     kit::eval(&page, &submit(key)).await;
     kit::eventually(
         &page,
-        &format!(
-            "{sr}.querySelector('.via') && {sr}.querySelector('.via').textContent.split(' · ')[0]"
-        ),
-        json!("FACEIT"),
+        &format!("{sr}.querySelector('.faceit').dataset.source ?? null"),
+        json!("faceit"),
     )
     .await;
     let shown = probe(
@@ -524,7 +522,7 @@ async fn faceit_stats_on_a_community_profile() {
             "name": "ada_frags",
             "link": "https://www.faceit.com/en/players/ada_frags",
             "flag": "GB",
-            "stats": "Matches: 1,204ELO: 2,145K/D: 1.21",
+            "stats": "1,204Matches1.21K/D54%Win rate",
             "more": "https://faceittracker.net/players/ada_frags"
         })
     );
@@ -535,7 +533,7 @@ async fn faceit_stats_on_a_community_profile() {
     .await;
     assert_eq!(
         kit::eval(&page, &format!("{sr}.querySelector('.stats').textContent")).await,
-        json!("H/S: 48%ADR: 86.4WIN: 54%")
+        json!("48%Headshots86.4ADR9Win streak")
     );
     kit::pixel(&page, 0, 0, Some("faceit-stats.png")).await;
 
@@ -568,7 +566,7 @@ async fn faceit_stats_on_a_community_profile() {
         &format!(
             "{sr}.querySelector('.msg strong') && {sr}.querySelector('.msg strong').textContent"
         ),
-        json!("No FACEIT account found."),
+        json!("No FACEIT account"),
     )
     .await;
     assert_eq!(
@@ -665,7 +663,7 @@ fn faceit_world(url: &str) -> (u16, String) {
             200,
             json!({ "lifetime": {
                 "Matches": "1204", "Win Rate %": "54", "Average K/D Ratio": "1.21",
-                "Average Headshots %": "48", "ADR": "86.37",
+                "Average Headshots %": "48", "ADR": "86.37", "Longest Win Streak": "9",
                 "segments": "dropped before caching"
             }})
             .to_string(),

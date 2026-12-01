@@ -3,7 +3,7 @@
 // On a Steam Community profile, a card with what you want to know about a
 // CS2 player before a match: how old the account is, whether it has VAC,
 // trade or limited-account restrictions, when they started CS2, their hours,
-// and their FACEIT level, Elo and stats. No API key needed.
+// and their FACEIT level and stats. No API key needed.
 //
 // Where the numbers come from, all through `stellar.net.get` (made by
 // Stellar, never with your Steam cookies):
@@ -11,9 +11,9 @@
 // * Steam's public profile XML: the same profile, games list and CS2
 //   achievements anyone signed out can see. "CS2 since" is the player's
 //   first CS2 achievement. Private profiles show "Private".
-// * FACEIT level and Elo, without a key: Leetify's public API, for the many
-//   players who use Leetify. With your own free FACEIT key (optional, under
-//   ⚙) they come from FACEIT itself for every player, with lifetime stats.
+// * FACEIT level, without a key: Leetify's public API, for the many players
+//   who use Leetify. With your own free FACEIT key (optional, under ⚙) it
+//   comes from FACEIT itself for every player, with lifetime stats.
 // * The level icons are FACEIT's own (0-10, vector), as FACEIT Enhancer
 //   copied them from FACEIT's site; the arrow is FACEIT's mark.
 //
@@ -93,12 +93,12 @@ function start(steamId) {
       .sites { display: flex; gap: 10px; justify-content: flex-end; margin-top: 7px; font-size: 11px; }
       .sites a { color: var(--dim); }
       .sites a:hover, .sites a:focus-visible { color: #fff; }
-      .gear { all: unset; position: absolute; top: 6px; right: 8px; cursor: pointer; color: #6b7680; font-size: 14px;
-        width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; }
+      .gear { all: unset; position: absolute; top: 4px; right: 5px; cursor: pointer; color: var(--dim); font-size: 15px;
+        width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; }
       .gear:hover, .gear:focus-visible { color: #fff; background: rgb(255 255 255 / 0.1); }
 
       /* FACEIT */
-      .faceit { position: relative; border-top: 2px solid #222; isolation: isolate; min-height: 120px; }
+      .faceit { position: relative; border-top: 2px solid #222; isolation: isolate; }
       .cover { position: absolute; inset: 0 0 auto; height: 150px; z-index: -1; opacity: 0.4;
         background: center / cover no-repeat; box-shadow: inset 0 0 30px 10px #000; }
       .cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgb(0 0 0 / 0.6)); }
@@ -112,24 +112,35 @@ function start(steamId) {
       .flag { flex: none; width: 24px; height: 18px; border-radius: 2px; object-fit: cover; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4); }
       .cc { flex: none; font: 700 10px/16px Arial, sans-serif; padding: 0 4px; border-radius: 2px; color: #ddd;
         background: rgb(255 255 255 / 0.12); letter-spacing: 0.05em; }
-      .level { display: flex; justify-content: center; margin-top: 9px; }
+      .brand { font-weight: 800; font-size: 13px; letter-spacing: 0.08em; color: var(--orange); }
+      .lvl { color: var(--dim); font-size: 15px; }
+      .level { display: flex; justify-content: center; margin-top: 8px; }
+      .level a { border-radius: 50%; }
       .level svg { width: 48px; height: 48px; display: block; filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.6)); }
-      .pager { all: unset; display: block; width: 100%; cursor: pointer; padding: 7px 4px 6px; border-radius: 6px; }
-      .pager:hover { background: rgb(255 255 255 / 0.04); }
-      .stats { display: flex; justify-content: space-evenly; gap: 6px; font-size: 14.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-      .stats strong { color: #fff; }
-      .dots { display: flex; justify-content: center; gap: 4px; margin-top: 5px; }
+      .pager { all: unset; display: block; width: calc(100% - 16px); margin: 8px 8px 0; cursor: pointer; padding: 7px 0 6px; border-radius: 8px;
+        background: rgb(255 255 255 / 0.04); }
+      .pager:hover { background: rgb(255 255 255 / 0.08); }
+      .stats { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; font-variant-numeric: tabular-nums; }
+      .stats div + div { box-shadow: -1px 0 rgb(255 255 255 / 0.08); }
+      .stats strong { display: block; color: #fff; font-size: 17px; font-weight: 700; line-height: 1.2; }
+      .stats span { display: block; color: var(--dim); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 1px; }
+      .dots { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 6px; color: var(--dim);
+        font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
       .dots i { width: 4px; height: 4px; border-radius: 50%; background: rgb(255 255 255 / 0.25); }
       .dots i.on { background: var(--orange); }
-      .msg { text-align: center; padding: 18px 14px 10px; color: var(--text); }
-      .msg strong { display: block; margin-bottom: 4px; }
-      .msg small { color: var(--dim); font-size: 12px; }
-      .via { text-align: center; font-size: 11px; color: var(--dim); padding-bottom: 4px; }
-      .more { display: block; text-align: center; font-size: 14px; line-height: 28px; height: 30px; margin-top: 4px; color: #fff;
+      .dots em { font-style: normal; margin-left: 4px; }
+      .pager:hover .dots em, .pager:focus-visible .dots em { color: #fff; }
+      .msg { display: flex; align-items: center; gap: 11px; padding: 12px 14px 10px; }
+      .msg svg { flex: none; width: 34px; height: 34px; }
+      .msg strong { display: block; font-size: 14px; color: #fff; }
+      .msg small { display: block; color: var(--dim); font-size: 12px; margin-top: 1px; }
+      .more { display: block; text-align: center; font-size: 14px; line-height: 28px; height: 30px; margin-top: 10px; color: #fff;
         background: rgb(241 99 0 / 0.05); border-top: 2px dashed rgb(255 103 0 / 0.5); }
       .more:hover, .more:focus-visible { background: rgb(241 99 0 / 0.16); outline-offset: -2px; }
       button.more { all: unset; display: block; width: 100%; text-align: center; font-size: 14px; line-height: 28px; height: 30px;
-        margin-top: 4px; color: #fff; cursor: pointer; background: rgb(241 99 0 / 0.05); border-top: 2px dashed rgb(255 103 0 / 0.5); }
+        margin-top: 10px; color: #fff; cursor: pointer; background: rgb(241 99 0 / 0.05); border-top: 2px dashed rgb(255 103 0 / 0.5); }
+      .msg + .more { margin-top: 2px; }
+      .pager:focus-visible, .gear:focus-visible, button.more:focus-visible, .btn:focus-visible { outline: 2px solid #66c0f4; outline-offset: -2px; }
 
       /* Loading */
       .sk { display: block; height: 12px; margin: 9px 0 0 13px; border-radius: 3px; width: var(--w, 70%);
@@ -357,14 +368,14 @@ function start(steamId) {
       url: url.startsWith('https://www.faceit.com/') ? url : null,
       level: Number(cs2.skill_level) || 0,
       pages: [
-        [['Matches', num(life.Matches)], ['ELO', num(cs2.faceit_elo)], ['K/D', life['Average K/D Ratio'] ?? null]],
-        [['H/S', pct(life['Average Headshots %'])], ['ADR', num(life.ADR, 1)], ['WIN', pct(life['Win Rate %'])]],
+        [['Matches', num(life.Matches)], ['K/D', life['Average K/D Ratio'] ?? null], ['Win rate', pct(life['Win Rate %'])]],
+        [['Headshots', pct(life['Average Headshots %'])], ['ADR', num(life.ADR, 1)], ['Win streak', num(life['Longest Win Streak'])]],
       ],
     };
   }
 
-  // Without a key: Leetify's public API, which carries the FACEIT level and
-  // Elo of players who use Leetify.
+  // Without a key: Leetify's public API, which carries the FACEIT level of
+  // players who use Leetify.
   async function fromLeetify() {
     const res = await get(LEETIFY_API + steamId, { Accept: 'application/json' });
     if (res.status === 404) return { source: 'leetify', found: false };
@@ -372,7 +383,7 @@ function start(steamId) {
     if (res.status !== 200) throw new ApiError(res.status, `Leetify answered ${res.status}.`);
     const d = JSON.parse(res.body);
     const ranks = d.ranks || {};
-    if (!ranks.faceit && !ranks.faceit_elo) return { source: 'leetify', found: false, leetify: true };
+    if (!ranks.faceit) return { source: 'leetify', found: false, leetify: true };
     const rating = d.rating || {};
     const win = Number(d.winrate);
     return {
@@ -382,8 +393,8 @@ function start(steamId) {
       name: typeof d.name === 'string' ? d.name : null,
       level: Number(ranks.faceit) || 0,
       pages: [
-        [['ELO', num(ranks.faceit_elo)], ['Premier', num(ranks.premier)], ['WIN', Number.isFinite(win) ? `${Math.round(win <= 1 ? win * 100 : win)}%` : null]],
-        [['Matches', num(d.total_matches)], ['Aim', num(rating.aim, 0)], ['Util', num(rating.utility, 0)]],
+        [['Premier', num(ranks.premier)], ['Win rate', Number.isFinite(win) ? `${Math.round(win <= 1 ? win * 100 : win)}%` : null], ['Matches', num(d.total_matches)]],
+        [['Aim', num(rating.aim, 0)], ['Utility', num(rating.utility, 0)], ['Leetify', Number.isFinite(Number(ranks.leetify)) && ranks.leetify != null ? `${ranks.leetify > 0 ? '+' : ''}${num(ranks.leetify, 2)}` : null]],
       ],
     };
   }
@@ -427,50 +438,59 @@ function start(steamId) {
 
   function renderFaceit(f, at) {
     const finder = `https://faceitfinder.com/profile/${steamId}`;
+    const age = () => {
+      const mins = Math.max(0, Math.round((Date.now() - at) / 60_000));
+      return mins < 1 ? 'just now' : `${mins} min ago`;
+    };
+    faceitBox.dataset.source = f.source;
     if (!f.found) {
       const keyed = f.source === 'faceit';
       return faceitBox.replaceChildren(
-        el('div', { class: 'msg' },
-          el('strong', {}, keyed ? 'No FACEIT account found.' : 'No public FACEIT level.'),
-          el('small', {}, keyed ? 'No FACEIT CS2 account is linked to this Steam profile.' : 'This player isn\'t on Leetify. Add a free FACEIT key under ⚙ to look up every player.')),
-        out(finder, { class: 'more' }, 'Find on FACEIT'));
+        el('div', { class: 'msg' }, gauge(0),
+          el('div', {},
+            el('strong', {}, keyed ? 'No FACEIT account' : 'No public FACEIT level'),
+            el('small', {}, keyed ? 'None is linked to this Steam profile' : 'They aren\'t on Leetify'))),
+        out(finder, { class: 'more', title: `Checked ${age()}` }, 'Find on FACEIT'));
     }
 
-    const name = f.nickname || f.name || 'FACEIT player';
     const profile = f.url || (f.nickname ? `https://www.faceit.com/en/players/${encodeURIComponent(f.nickname)}` : finder);
-    const nameKids = [flag(f.country), el('span', { class: 'name' }, name)];
+    // With FACEIT's own data, the nickname and flag; from Leetify there's no
+    // nickname, so just the level.
+    const title = f.nickname
+      ? out(profile, {}, flag(f.country), el('span', { class: 'name' }, f.nickname))
+      : el('span', { class: 'name' }, el('span', { class: 'brand' }, 'FACEIT'), el('span', { class: 'lvl' }, `Level ${f.level || '–'}`));
 
     let page = 0;
     const statsRow = el('div', { class: 'stats' });
-    const dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, f.pages.map(() => el('i')));
+    const dots = el('div', { class: 'dots', 'aria-hidden': 'true' }, f.pages.map(() => el('i')), el('em', {}, 'More'));
     const showPage = () => {
       statsRow.replaceChildren(...f.pages[page].map(([label, value]) =>
-        el('div', {}, `${label}: `, el('strong', {}, value == null ? '–' : String(value)))));
+        el('div', {}, el('strong', {}, value == null ? '–' : String(value)), el('span', {}, label))));
       [...dots.children].forEach((d, i) => d.classList.toggle('on', i === page));
       pager.setAttribute('aria-label', `${f.pages[page].map(([l, v]) => `${l} ${v ?? 'unknown'}`).join(', ')}. Show more stats`);
     };
     const pager = el('button', { type: 'button', class: 'pager', title: 'More stats', onclick: () => { page = (page + 1) % f.pages.length; showPage(); } }, statsRow, dots);
     showPage();
 
-    const mins = Math.max(0, Math.round((Date.now() - at) / 60_000));
     const detailed = f.nickname ? `https://faceittracker.net/players/${encodeURIComponent(f.nickname)}` : finder;
     faceitBox.replaceChildren(...[
       f.cover && /^https:\/\//.test(f.cover) ? el('div', { class: 'cover', style: `background-image:url("${encodeURI(f.cover)}")` }) : null,
       out(profile, { class: 'arrow', title: 'Open FACEIT profile', 'aria-label': 'Open FACEIT profile' }, el('img', { src: ARROW, alt: '', width: '16', height: '16' })),
-      el('div', { class: 'title' }, f.nickname ? out(profile, {}, ...nameKids) : el('span', { class: 'name' }, ...nameKids)),
+      el('div', { class: 'title' }, title),
       el('div', { class: 'level' }, out(f.nickname ? `${profile}/stats/cs2` : profile, { title: `FACEIT level ${f.level || 'unknown'}` }, gauge(f.level))),
       pager,
-      el('div', { class: 'via' }, `${f.source === 'faceit' ? 'FACEIT' : 'via Leetify'} · ${mins < 1 ? 'just now' : `${mins} min ago`}`),
-      out(detailed, { class: 'more' }, 'Show detailed Faceit stats')].filter(Boolean));
+      out(detailed, { class: 'more', title: `${f.source === 'faceit' ? 'From FACEIT' : 'From Leetify'}, ${age()}` }, 'Show detailed Faceit stats')].filter(Boolean));
   }
 
   function faceitError(e) {
     stellar.log.warn(`FACEIT Stats: ${e.message}`);
     if (e.status === 401 || e.status === 403) return showKeyForm(`${e.message} Check it and save it again.`);
+    delete faceitBox.dataset.source;
     faceitBox.replaceChildren(
-      el('div', { class: 'msg' },
-        el('strong', {}, 'Couldn\'t load FACEIT stats.'),
-        el('small', {}, e instanceof ApiError ? e.message : 'The stats service didn\'t answer.')),
+      el('div', { class: 'msg' }, gauge(0),
+        el('div', {},
+          el('strong', {}, 'Couldn\'t load FACEIT stats'),
+          el('small', {}, e instanceof ApiError ? e.message : 'The stats service didn\'t answer.'))),
       el('button', { type: 'button', class: 'more', onclick: () => load(true) }, 'Try again'));
   }
 
@@ -480,7 +500,7 @@ function start(steamId) {
     const input = el('input', { type: 'password', placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', 'aria-label': 'FACEIT API key', autocomplete: 'off', spellcheck: 'false' });
     const status = el('p', { class: message ? 'err' : null, role: 'status' }, message || '');
     const form = el('form', {},
-      el('p', {}, 'Optional. Without a key, FACEIT levels come from Leetify for players who use it. A free FACEIT key shows every player\'s level and lifetime stats: sign in at ',
+      el('p', {}, 'Optional. Without a key, FACEIT levels come from Leetify, for players who use it. A free FACEIT key shows every player\'s level and lifetime stats: sign in at ',
         out('https://developers.faceit.com/', { class: 'help' }, 'developers.faceit.com'), ', create an app and copy its Server-side API key.'),
       el('div', { class: 'row' }, input, el('button', { type: 'submit', class: 'btn' }, 'Save')),
       status,
