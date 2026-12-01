@@ -55,6 +55,24 @@ jobs:
           if (-not $env:TAG) { "dry run: building $version without publishing" }
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
 
+      # FACEIT Stats needs no key from anyone: the release carries Stellar's
+      # own, from the FACEIT_API_KEY repository secret. Without the secret the
+      # plugin still works, with FACEIT levels from Leetify only.
+      - name: Give FACEIT Stats Stellar's FACEIT key
+        shell: pwsh
+        env:
+          FACEIT_API_KEY: ${{ secrets.FACEIT_API_KEY }}
+        run: |
+          if (-not $env:FACEIT_API_KEY) { "::warning::no FACEIT_API_KEY secret: FACEIT Stats falls back to Leetify"; return }
+          $key = $env:FACEIT_API_KEY.Trim()
+          if ($key -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { throw "the FACEIT_API_KEY secret isn't a FACEIT key" }
+          $f = 'examples/plugins/faceit-stats/faceit.js'
+          $js = [IO.File]::ReadAllText($f)
+          $line = "const SHIPPED_KEY = '';"
+          if (-not $js.Contains($line)) { throw "no SHIPPED_KEY placeholder in $f" }
+          [IO.File]::WriteAllText($f, $js.Replace($line, "const SHIPPED_KEY = '$key';"))
+          "FACEIT Stats carries Stellar's FACEIT key"
+
       - name: Build
         run: cargo build --release --locked -p stellar-cli -p stellar-desktop
 

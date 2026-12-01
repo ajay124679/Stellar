@@ -522,7 +522,7 @@ async fn faceit_stats_on_a_community_profile() {
             "name": "ada_frags",
             "link": "https://www.faceit.com/en/players/ada_frags",
             "flag": "GB",
-            "stats": "1,204Matches1.21K/D54%Win rate",
+            "stats": "1,204Matches2,145ELO1.21K/D",
             "more": "https://faceittracker.net/players/ada_frags"
         })
     );
@@ -533,7 +533,7 @@ async fn faceit_stats_on_a_community_profile() {
     .await;
     assert_eq!(
         kit::eval(&page, &format!("{sr}.querySelector('.stats').textContent")).await,
-        json!("48%Headshots86.4ADR9Win streak")
+        json!("48%Headshots86.4ADR54%Win rate")
     );
     kit::pixel(&page, 0, 0, Some("faceit-stats.png")).await;
 
@@ -670,6 +670,117 @@ fn faceit_world(url: &str) -> (u16, String) {
         ),
         _ => (404, r#"{"errors":[{"message":"not found"}]}"#.into()),
     }
+}
+
+/// A release carries Stellar's own FACEIT key (the release build writes it
+/// into the plugin): nobody enters one, and every player's FACEIT shows. If
+/// that key is refused, Leetify still answers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn faceit_stats_with_the_key_a_release_carries() {
+    let _serial = SERIAL.lock().await;
+    use std::sync::{Arc, Mutex};
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    let dir = paths.home.join("plugins/faceit-stats");
+    copy_dir(&examples().join("plugins/faceit-stats"), &dir);
+    // What the release workflow does to the plugin.
+    let shipped = "11111111-2222-3333-4444-555555555555";
+    let js = std::fs::read_to_string(dir.join("faceit.js")).unwrap();
+    let line = "const SHIPPED_KEY = '';";
+    assert!(js.contains(line), "release.yml replaces this exact line");
+    std::fs::write(
+        dir.join("faceit.js"),
+        js.replace(line, &format!("const SHIPPED_KEY = '{shipped}';")),
+    )
+    .unwrap();
+    let mut cfg = Config {
+        enabled: vec!["plugin:faceit-stats".into()],
+        ..Config::default()
+    };
+    cfg.grant("plugin:faceit-stats", Permission::Web);
+    cfg.save(&paths.config_file()).unwrap();
+
+    // FACEIT takes the key for player ...01 and refuses it for ...03, whom
+    // Leetify knows.
+    type Seen = Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>;
+    let seen: Seen = Arc::default();
+    let log = seen.clone();
+    let http =
+        stellar_runtime::HttpOverride(Arc::new(move |url: &str, headers: &[(String, String)]| {
+            log.lock().unwrap().push((url.to_owned(), headers.to_vec()));
+            if url.starts_with("https://open.faceit.com/") && url.contains("76561198000000003") {
+                return Ok((401, "{}".into()));
+            }
+            if url.ends_with("steam64_id=76561198000000003") {
+                return Ok(faceit_world(&url.replace("003", "001")));
+            }
+            Ok(faceit_world(url))
+        }));
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: stellar_core::SteamProfile::default(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+        http: Some(http),
+    })
+    .unwrap();
+
+    let sr = "document.querySelector('[data-stellar-plugin=\"faceit-stats\"]').shadowRoot";
+    let source = format!(
+        "document.querySelector('[data-stellar-plugin]') && {sr}.querySelector('.stats') \
+         ? [{sr}.querySelector('.faceit').dataset.source, !!{sr}.querySelector('input')] : null"
+    );
+    let (_a, page) = kit::open_page(
+        &test,
+        &fixtures.url("/steamcommunity.com/profiles/76561198000000001"),
+    )
+    .await;
+    kit::eventually(&page, &source, json!(["faceit", false])).await;
+    assert_eq!(
+        probe(
+            &page,
+            &format!(
+                "{{ name: {sr}.querySelector('.title .name').textContent, \
+                   level: {sr}.querySelector('.level svg').getAttribute('aria-label'), \
+                   stats: {sr}.querySelector('.stats').textContent }}"
+            )
+        )
+        .await,
+        json!({
+            "name": "ada_frags",
+            "level": "FACEIT level 8",
+            "stats": "1,204Matches2,145ELO1.21K/D"
+        })
+    );
+    // The key went to FACEIT and nowhere else, and isn't stored.
+    for (url, headers) in seen.lock().unwrap().iter() {
+        let keyed = headers.contains(&("authorization".into(), format!("Bearer {shipped}")));
+        assert_eq!(keyed, url.starts_with("https://open.faceit.com/"), "{url}");
+    }
+    let stored = std::fs::read_to_string(paths.state().join("storage/faceit-stats.json"))
+        .unwrap_or_default();
+    assert!(!stored.contains(shipped), "{stored}");
+
+    // FACEIT refuses the key for this player: Leetify answers, no key form.
+    page.call_raw(
+        "Page.navigate",
+        json!({ "url": fixtures.url("/steamcommunity.com/profiles/76561198000000003") }),
+    )
+    .await
+    .unwrap();
+    kit::eventually(&page, &source, json!(["leetify", false])).await;
+    host.shutdown().await;
 }
 
 /// Steam loads each Community page anew. FACEIT Stats must come back on

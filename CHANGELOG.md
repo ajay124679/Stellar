@@ -3,6 +3,18 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.3]
+
+### Changed
+
+- **FACEIT Stats 1.1.0: FACEIT stats for every player, no key needed.** Releases carry
+  Stellar's own FACEIT API key (written in by the release build from the repository's
+  `FACEIT_API_KEY` secret, never stored in the source), so every profile shows the
+  player's FACEIT nickname, flag, level, matches, Elo and K/D, then headshots, ADR and win
+  rate. A key you save under ⚙ still takes priority. If Stellar's key is refused or
+  rate-limited, the card falls back to Leetify for players who use it; a build from source
+  without the secret uses Leetify only.
+
 ## [1.3.2]
 
 ### Changed

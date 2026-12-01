@@ -3,7 +3,7 @@
 // On a Steam Community profile, a card with what you want to know about a
 // CS2 player before a match: how old the account is, whether it has VAC,
 // trade or limited-account restrictions, when they started CS2, their hours,
-// and their FACEIT level and stats. No API key needed.
+// and their FACEIT nickname, level, Elo and stats. No API key needed.
 //
 // Where the numbers come from, all through `stellar.net.get` (made by
 // Stellar, never with your Steam cookies):
@@ -11,9 +11,10 @@
 // * Steam's public profile XML: the same profile, games list and CS2
 //   achievements anyone signed out can see. "CS2 since" is the player's
 //   first CS2 achievement. Private profiles show "Private".
-// * FACEIT level, without a key: Leetify's public API, for the many players
-//   who use Leetify. With your own free FACEIT key (optional, under ⚙) it
-//   comes from FACEIT itself for every player, with lifetime stats.
+// * FACEIT nickname, level, Elo and lifetime stats: FACEIT's official Data
+//   API, with the key Stellar's releases carry (so nobody has to make one),
+//   or your own if you save one under ⚙. If neither works, Leetify's public
+//   API still has the level of players who use Leetify.
 // * The level icons are FACEIT's own (0-10, vector), as FACEIT Enhancer
 //   copied them from FACEIT's site; the arrow is FACEIT's mark.
 //
@@ -30,6 +31,10 @@ const LEETIFY_API = 'https://api-public.cs-prod.leetify.com/v3/profile?steam64_i
 const CACHE_MINUTES = 10;
 const CACHE_ENTRIES = 30;
 const KEY_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Stellar's own FACEIT key. Empty here: the release build writes it in from
+// the repository's FACEIT_API_KEY secret, so it never sits in the source.
+// Without it (a build from source), FACEIT levels come from Leetify.
+const SHIPPED_KEY = '';
 
 // ── Which profile is this? ────────────────────────────────────────────────
 function profileSteamId() {
@@ -368,8 +373,8 @@ function start(steamId) {
       url: url.startsWith('https://www.faceit.com/') ? url : null,
       level: Number(cs2.skill_level) || 0,
       pages: [
-        [['Matches', num(life.Matches)], ['K/D', life['Average K/D Ratio'] ?? null], ['Win rate', pct(life['Win Rate %'])]],
-        [['Headshots', pct(life['Average Headshots %'])], ['ADR', num(life.ADR, 1)], ['Win streak', num(life['Longest Win Streak'])]],
+        [['Matches', num(life.Matches)], ['ELO', num(cs2.faceit_elo)], ['K/D', life['Average K/D Ratio'] ?? null]],
+        [['Headshots', pct(life['Average Headshots %'])], ['ADR', num(life.ADR, 1)], ['Win rate', pct(life['Win Rate %'])]],
       ],
     };
   }
@@ -399,9 +404,19 @@ function start(steamId) {
     };
   }
 
+  // Your key, else Stellar's, else Leetify. If Stellar's key is refused or
+  // rate-limited, Leetify still answers for players who use it.
   async function fetchFaceit() {
-    const key = await stellar.storage.get('apiKey');
-    return key ? fromFaceit(key) : fromLeetify();
+    const own = await stellar.storage.get('apiKey');
+    if (own) return fromFaceit(own);
+    if (KEY_SHAPE.test(SHIPPED_KEY)) {
+      try {
+        return await fromFaceit(SHIPPED_KEY);
+      } catch (e) {
+        stellar.log.warn(`FACEIT Stats: Stellar's FACEIT key didn't work (${e.message}); using Leetify`);
+      }
+    }
+    return fromLeetify();
   }
 
   // FACEIT's own skill level icons (0 = no level), as FACEIT's site draws them.
@@ -500,7 +515,7 @@ function start(steamId) {
     const input = el('input', { type: 'password', placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', 'aria-label': 'FACEIT API key', autocomplete: 'off', spellcheck: 'false' });
     const status = el('p', { class: message ? 'err' : null, role: 'status' }, message || '');
     const form = el('form', {},
-      el('p', {}, 'Optional. Without a key, FACEIT levels come from Leetify, for players who use it. A free FACEIT key shows every player\'s level and lifetime stats: sign in at ',
+      el('p', {}, 'Optional: Stellar already includes a FACEIT key. Use your own if that one stops working or is busy: sign in at ',
         out('https://developers.faceit.com/', { class: 'help' }, 'developers.faceit.com'), ', create an app and copy its Server-side API key.'),
       el('div', { class: 'row' }, input, el('button', { type: 'submit', class: 'btn' }, 'Save')),
       status,

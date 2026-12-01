@@ -2,9 +2,9 @@ manifest = 1
 id = "faceit-stats"
 kind = "plugin"
 name = "FACEIT Stats"
-version = "1.0.1"
+version = "1.1.0"
 authors = ["Stellar contributors"]
-description = "On a Steam Community profile: account age, VAC, trade and limited-account restrictions, CS2 start date and hours, plus the player's FACEIT level and stats. No API key needed (FACEIT levels via Leetify); your own free FACEIT key, optional, covers every player. Inspired by alowave's FACEIT stats plugin for Millennium."
+description = "On a Steam Community profile: account age, VAC, trade and limited-account restrictions, CS2 start date and hours, plus the player's FACEIT nickname, level, Elo and stats. No API key needed: releases include one, and you can save your own under the gear. Inspired by alowave's FACEIT stats plugin for Millennium."
 license = "MIT"
 permissions = ["dom-read", "dom-write", "storage", "network", "web"]
 
