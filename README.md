@@ -53,24 +53,25 @@ can't break your install. Quit Stellar and Steam is exactly as it was.
 
 ## See it
 
+All three are real Steam with the [Aika](https://github.com/hatewxb/Aika) theme on.
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/example-command-palette.webp" alt="The Command Palette open over a blurred library, matching 'col' to Collections"></td>
-    <td width="50%"><img src="docs/media/example-install-size.webp" alt="Install Size: a 53.1 GB pill on a game banner, with a breakdown of game, DLC, Workshop and shader cache"></td>
+    <td><img src="docs/media/example-faceit-stats.webp" alt="A Steam Community profile in the Aika theme, with the FACEIT Stats card in the right column: created April 13, 2004, no restrictions, 3,644 CS hours, FACEIT level 6, 63% win rate, 525 matches"></td>
   </tr>
+  <tr><td align="center"><sub><b>FACEIT Stats</b> on a Community profile, in Aika</sub></td></tr>
   <tr>
-    <td align="center"><sub><b>Command Palette</b>: <kbd>Ctrl</kbd>+<kbd>K</kbd>, type, Enter</sub></td>
-    <td align="center"><sub><b>Install Size</b> on a game's page</sub></td>
+    <td><img src="docs/media/example-install-size.webp" alt="Counter-Strike 2's library page in the Aika theme, with Install Size showing 86.6 GB and its breakdown: game 66.9 GB, DLC 2.0 GB, Workshop 17.8 GB, shader cache 101 KB"></td>
   </tr>
+  <tr><td align="center"><sub><b>Install Size</b> on Counter-Strike 2's page in Aika: 86.6 GB, with Workshop content Steam leaves out</sub></td></tr>
   <tr>
-    <td colspan="2"><img src="docs/media/example-faceit-stats.webp" alt="FACEIT Stats on a Steam Community profile: created August 31, 2016, no restrictions, CS2 since February 11, 2024, 1,424 hours, FACEIT level 2, 107 matches, 0.7 K/D, 46% win rate"></td>
+    <td><img src="docs/media/example-command-palette.webp" alt="The Command Palette open over a blurred Steam library in the Aika theme, listing the buttons, tabs and links on Counter-Strike 2's page"></td>
   </tr>
-  <tr><td align="center" colspan="2"><sub><b>FACEIT Stats</b> on a Community profile</sub></td></tr>
+  <tr><td align="center"><sub><b>Command Palette</b> over the library in Aika: <kbd>Ctrl</kbd>+<kbd>K</kbd>, type, Enter</sub></td></tr>
 </table>
 
-<sub>Screenshots are of a Steam-like test page in Chromium, the same engine Steam's UI
-runs on. For themes, see each theme's own page: [SpaceTheme](https://github.com/SpaceTheme/Steam),
-[Aika](https://github.com/hatewxb/Aika), or any theme on [steambrew.app](https://steambrew.app/themes).</sub>
+<sub>More themes: [SpaceTheme](https://github.com/SpaceTheme/Steam), or any theme on
+[steambrew.app](https://steambrew.app/themes), from Stellar's Workshop.</sub>
 
 ## Install
 

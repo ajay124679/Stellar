@@ -37,11 +37,11 @@ Every other theme comes from Millennium's theme store,
 | **Install Size** | — | On a game's page, a chip with the space the game really takes: Steam's own figure plus Workshop content and shader cache, with a breakdown (game, DLC, Workshop, shader cache) and the drive. Hover for the breakdown, click to keep it open. Hidden for games that aren't installed. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) | dom-write, library |
 | **Session Clock** | — | Time and session length in the library corner. Click to switch 12/24h | dom-write, storage |
 
-![Command Palette searching for "col"](../docs/media/example-command-palette.webp)
+![The Command Palette over the Steam library, in the Aika theme](../docs/media/example-command-palette.webp)
 
-![Install Size on a game page, with its breakdown open](../docs/media/example-install-size.webp)
+![Install Size on Counter-Strike 2's page, with its breakdown open, in the Aika theme](../docs/media/example-install-size.webp)
 
-![FACEIT Stats on a Steam Community profile](../docs/media/example-faceit-stats.webp)
+![FACEIT Stats on a Steam Community profile, in the Aika theme](../docs/media/example-faceit-stats.webp)
 
 None of them read cookies. FACEIT Stats is the only one with a sensitive permission,
 `web`, because it runs on Community profile pages, where you're signed in: allow it in the
