@@ -57,7 +57,7 @@ All three are real Steam with the [Aika](https://github.com/hatewxb/Aika) theme 
 
 <table>
   <tr>
-    <td><img src="docs/media/example-faceit-stats.webp" alt="A Steam Community profile in the Aika theme, with the FACEIT Stats card in the right column: created April 13, 2004, no restrictions, 3,644 CS hours, FACEIT level 6, 63% win rate, 525 matches"></td>
+    <td><img src="docs/media/example-faceit-stats.webp" alt="A Steam Community profile in the Aika theme, with the FACEIT Stats card in the right column: created April 13, 2004, no restrictions, 3,644 CS hours, then the FACEIT player flashed_ at level 6 with 60 matches, 1,304 Elo and a 1.26 K/D"></td>
   </tr>
   <tr><td align="center"><sub><b>FACEIT Stats</b> on a Community profile, in Aika</sub></td></tr>
   <tr>
