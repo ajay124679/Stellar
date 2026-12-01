@@ -3,6 +3,13 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **FACEIT Stats 1.0.1 uses FACEIT's own level icons** (levels 1 to 10, the vector icons
+  FACEIT's site draws) and FACEIT's arrow mark, instead of drawn stand-ins.
+
 ## [1.3.1]
 
 ### Changed
