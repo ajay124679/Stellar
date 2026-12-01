@@ -63,7 +63,7 @@ can't break your install. Quit Stellar and Steam is exactly as it was.
     <td align="center"><sub><b>Install Size</b> on a game's page</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/media/example-faceit-stats.webp" alt="FACEIT Stats on a Steam Community profile: level 8, 2,145 Elo, 1,204 matches, 54% win rate, 1.21 K/D, 48% headshots and recent results"></td>
+    <td colspan="2"><img src="docs/media/example-faceit-stats.webp" alt="FACEIT Stats on a Steam Community profile: created August 31, 2016, no restrictions, CS2 since February 11, 2024, 1,424 hours, FACEIT level 2, 107 matches, 606 Elo, 0.7 K/D"></td>
   </tr>
   <tr><td align="center" colspan="2"><sub><b>FACEIT Stats</b> on a Community profile</sub></td></tr>
 </table>
@@ -193,7 +193,7 @@ Millennium *plugins* aren't supported: they need Millennium's native backend.
 |---|---|---|
 | **Command Palette** | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> | Fuzzy-search every button, tab and link in the window, then press Enter. Remembers your picks |
 | **Field Notes** | <kbd>Alt</kbd>+<kbd>N</kbd> | A notes panel that saves as you type, with separate notes for each game |
-| **FACEIT Stats** | none | On every Steam Community profile you open: one-click links to the player's CS2 stats on [csstats.gg](https://csstats.gg) and [Leetify](https://leetify.com), no key needed. Add your own free FACEIT API key to see their FACEIT level, Elo, win rate, K/D and recent results right on the profile. Allow its `web` permission in the Library first. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
+| **FACEIT Stats** | none | On every Steam Community profile you open: when the account was made, its VAC, trade and limited-account restrictions, when they started CS2, their CS2 hours, and their FACEIT nickname, level, Elo, matches and K/D. No API key needed (FACEIT levels come from Leetify's public API for players who use it); your own free FACEIT key, optional, covers every player. Allow its `web` permission in the Library first. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
 | **Install Size** | none | On a game's page: how much space it really takes (game, DLC, Workshop, shader cache) and which drive, in a pill on the game's banner. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
 | **Session Clock** | none | The time, and how long Steam has been open. Click to switch 12/24h |
@@ -355,12 +355,15 @@ Stellar sticks to the look and feel of the Steam client, and these limits are bu
 * **No Steam files changed.** It never modifies anything in Steam's folder. The one thing
   it can add there is the empty `.cef-enable-remote-debugging` file, and only if you turn
   on **Steam starts ready**; turning that off, or uninstalling, deletes it.
-* **No Valve systems.** It never touches Valve's servers, the store, market, trading,
-  achievements or matchmaking, or anything near anti-cheat. **It never attaches to the
-  in-game overlay.** Plugins run on Steam's websites only when their manifest names them
-  and you grant them the `web` permission (FACEIT Stats asks for it, for Community
-  profiles), because those pages carry your login; even then they can't send requests
-  from those pages, and no plugin request ever reaches Valve's servers.
+* **No Valve systems.** It never touches the store, market, trading or matchmaking, or
+  anything near anti-cheat, and acts as you on none of Valve's servers. **It never
+  attaches to the in-game overlay.** Plugins run on Steam's websites only when their
+  manifest names them and you grant them the `web` permission (FACEIT Stats asks for it,
+  for Community profiles), because those pages carry your login; even then they can't
+  send requests from those pages. The one plugin request Valve's servers ever see is a
+  profile's public XML (FACEIT Stats reads the player's account age, restrictions, CS2
+  hours and achievement dates there), made by Stellar without cookies, so Steam answers
+  as it would anyone signed out.
 * **No credentials.** Stellar never reads your login, tokens or cookies, and a plugin can
   only reach cookies if you grant it the `cookies` permission yourself.
 * **Local, except where it says so.** It connects only to a debug endpoint on your own

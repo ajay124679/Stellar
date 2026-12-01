@@ -13,7 +13,15 @@
 //! * no cookies, ever: the host has none, and Steam's session never leaves
 //!   Steam's pages;
 //! * a few request headers (`Authorization`, `Accept`, `Accept-Language`);
-//! * at most 1 MiB back, within 10 seconds.
+//! * at most 1 MiB back, within 10 seconds;
+//! * redirects are followed (at most three), each one checked again by
+//!   these same rules.
+//!
+//! Valve's servers are refused, with one read-only exception: a Community
+//! profile's public XML (`steamcommunity.com/profiles/<id>/?xml=1`, its
+//! `games/?tab=all&xml=1` and `stats/CSGO/?xml=1`), with no headers but
+//! `Accept`. Without cookies that's exactly what anyone signed out sees, so
+//! nothing of the user's Steam session is involved.
 //!
 //! The transfer itself is done by the operating system's `curl` (shipped
 //! with Windows 10 and later, macOS and Linux distributions), so Stellar
@@ -101,11 +109,12 @@ pub(crate) fn parse(args: &Value) -> Result<GetRequest, String> {
     if host == "localhost" || host.ends_with(".localhost") || !host.contains('.') {
         return Err("only public hosts are allowed".into());
     }
-    // Nothing in Stellar talks to Valve's servers on a plugin's behalf.
-    if VALVE
+    // Nothing in Stellar talks to Valve's servers on a plugin's behalf, but
+    // for a profile's public XML (see the module docs).
+    let valve = VALVE
         .iter()
-        .any(|d| host == *d || host.ends_with(&format!(".{d}")))
-    {
+        .any(|d| host == *d || host.ends_with(&format!(".{d}")));
+    if valve && !public_profile_xml(&url) {
         return Err("Steam's and Valve's own servers are off limits".into());
     }
 
@@ -134,6 +143,9 @@ pub(crate) fn parse(args: &Value) -> Result<GetRequest, String> {
     if headers.len() > MAX_HEADERS {
         return Err("too many headers".into());
     }
+    if valve && headers.iter().any(|(n, _)| n != "accept") {
+        return Err("only an Accept header may go to Steam".into());
+    }
     let mut url = url;
     url.set_fragment(None);
     Ok(GetRequest {
@@ -141,6 +153,41 @@ pub(crate) fn parse(args: &Value) -> Result<GetRequest, String> {
         host,
         headers,
     })
+}
+
+/// A Steam Community profile's public XML: the profile, its game list or its
+/// CS2 stats, by SteamID or custom URL, asking for XML and nothing else.
+fn public_profile_xml(url: &url::Url) -> bool {
+    if url.host_str() != Some("steamcommunity.com") {
+        return false;
+    }
+    let segs: Vec<&str> = url
+        .path_segments()
+        .map(|s| s.filter(|p| !p.is_empty()).collect())
+        .unwrap_or_default();
+    let who = match segs.as_slice() {
+        ["profiles", id, ..] => id.len() == 17 && id.bytes().all(|b| b.is_ascii_digit()),
+        ["id", name, ..] => {
+            (1..=64).contains(&name.len())
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        }
+        _ => false,
+    };
+    let page = matches!(
+        &segs[segs.len().min(2)..],
+        [] | ["games"] | ["stats", "CSGO" | "csgo" | "730"]
+    );
+    let mut xml = false;
+    for (k, v) in url.query_pairs() {
+        match (k.as_ref(), v.as_ref()) {
+            ("xml", "1") => xml = true,
+            ("tab", "all") => {}
+            _ => return false,
+        }
+    }
+    who && page && xml && url.fragment().is_none()
 }
 
 /// Whether `ip` is reachable on the public internet (not loopback, private,
@@ -181,9 +228,41 @@ pub(crate) fn is_public(ip: IpAddr) -> bool {
 /// Make the request: through `over` when given, otherwise with curl.
 /// Blocking; run it off the host loop.
 pub(crate) fn get(req: &GetRequest, over: Option<&HttpOverride>) -> Result<Value, String> {
-    let (status, body) = match over {
-        Some(f) => (f.0)(&req.url, &req.headers)?,
-        None => curl(req)?,
+    follow(req, |r| match over {
+        Some(f) => (f.0)(&r.url, &r.headers).map(|(s, b)| (s, b, None)),
+        None => curl(r),
+    })
+}
+
+/// Make the request, following up to three redirects. Each target is
+/// checked by [`parse`] again (and the headers go only where they'd be
+/// allowed on their own), so a redirect can't lead anywhere a plugin
+/// couldn't ask for directly.
+fn follow(
+    req: &GetRequest,
+    transfer: impl Fn(&GetRequest) -> Result<(u16, String, Option<String>), String>,
+) -> Result<Value, String> {
+    let mut req = req.clone();
+    let mut hops = 0;
+    let (status, body) = loop {
+        let (status, body, location) = transfer(&req)?;
+        match location {
+            Some(to) if (300..400).contains(&status) && hops < 3 => {
+                let to = url::Url::parse(&req.url)
+                    .and_then(|base| base.join(&to))
+                    .map_err(|e| format!("bad redirect: {e}"))?;
+                let headers: serde_json::Map<String, Value> = req
+                    .headers
+                    .iter()
+                    .filter(|_| to.host_str() == Some(req.host.as_str()))
+                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                    .collect();
+                req = parse(&serde_json::json!({ "url": to.as_str(), "headers": headers }))
+                    .map_err(|e| format!("redirected to {to}, which is refused: {e}"))?;
+                hops += 1;
+            }
+            _ => break (status, body),
+        }
     };
     if body.len() > MAX_BODY {
         return Err("the response is larger than 1 MiB".into());
@@ -199,7 +278,7 @@ pub fn https_get(url: &str, headers: &[(&str, &str)]) -> Result<(u16, String), S
         .map(|(k, v)| ((*k).to_owned(), Value::String((*v).to_owned())))
         .collect();
     let req = parse(&serde_json::json!({ "url": url, "headers": map }))?;
-    curl(&req)
+    curl(&req).map(|(s, b, _)| (s, b))
 }
 
 /// Download `url` to `dest` over HTTPS, following at most five redirects
@@ -285,7 +364,7 @@ fn public_pin(host: &str) -> Result<String, String> {
     })
 }
 
-fn curl(req: &GetRequest) -> Result<(u16, String), String> {
+fn curl(req: &GetRequest) -> Result<(u16, String, Option<String>), String> {
     let pin = public_pin(&req.host)?;
 
     let mut cmd = Command::new(curl_exe()?);
@@ -309,7 +388,7 @@ fn curl(req: &GetRequest) -> Result<(u16, String), String> {
         "-",
         "--write-out",
     ])
-    .arg(format!("{STATUS_MARK}%{{http_code}}"))
+    .arg(format!("{STATUS_MARK}%{{http_code}} %{{redirect_url}}"))
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::null());
@@ -365,14 +444,18 @@ fn curl_config(req: &GetRequest) -> String {
     c
 }
 
-fn split_output(out: &[u8]) -> Result<(u16, String), String> {
+/// The body, then the status code and the redirect target (if any) that
+/// `--write-out` appends.
+fn split_output(out: &[u8]) -> Result<(u16, String, Option<String>), String> {
     let text = String::from_utf8_lossy(out);
     let at = text.rfind(STATUS_MARK).ok_or("curl returned no status")?;
-    let status = text[at + STATUS_MARK.len()..]
-        .trim()
-        .parse::<u16>()
-        .map_err(|_| "curl returned no status")?;
-    Ok((status, text[..at].to_owned()))
+    let tail = text[at + STATUS_MARK.len()..].trim();
+    let (code, location) = tail.split_once(' ').unwrap_or((tail, ""));
+    let status = code.parse::<u16>().map_err(|_| "curl returned no status")?;
+    let location = Some(location.trim())
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned);
+    Ok((status, text[..at].to_owned(), location))
 }
 
 /// The system curl, by absolute path where there's a standard one, so a
@@ -419,6 +502,33 @@ mod tests {
             let e = parse(&json!({ "url": url })).unwrap_err();
             assert!(e.contains("off limits"), "{url}: {e}");
         }
+        // A profile's public XML is the one exception, read-only and bare.
+        for url in [
+            "https://steamcommunity.com/profiles/76561197960287930/?xml=1",
+            "https://steamcommunity.com/profiles/76561197960287930?xml=1",
+            "https://steamcommunity.com/id/gabe_n-1/games/?tab=all&xml=1",
+            "https://steamcommunity.com/profiles/76561197960287930/stats/CSGO/?xml=1",
+            "https://steamcommunity.com/id/x/stats/730?xml=1",
+        ] {
+            assert!(parse(&json!({ "url": url })).is_ok(), "{url}");
+        }
+        for url in [
+            "https://steamcommunity.com/profiles/76561197960287930/",
+            "https://steamcommunity.com/profiles/76561197960287930/inventory/?xml=1",
+            "https://steamcommunity.com/profiles/123/?xml=1",
+            "https://steamcommunity.com/id/a.b/?xml=1",
+            "https://steamcommunity.com/profiles/76561197960287930/?xml=1&l=english",
+            "https://steamcommunity.com/market/?xml=1",
+            "https://api.steampowered.com/profiles/76561197960287930/?xml=1",
+            "https://steamcommunity.com/profiles/76561197960287930/friends/?xml=1",
+        ] {
+            assert!(parse(&json!({ "url": url })).is_err(), "{url}");
+        }
+        let keyed = json!({
+            "url": "https://steamcommunity.com/profiles/76561197960287930/?xml=1",
+            "headers": { "Authorization": "Bearer x" }
+        });
+        assert!(parse(&keyed).unwrap_err().contains("Accept"));
         // A look-alike that isn't Valve's is fine.
         assert!(parse(&json!({ "url": "https://notsteamcommunity.com/x" })).is_ok());
         assert!(parse(&json!({ "url": "https://open.faceit.com/data/v4/players" })).is_ok());
@@ -505,10 +615,15 @@ mod tests {
             curl_config(&req),
             "url = \"https://example.com/a?b=\\\"c\\\"\"\nheader = \"authorization: Bearer a\\\\b\"\n"
         );
-        let out = format!("{{\"ok\":1}}{STATUS_MARK}200");
+        let out = format!("{{\"ok\":1}}{STATUS_MARK}200 ");
         assert_eq!(
             split_output(out.as_bytes()).unwrap(),
-            (200, "{\"ok\":1}".into())
+            (200, "{\"ok\":1}".into(), None)
+        );
+        let out = format!("moved{STATUS_MARK}302 https://example.com/b");
+        assert_eq!(
+            split_output(out.as_bytes()).unwrap(),
+            (302, "moved".into(), Some("https://example.com/b".into()))
         );
         assert!(split_output(b"garbage").is_err());
     }
@@ -523,5 +638,41 @@ mod tests {
         );
         let big = HttpOverride(Arc::new(|_, _| Ok((200, "x".repeat(MAX_BODY + 1)))));
         assert!(get(&req, Some(&big)).unwrap_err().contains("1 MiB"));
+    }
+
+    #[test]
+    fn redirects_are_checked_like_requests() {
+        let req = parse(&json!({
+            "url": "https://example.com/a",
+            "headers": { "Authorization": "Bearer k" }
+        }))
+        .unwrap();
+        let hop = |to: &'static str| {
+            move |r: &GetRequest| {
+                Ok(if r.url.ends_with("/a") {
+                    (302, String::new(), Some(to.to_owned()))
+                } else {
+                    (200, format!("{} {}", r.url, r.headers.len()), None)
+                })
+            }
+        };
+        // Relative, same host: the key goes along.
+        let v = follow(&req, hop("/b")).unwrap();
+        assert_eq!(v["body"], "https://example.com/b 1");
+        // Another host: no key.
+        let v = follow(&req, hop("https://other.example/b")).unwrap();
+        assert_eq!(v["body"], "https://other.example/b 0");
+        // Somewhere a plugin couldn't ask for itself: refused.
+        for to in [
+            "http://example.com/b",
+            "https://localhost/b",
+            "https://store.steampowered.com/",
+        ] {
+            let e = follow(&req, hop(to)).unwrap_err();
+            assert!(e.contains("refused"), "{to}: {e}");
+        }
+        // At most three hops.
+        let v = follow(&req, |_| Ok((302, "loop".into(), Some("/a".into())))).unwrap();
+        assert_eq!(v["status"], 302);
     }
 }

@@ -68,7 +68,7 @@ await stellar.steam.openInstallFolder(appId)    // only from a click or key pres
 
 await stellar.net.get(url, { headers })         // HTTPS GET made by Stellar (needs "network")
   // → { status, body }. Public https hosts only; Authorization, Accept and
-  //   Accept-Language headers; no cookies or redirects; 1 MiB, 10 s
+  //   Accept-Language headers; no cookies; up to 3 redirects, each checked; 1 MiB, 10 s
 
 stellar.log.info(…); stellar.log.warn(…); stellar.log.error(…)   // → `stellar run` and the panel
 ```
@@ -88,7 +88,7 @@ doesn't count.
 own `fetch` (Content-Security-Policy), and most APIs don't allow cross-origin requests.
 `stellar.net.get` is made by Stellar itself, with tighter rules than the page has: it
 refuses anything but `https://` on a public host (so no `localhost`, debug port or LAN),
-never sends cookies, and follows no redirects. It uses the system's `curl` (built into
+never sends cookies, and checks every redirect it follows (at most three) the same way. It uses the system's `curl` (built into
 Windows 10 and later). Plugins that call it are flagged by `stellar inspect` unless they
 declare `network`.
 
@@ -143,7 +143,11 @@ routes are not a stable API. **(unverified on Steam)**
   `stellar grant <id> <permission>` (which requires a typed confirmation) or in the panel.
   They're never silently allowed.
 * **`stellar.net.get` never reaches Steam's or Valve's servers** (steampowered.com,
-  steamcommunity.com, their CDNs, …), whatever the permissions.
+  steamcommunity.com, their CDNs, …), whatever the permissions, with one read-only
+  exception: a Community profile's public XML (`https://steamcommunity.com/profiles/<id>/?xml=1`
+  or `/id/<name>/?xml=1`, plus `games/?tab=all&xml=1` and `stats/CSGO/?xml=1`), with no
+  header but `Accept`. No cookies go with it, so Steam answers as it would anyone signed
+  out.
 * **Steam's own `localStorage`, `sessionStorage` and `indexedDB` are never available** to
   plugins, whatever the permissions. Use `stellar.storage`.
 * **`main-world` plugins** run inside Steam's JavaScript with no guards and no host

@@ -3,6 +3,28 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.4.0]
+
+### Changed
+
+- **FACEIT Stats 1.0.0: no API key, and a new card.** On a Community profile it now shows
+  when the account was created, its restrictions (VAC, trade, limited account, each green
+  or red), when the player started CS2 (their first CS2 achievement), their CS2 hours in
+  total and over the last two weeks, and below that their FACEIT nickname, flag, level
+  gauge, and Matches, Elo and K/D (click for headshots, ADR and win rate), with a link to
+  detailed stats. Without a key, the FACEIT level and Elo come from Leetify's public API,
+  for players who use Leetify; a FACEIT key (optional, under ⚙) covers every player.
+  Inspired by alowave's millennium-faceit-stats; its embedded API key is not used.
+- **`stellar.net.get` may read a Steam profile's public XML.** Plugins' requests still
+  never go to Valve's servers, with one read-only exception: `steamcommunity.com/profiles/
+  <id>/?xml=1` (or `/id/<name>/`), its `games/?tab=all&xml=1` and its `stats/CSGO/?xml=1`,
+  with no header but `Accept`. Stellar has no cookies, so Steam answers as it would anyone
+  signed out: only what the player has made public.
+- **`stellar.net.get` follows redirects**, at most three, and checks each one by the same
+  rules as the request (HTTPS, public address, Valve's servers refused but for the XML
+  above). The API key or other headers go along only when the redirect stays on the same
+  host.
+
 ## [1.3.0]
 
 ### Added

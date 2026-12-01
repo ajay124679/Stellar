@@ -350,37 +350,14 @@ async fn faceit_stats_on_a_community_profile() {
     .save(&paths.config_file())
     .unwrap();
 
-    // FACEIT's API, as the host would see it.
+    // Steam's public profile XML, Leetify and FACEIT, as the host would see them.
     type Seen = Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>;
     let seen: Seen = Arc::default();
     let log = seen.clone();
     let http =
         stellar_runtime::HttpOverride(Arc::new(move |url: &str, headers: &[(String, String)]| {
             log.lock().unwrap().push((url.to_owned(), headers.to_vec()));
-            let api = "https://open.faceit.com/data/v4/";
-            Ok(match url.strip_prefix(api).unwrap_or(url) {
-                "players?game=cs2&game_player_id=76561198000000001" => (
-                    200,
-                    json!({
-                        "player_id": "f00d-1",
-                        "nickname": "ada_frags",
-                        "country": "gb",
-                        "faceit_url": "https://www.faceit.com/{lang}/players/ada_frags",
-                        "games": { "cs2": { "skill_level": 8, "faceit_elo": 2145 } }
-                    })
-                    .to_string(),
-                ),
-                "players/f00d-1/stats/cs2" => (
-                    200,
-                    json!({ "lifetime": {
-                        "Matches": "1204", "Win Rate %": "54", "Average K/D Ratio": "1.21",
-                        "Average Headshots %": "48", "Recent Results": ["1", "0", "1", "1", "0"],
-                        "segments": "dropped before caching"
-                    }})
-                    .to_string(),
-                ),
-                _ => (404, r#"{"errors":[{"message":"not found"}]}"#.into()),
-            })
+            Ok(faceit_world(url))
         }));
 
     let fixtures = Fixtures::start().await;
@@ -424,36 +401,81 @@ async fn faceit_stats_on_a_community_profile() {
         .await
         .unwrap();
 
-    // No key needed: the card links to this player's stats sites, and
-    // nothing is requested.
+    // No key needed: Steam's public facts, and the FACEIT level from Leetify.
     let card =
         "document.querySelector('.profile_rightcol > [data-stellar-plugin=\"faceit-stats\"]')";
     let sr = format!("{card}.shadowRoot");
+    let rows = format!(
+        "[...{sr}.querySelectorAll('.steam li')].map((l) => `${{l.className}}|${{l.textContent}}`)"
+    );
     kit::eventually(
         &page,
-        &format!("{card} ? [...{sr}.querySelectorAll('a.out')].map((a) => a.href) : null"),
+        &format!("{card} && {sr}.querySelector('.stats') ? {rows} : null"),
         json!([
-            "https://csstats.gg/player/76561198000000001",
-            "https://leetify.com/app/profile/76561198000000001"
+            "|Created:August 31, 2016",
+            "restr bad|Restrictions:VACTradeLimited",
+            "|CS2 since:February 11, 2024",
+            "|CS total hours:1,424",
+            "|CS2 last 2 weeks hours:70.9"
         ]),
     )
     .await;
-    assert_eq!(
-        kit::eval(
-            &page,
-            &format!("!!{sr}.querySelector('input[type=password]')")
+    let faceit = |sr: &str| {
+        format!(
+            "({{ flags: [...{sr}.querySelectorAll('.restr b')].map((b) => b.className), \
+               level: {sr}.querySelector('.level svg').getAttribute('aria-label'), \
+               name: {sr}.querySelector('.title').textContent, \
+               stats: {sr}.querySelector('.stats').textContent, \
+               via: {sr}.querySelector('.via').textContent.split(' · ')[0], \
+               more: {sr}.querySelector('a.more').href, \
+               sites: [...{sr}.querySelectorAll('.sites a')].map((a) => a.href) }})"
         )
-        .await,
-        json!(false),
-        "no key form until asked for"
+    };
+    assert_eq!(
+        kit::eval(&page, &faceit(&sr)).await,
+        json!({
+            "flags": ["flag-bad", "flag-ok", "flag-ok"],
+            "level": "FACEIT level 8",
+            "name": "Ada",
+            "stats": "ELO: 2,145Premier: 18,250WIN: 54%",
+            "via": "via Leetify",
+            "more": "https://faceitfinder.com/profile/76561198000000001",
+            "sites": [
+                "https://csstats.gg/player/76561198000000001",
+                "https://leetify.com/app/profile/76561198000000001"
+            ]
+        })
     );
-    assert!(seen.lock().unwrap().is_empty());
-    // The key is optional, one click away.
+    // The stats row pages through more numbers.
     kit::eval(
         &page,
-        &format!("{sr}.querySelector('button.linkish').click(); true"),
+        &format!("{sr}.querySelector('.pager').click(); true"),
     )
     .await;
+    assert_eq!(
+        kit::eval(&page, &format!("{sr}.querySelector('.stats').textContent")).await,
+        json!("Matches: 312Aim: 71Util: 48")
+    );
+    kit::pixel(&page, 0, 0, Some("faceit-stats-leetify.png")).await;
+    {
+        let seen = seen.lock().unwrap();
+        let urls: Vec<&str> = seen.iter().map(|(u, _)| u.as_str()).collect();
+        assert_eq!(seen.len(), 4, "{urls:?}");
+        for (url, headers) in seen.iter() {
+            assert!(
+                url.starts_with("https://steamcommunity.com/profiles/76561198000000001/")
+                    || url.starts_with("https://api-public.cs-prod.leetify.com/"),
+                "{url}"
+            );
+            assert!(
+                headers.iter().all(|(n, _)| n == "accept"),
+                "{url}: {headers:?}"
+            );
+        }
+    }
+
+    // The key is optional, behind the gear.
+    kit::eval(&page, &format!("{sr}.querySelector('.gear').click(); true")).await;
     kit::eventually(
         &page,
         &format!("!!{sr}.querySelector('input[type=password]')"),
@@ -479,40 +501,57 @@ async fn faceit_stats_on_a_community_profile() {
     kit::eval(&page, &submit(key)).await;
     kit::eventually(
         &page,
-        &format!("{sr}.querySelector('.elo') && {sr}.querySelector('.elo').textContent"),
-        json!("2,145ELO"),
+        &format!(
+            "{sr}.querySelector('.via') && {sr}.querySelector('.via').textContent.split(' · ')[0]"
+        ),
+        json!("FACEIT"),
     )
     .await;
     let shown = probe(
         &page,
         &format!(
-            "{{ level: {sr}.querySelector('.level').textContent, \
-               nick: {sr}.querySelector('.nick').textContent, \
-               link: {sr}.querySelector('.nick').href, \
-               stats: [...{sr}.querySelectorAll('dd')].map((d) => d.textContent), \
-               recent: [...{sr}.querySelectorAll('.recent b')].map((b) => b.textContent).join('') }}"
+            "{{ name: {sr}.querySelector('.title .name').textContent, \
+               link: {sr}.querySelector('.title a').href, \
+               flag: ({sr}.querySelector('.title img') || {{}}).alt || {sr}.querySelector('.title .cc').textContent, \
+               stats: {sr}.querySelector('.stats').textContent, \
+               more: {sr}.querySelector('a.more').href }}"
         ),
     )
     .await;
     assert_eq!(
         shown,
         json!({
-            "level": "8",
-            "nick": "ada_frags ↗",
+            "name": "ada_frags",
             "link": "https://www.faceit.com/en/players/ada_frags",
-            "stats": ["1,204", "54%", "1.21", "48%"],
-            "recent": "WLWWL",
+            "flag": "GB",
+            "stats": "Matches: 1,204ELO: 2,145K/D: 1.21",
+            "more": "https://faceittracker.net/players/ada_frags"
         })
+    );
+    kit::eval(
+        &page,
+        &format!("{sr}.querySelector('.pager').click(); true"),
+    )
+    .await;
+    assert_eq!(
+        kit::eval(&page, &format!("{sr}.querySelector('.stats').textContent")).await,
+        json!("H/S: 48%ADR: 86.4WIN: 54%")
     );
     kit::pixel(&page, 0, 0, Some("faceit-stats.png")).await;
 
-    // Only FACEIT's API was asked, always with the user's key.
+    // The key went to FACEIT and nowhere else.
     {
         let seen = seen.lock().unwrap();
-        assert_eq!(seen.len(), 2);
         for (url, headers) in seen.iter() {
-            assert!(url.starts_with("https://open.faceit.com/data/v4/"), "{url}");
-            assert!(headers.contains(&("authorization".into(), format!("Bearer {key}"))));
+            let keyed = headers.iter().any(|(n, _)| n == "authorization");
+            assert_eq!(
+                keyed,
+                url.starts_with("https://open.faceit.com/data/v4/"),
+                "{url}"
+            );
+            if keyed {
+                assert!(headers.contains(&("authorization".into(), format!("Bearer {key}"))));
+            }
         }
     }
     let stored = std::fs::read_to_string(paths.state().join("storage/faceit-stats.json")).unwrap();
@@ -521,14 +560,25 @@ async fn faceit_stats_on_a_community_profile() {
         "{stored}"
     );
 
-    // A vanity URL: the SteamID comes from the page; this one has no FACEIT account.
+    // A vanity URL: the SteamID comes from the page; this one has no FACEIT
+    // account, and its Steam profile is private.
     let (_b, vanity) = kit::open_page(&test, &fixtures.url("/steamcommunity.com/id/ada")).await;
     kit::eventually(
         &vanity,
-        &format!("{sr}.querySelector('.note') && {sr}.querySelector('.note').textContent"),
-        json!("No FACEIT CS2 account is linked to this Steam profile."),
+        &format!(
+            "{sr}.querySelector('.msg strong') && {sr}.querySelector('.msg strong').textContent"
+        ),
+        json!("No FACEIT account found."),
     )
     .await;
+    assert_eq!(
+        kit::eval(
+            &vanity,
+            &format!("{sr}.querySelector('.steam li:nth-child(4)').textContent")
+        )
+        .await,
+        json!("CS total hours:Private")
+    );
     assert!(
         seen.lock()
             .unwrap()
@@ -558,6 +608,72 @@ async fn faceit_stats_on_a_community_profile() {
     host.shutdown().await;
 }
 
+/// What Steam's public profile XML, Leetify and FACEIT answer in the FACEIT
+/// Stats tests. Player ...01 has everything; ...02 is private on Steam and
+/// has no FACEIT; anyone else is unknown everywhere.
+fn faceit_world(url: &str) -> (u16, String) {
+    let steam = "https://steamcommunity.com/profiles/76561198000000001/";
+    let private = "https://steamcommunity.com/profiles/76561198000000002/";
+    let xml = |body: &str| {
+        (
+            200,
+            format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>{body}"#),
+        )
+    };
+    match url {
+        u if u == format!("{steam}?xml=1") => xml(
+            "<profile><steamID64>76561198000000001</steamID64><privacyState>public</privacyState>\
+             <vacBanned>1</vacBanned><tradeBanState>None</tradeBanState><isLimitedAccount>0</isLimitedAccount>\
+             <memberSince>August 31, 2016</memberSince></profile>",
+        ),
+        u if u == format!("{steam}games/?tab=all&xml=1") => xml(
+            "<gamesList><games><game><appID>440</appID><hoursOnRecord>3.2</hoursOnRecord></game>\
+             <game><appID>730</appID><name><![CDATA[Counter-Strike 2]]></name>\
+             <hoursLast2Weeks>70.9</hoursLast2Weeks><hoursOnRecord>1,424</hoursOnRecord></game></games></gamesList>",
+        ),
+        u if u == format!("{steam}stats/CSGO/?xml=1") => xml(
+            "<playerstats><achievements>\
+             <achievement closed=\"1\"><unlockTimestamp>1717652800</unlockTimestamp></achievement>\
+             <achievement closed=\"1\"><unlockTimestamp>1707652800</unlockTimestamp></achievement>\
+             <achievement closed=\"0\"><name>Not yet</name></achievement></achievements></playerstats>",
+        ),
+        u if u == format!("{private}?xml=1") => xml(
+            "<profile><steamID64>76561198000000002</steamID64><privacyState>private</privacyState>\
+             <vacBanned>0</vacBanned><tradeBanState>None</tradeBanState><isLimitedAccount>0</isLimitedAccount></profile>",
+        ),
+        "https://api-public.cs-prod.leetify.com/v3/profile?steam64_id=76561198000000001" => (
+            200,
+            json!({
+                "name": "Ada", "steam64_id": "76561198000000001", "winrate": 0.54, "total_matches": 312,
+                "ranks": { "leetify": 2.1, "premier": 18250, "faceit": 8, "faceit_elo": 2145, "competitive": [] },
+                "rating": { "aim": 71.2, "utility": 48.4 }
+            })
+            .to_string(),
+        ),
+        "https://open.faceit.com/data/v4/players?game=cs2&game_player_id=76561198000000001" => (
+            200,
+            json!({
+                "player_id": "f00d-1",
+                "nickname": "ada_frags",
+                "country": "gb",
+                "faceit_url": "https://www.faceit.com/{lang}/players/ada_frags",
+                "games": { "cs2": { "skill_level": 8, "faceit_elo": 2145 } }
+            })
+            .to_string(),
+        ),
+        "https://open.faceit.com/data/v4/players/f00d-1/stats/cs2" => (
+            200,
+            json!({ "lifetime": {
+                "Matches": "1204", "Win Rate %": "54", "Average K/D Ratio": "1.21",
+                "Average Headshots %": "48", "ADR": "86.37",
+                "segments": "dropped before caching"
+            }})
+            .to_string(),
+        ),
+        _ => (404, r#"{"errors":[{"message":"not found"}]}"#.into()),
+    }
+}
+
 /// Steam loads each Community page anew. FACEIT Stats must come back on
 /// every profile, straight from one to the next, by ID or custom URL, not
 /// only on the first (plugins once ran before the page had any content).
@@ -583,6 +699,10 @@ async fn faceit_stats_on_every_profile_you_open() {
     let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
     let test = browser.connect().await;
     let (_a, page) = kit::open_page(&test, &fixtures.url("/library")).await;
+    let http =
+        stellar_runtime::HttpOverride(std::sync::Arc::new(|url: &str, _: &[(String, String)]| {
+            Ok(faceit_world(url))
+        }));
     let host = Host::start(HostConfig {
         paths: paths.clone(),
         supervisor: SupervisorConfig {
@@ -594,11 +714,11 @@ async fn faceit_stats_on_every_profile_you_open() {
         watch: false,
         debounce: Duration::from_millis(100),
         steam_root: None,
-        http: None,
+        http: Some(http),
     })
     .unwrap();
 
-    let card = "document.querySelector('.profile_rightcol > [data-stellar-plugin=\"faceit-stats\"]') ? document.querySelector('[data-stellar-plugin=\"faceit-stats\"]').shadowRoot.querySelector('a.out')?.href ?? null : null";
+    let card = "document.querySelector('.profile_rightcol > [data-stellar-plugin=\"faceit-stats\"]') ? document.querySelector('[data-stellar-plugin=\"faceit-stats\"]').shadowRoot.querySelector('.sites a')?.href ?? null : null";
     for (path, id) in [
         (
             "/steamcommunity.com/profiles/76561198000000001",
