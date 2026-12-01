@@ -402,15 +402,19 @@ against, so you get a warning when that changes.
 | SpaceTheme and the six plugins | ✅ End-to-end test |
 | CLI and local API | ✅ Integration tests against the real binary |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
-| **A live Steam client** | ⚠️ **Not verified yet.** Steam's UI is Chromium, so the mechanics are the same, but Steam's exact window titles and routes still need confirming on a real install. That is why they're configurable |
+| **A live Steam client** | ✅ **Running on Steam for Windows** (the screenshots above): the main window and its top bar, the library, game pages and Community profiles in Steam's own browser, with a Millennium theme (Aika), the Command Palette, Install Size and FACEIT Stats |
+| Friends list, Big Picture, the sign-in and loading windows | ⚠️ Not yet confirmed on a live client. Their window titles and routes are configurable, so a Steam update that renames them is fixed in settings, not code |
 
-If you try it on a real Steam client, a report of what `stellar targets` prints would
-help a lot.
+If something doesn't show in your Steam, `stellar targets` lists the windows Stellar can
+see and the panel's **Activity** tab says what each plugin did. Please include both in an
+issue.
 
 ## FAQ
 
 **Can this get me banned?** Stellar only changes the Steam client's own interface. It
-never touches games, the in-game overlay, or Valve's servers, and that is the same
+never touches games or the in-game overlay, and never acts as you on Valve's servers
+(the only request it makes there is a profile's public XML for FACEIT Stats, signed out),
+which is the same
 territory as other long-standing Steam UI mods. Valve doesn't publish rules on client
 modding, though, so no one can promise anything. Use your own judgement.
 

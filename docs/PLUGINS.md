@@ -106,7 +106,8 @@ cleans up properly never shows up twice.
 (`frameNavigated`, `navigatedWithinDocument`) and from the page's Navigation API, then
 de-duplicates them. The library and game-page routes come from a route table whose
 default matches Steam's 2023+ client. That table is data, because Steam's internal
-routes are not a stable API. **(unverified on Steam)**
+routes are not a stable API. The library and game-page routes are confirmed on Steam for
+Windows.
 
 ## Building UI
 

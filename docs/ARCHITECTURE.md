@@ -5,8 +5,10 @@ and plugins (JS) into the Steam desktop UI **at runtime** over Chromium's DevToo
 Protocol. It never modifies Steam's files and never acts as you on Valve's servers (the one
 request it makes there for plugins is a Community profile's public XML, without cookies).
 
-> **State of this document.** It describes what is built and tested. Anything not yet
-> verified against a live Steam client is marked **(unverified on Steam)**. The test
+> **State of this document.** It describes what is built and tested. Stellar runs on Steam
+> for Windows: the main window, library, game pages and Community profiles, with
+> Millennium themes and the example plugins. Anything not yet confirmed on a live Steam
+> client is marked **(unverified on Steam)**. The test
 > suite drives a real Chromium that stands in for Steam's CEF. Valve's actual page
 > structure can only be confirmed on a machine with Steam installed (see
 > [Testing](#testing-strategy)).
@@ -171,7 +173,9 @@ Steam's window titles and loopback URLs are **not a stable API**. They changed w
 
 * **Rules are data.** `SteamProfile` is a serde-able, ordered rule list (title/URL
   patterns → `PageKind`). The default profile targets the current client and can be
-  overridden from TOML without recompiling **(unverified on Steam)**.
+  overridden from TOML without recompiling. The main window, library, game pages and
+  Community profiles are confirmed on Steam for Windows; the friends list and Big Picture
+  rules are **(unverified on Steam)**.
 * **Unknown pages degrade to `other`.** Content aimed at `main-window` simply doesn't apply
   to an unrecognised page. Nothing errors and nothing hard-fails.
 * **Safety classes use broad signals.** The in-game **overlay** is detected by user agent
@@ -240,8 +244,9 @@ If a window shows up as `other`, add a rule for it to `<home>/steam-profile.toml
 * **Isolated worlds aren't a security sandbox.** They separate JS globals but share the
   DOM. A malicious plugin with DOM write access can still do harm inside Steam's window.
   Stage 3's permission model is defence in depth plus informed consent, not containment.
-* **Unverified on real Steam.** Exact titles, URLs and the shared-context popup behaviour
-  of current Steam builds need confirming on a live client. Those parts are data-driven so
-  they can be corrected without code changes.
+* **Partly verified on real Steam.** The main window, library and game pages, and
+  Community profiles in Steam's browser work on Steam for Windows. The friends list, Big
+  Picture and the shared-context popup behaviour still need confirming on a live client.
+  Those parts are data-driven so they can be corrected without code changes.
 * **`runImmediately`** (Chromium ≥ 120) isn't relied on. The explicit current-document
   evaluation covers older CEF builds too.
