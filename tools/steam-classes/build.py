@@ -197,6 +197,8 @@ def norm_value(v):
     # Spellings the two minifiers choose differently.
     v = v.replace(" !important", "!important").replace("translatex(", "translate(")
     v = v.replace("farthest-corner ", "").replace("farthest-corner", "")
+    for word, deg in (("to right", "90deg"), ("to left", "270deg"), ("to top", "0deg"), ("to bottom,", "")):
+        v = v.replace("(" + word, "(" + deg)
     return v
 
 
@@ -252,6 +254,8 @@ class Build:
         self.rules = collections.defaultdict(list)  # token -> [(shape, decls)]
         self.props = collections.defaultdict(set)
         self.decls = collections.defaultdict(set)
+        self.values = collections.defaultdict(set)
+        self.shapes = collections.defaultdict(set)
         seen = set()
         css_files = sorted(pathlib.Path(steamui).rglob("*.css"))
         for path in css_files:
@@ -267,15 +271,63 @@ class Build:
                             # Other classes are wildcards: the new build
                             # leaves some of them unhashed (`._DialogInputContainer`).
                             lambda m: ".&" if m.group(1) == t else ".?",
-                            norm_space(sel),
+                            norm_selector(sel),
                         )
                         self.rules[t].append((shape, tuple(sorted(decls))))
-                        self.props[t].update(shape + ">" + d.split(":", 1)[0] for d in decls)
+                        self.shapes[t].add(shape)
+                        self.props[t].update(shape + ">" + family(d.split(":", 1)[0]) for d in decls)
                         self.decls[t].update(shape + ">" + d for d in decls)
+                        # Lengths and colours survive the shorthands Lightning
+                        # CSS folds longhands into (`background-size` into
+                        # `background`), so they count on their own too.
+                        for d in decls:
+                            self.values[t].update(shape + ">" + v for v in VALUE.findall(d.split(":", 1)[1]))
         self.pos = {t: i for i, t in enumerate(self.order)}
 
     def key(self, t):
         return tuple(sorted(set(self.rules[t])))
+
+
+VALUE = re.compile(r"c\([^)]*\)|-?\d*\.?\d+[a-z%]*")
+
+SHORTHANDS = (
+    "background", "transition", "animation", "mask", "grid-template", "font", "overflow",
+    "border-radius", "outline", "padding", "margin", "inset", "gap", "place-",
+)
+
+
+def family(prop):
+    """Longhands and their shorthand count as one property."""
+    if prop in ("flex-direction", "flex-wrap", "flex-flow"):
+        return "flex-flow"
+    if prop in ("top", "right", "bottom", "left"):
+        return "inset"
+    for f in SHORTHANDS:
+        if prop.startswith(f):
+            return f
+    return prop
+
+
+PART = re.compile(r"\.[?&]|::?[\w-]+(?:\([^()]*(?:\([^()]*\)[^()]*)*\))?|\[[^\]]*\]|[^.:\[]+")
+
+
+def norm_selector(sel):
+    """Spacing, `::after` vs `:after`, and the order of the parts of each
+    compound selector (`:not(.x):hover` vs `:hover:not(.x)`) don't count."""
+    sel = norm_space(sel)
+    sel = re.sub(r"\s*([>+~,])\s*", r" \1 ", sel)
+    sel = re.sub(r"\(\s*", "(", sel)
+    sel = re.sub(r"\s*\)", ")", sel)
+    sel = re.sub(r"::(after|before|first-line|first-letter)\b", r":\1", sel)
+    out = []
+    for compound in norm_space(sel).split(" "):
+        parts = PART.findall(compound)
+        if "".join(parts) != compound or not parts:
+            out.append(compound)
+            continue
+        head = [] if parts[0][0] in ".:[" else [parts.pop(0)]
+        out.append("".join(head + sorted(parts)))
+    return " ".join(out)
 
 
 def split_selectors(selector):
@@ -301,7 +353,12 @@ def jaccard(a, b):
 
 
 def similarity(old, new, o, n):
-    return 0.7 * jaccard(old.decls[o], new.decls[n]) + 0.3 * jaccard(old.props[o], new.props[n])
+    return (
+        0.3 * jaccard(old.decls[o], new.decls[n])
+        + 0.25 * jaccard(old.values[o], new.values[n])
+        + 0.25 * jaccard(old.props[o], new.props[n])
+        + 0.2 * jaccard(old.shapes[o], new.shapes[n])
+    )
 
 
 # --- matching ------------------------------------------------------------------
@@ -376,7 +433,13 @@ def leftovers(old, new, pairs, taken, by_old, by_new):
             continue
         cands = {n for p in old.props[o] for n in by_prop.get(p, ())}
         scored = sorted(((similarity(old, new, o, n), n) for n in cands), reverse=True)
-        if scored and scored[0][0] >= 0.75 and (len(scored) == 1 or scored[0][0] - scored[1][0] >= 0.15):
+        best = scored[0][0] if scored else 0
+        second = scored[1][0] if len(scored) > 1 else 0
+        if (
+            best >= 0.75 and best - second >= 0.15
+            or best >= 0.5 and best - second >= 0.15
+            or best >= 0.4 and best >= 2 * second
+        ):
             claims[scored[0][1]].append(o)
     for n, os_ in claims.items():
         if len(os_) == 1:
@@ -480,7 +543,10 @@ def main():
             for h in hashes:
                 names[h].add(name)
 
-    old = Build(args.old, OLD_HASH.match)
+    # Only what the old tables list is a hash. Plain class names of the same
+    # length (`ModalOverlayBackground`) stay as they are in the new build, so
+    # mapping them would put names on the wrong elements.
+    old = Build(args.old, lambda t: t in names)
     new = Build(args.new, NEW_HASH.match)
     pairs = match(old, new)
 

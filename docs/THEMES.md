@@ -155,8 +155,8 @@ Stellar reads a Millennium theme folder as it is. If a folder in `themes/` has a
   class is a short new hash (`LSS0qxTFA50-`). For it Stellar ships a map from each new
   hash to its readable names and to the hash it had before (so themes written against
   either still work). The map is made offline from Steam's public UI builds by
-  `tools/steam-classes/build.py` and covers about 9,600 classes (95% of the Steam class
-  names Aika uses). The new hashes have stayed the same across Steam updates so far; a
+  `tools/steam-classes/build.py` and covers about 10,300 of Steam's 10,700 classes (891 of
+  the 903 Steam class names Aika uses). The new hashes have stayed the same across Steam updates so far; a
   class Steam adds later looks stock until the map is regenerated. Nothing breaks either way.
 * **If Steam's windows can't load them by URL**, Stellar notices (each window loads a
   tiny test stylesheet first) and puts the theme's CSS into the windows inline instead,

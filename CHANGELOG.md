@@ -3,6 +3,20 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.5]
+
+### Fixed
+
+- **More of a theme reaches Steam's December 2026 client.** The class map now covers about
+  10,300 of Steam's 10,700 classes (up from 9,600), and 891 of the 903 Steam class names
+  Aika uses, including the Downloads page, the library's hover effects, Play button
+  container and buttons. Matching now sees past more of the ways Steam's new build writes
+  the same CSS: merged shorthands (`background`), `:after` for `::after`, reordered
+  selectors and modules bundled twice.
+- **No wrong names on plain classes.** Steam class names that were never hashed (such as
+  `ModalOverlayBackground`) were sometimes mistaken for old hashes and mapped onto an
+  unrelated element. Only the hashes listed in Steam's own old tables are mapped now.
+
 ## [1.3.4]
 
 ### Fixed

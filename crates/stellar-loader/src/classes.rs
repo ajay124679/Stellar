@@ -463,7 +463,20 @@ mod tests {
         assert!(has("DzHIT5Uwdts-", "_1_yS5UP7el0aN4vntx3dx"));
         assert!(has("sVA9AvgOey4-", "OuterFrame"));
         assert!(has("TeJUR2Ktcfk-", "SuperNav"));
-        assert!(map.aliases.len() > 9000);
+        // Library classes Steam restyled in the same update (shorthands,
+        // `:after`, reordered selectors) still match.
+        assert!(has("kBw3oxuz7a0-", "DownloadsPage"));
+        assert!(has("-hiWGIFEsJs-", "PlayButtonContainer"));
+        assert!(has("gk1GWMw9Zas-", "HoversEnabled"));
+        assert!(map.aliases.len() > 10_000);
+        // Plain class names Steam still uses as they are never get mapped
+        // onto a hash.
+        assert!(
+            !map.aliases
+                .values()
+                .flatten()
+                .any(|n| n == "ModalOverlayBackground" || n == "currentUserContainer")
+        );
 
         // A few stray tables (not a webpack build) are added to the map.
         let mut few = ClassMap::default();
