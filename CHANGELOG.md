@@ -3,6 +3,16 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.6]
+
+### Fixed
+
+- **Themes on an updated Steam whose folder still holds old files.** Steam can leave its
+  old UI bundles next to the new ones after an update. Stellar read the class tables in
+  those old files and skipped its own map, so the new client got no readable names and
+  parts of a theme (such as Aika's top-bar icons) stayed off. Stellar now always uses its
+  map together with whatever tables it finds.
+
 ## [1.3.5]
 
 ### Fixed

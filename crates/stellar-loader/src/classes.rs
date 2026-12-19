@@ -227,12 +227,11 @@ pub fn shipped_classes() -> Arc<ClassMap> {
     }))
 }
 
-/// A table-carrying (webpack) build has thousands of hashes; fewer means the
-/// tables are gone and the shipped map is needed.
-const FEW_TABLES: usize = 1000;
-
 /// Steam's class tables from `steamui` (read again only when Steam's bundles
-/// change), or, for builds that no longer carry them, the shipped map.
+/// change) together with the shipped map. Both, always: an updated Steam can
+/// keep old bundles next to the new ones, and their tables would otherwise
+/// hide the new build's classes. The shipped map's hashes only occur in the
+/// new build and the tables' only in old ones, so neither gets in the way.
 pub fn steam_classes(steamui: &Path) -> Arc<ClassMap> {
     type Cached = Option<(PathBuf, Sig, Arc<ClassMap>)>;
     static CACHE: OnceLock<Mutex<Cached>> = OnceLock::new();
@@ -246,21 +245,20 @@ pub fn steam_classes(steamui: &Path) -> Arc<ClassMap> {
         return Arc::clone(map);
     }
     let found = ClassMap::from_dir(steamui);
-    let map = if found.aliases.len() >= FEW_TABLES {
-        tracing::debug!(hashes = found.aliases.len(), "read Steam's class tables");
-        Arc::new(found)
-    } else {
+    let map = if found.is_empty() {
         tracing::info!(
             dir = %steamui.display(),
             "no class tables in Steam's bundles (a 2026 Rolldown build); using Stellar's class map"
         );
-        if found.is_empty() {
-            shipped_classes()
-        } else {
-            let mut both = (*shipped_classes()).clone();
-            both.merge(&found);
-            Arc::new(both)
-        }
+        shipped_classes()
+    } else {
+        tracing::debug!(
+            hashes = found.aliases.len(),
+            "read Steam's class tables, plus Stellar's class map"
+        );
+        let mut both = (*shipped_classes()).clone();
+        both.merge(&found);
+        Arc::new(both)
     };
     if let Ok(mut c) = cache.lock() {
         *c = Some((steamui.to_owned(), sig, Arc::clone(&map)));
@@ -477,14 +475,25 @@ mod tests {
                 .flatten()
                 .any(|n| n == "ModalOverlayBackground" || n == "currentUserContainer")
         );
+    }
 
-        // A few stray tables (not a webpack build) are added to the map.
-        let mut few = ClassMap::default();
-        few.add_source(r#"e.exports={Extra:"_3Z7VQ1IMk4E3HsHvrkLNgo"}"#);
-        let mut both = (*shipped_classes()).clone();
-        both.merge(&few);
-        assert_eq!(both.aliases["_3Z7VQ1IMk4E3HsHvrkLNgo"], vec!["Extra"]);
-        assert!(both.aliases.contains_key("LSS0qxTFA50-"));
+    #[test]
+    fn old_bundles_left_behind_keep_the_shipped_map() {
+        // An updated Steam with a webpack bundle still lying in `steamui`:
+        // its tables are read, and the new build's classes still get names.
+        let dir = tempfile::tempdir().unwrap();
+        let table: String = (0..1500)
+            .map(|i| format!("Name{i}:\"_{i:0>21}\","))
+            .collect();
+        std::fs::write(
+            dir.path().join("chunk~old.js"),
+            format!("e.exports={{{table}Extra:\"_3Z7VQ1IMk4E3HsHvrkLNgo\"}}"),
+        )
+        .unwrap();
+        let map = steam_classes(dir.path());
+        assert_eq!(map.aliases["_3Z7VQ1IMk4E3HsHvrkLNgo"], vec!["Extra"]);
+        assert!(map.aliases["TeJUR2Ktcfk-"].iter().any(|n| n == "SuperNav"));
+        assert!(map.aliases.len() > 11_000);
     }
 
     #[test]
