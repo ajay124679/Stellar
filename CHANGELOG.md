@@ -3,6 +3,20 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.4]
+
+### Fixed
+
+- **Themes on Steam's December 2026 client.** Steam's latest update rebuilt its UI with a
+  new bundler (Vite/Rolldown): every class name changed to a short new hash
+  (`LSS0qxTFA50-`) and the tables Stellar read the readable names from are gone, so
+  Millennium themes such as Aika only reached the Store and Community pages while the top
+  bar, library and bottom bar stayed stock. Stellar now ships a map from each new hash to
+  its readable name (`BottomBar`, `OuterFrame`, `SuperNav`, …) and to its old hash, used
+  automatically on these builds. It covers about 9,600 of Steam's classes, 95% of the
+  Steam class names Aika uses. The map is made from Steam's public UI builds by
+  `tools/steam-classes/build.py`; nothing is fetched at runtime.
+
 ## [1.3.3]
 
 ### Changed

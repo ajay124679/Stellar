@@ -13,9 +13,19 @@
 //! windows, adds each readable name next to its hash while a Millennium theme
 //! is on. Only names the theme's CSS uses are sent to the windows.
 //!
-//! Fragility: this depends on the bundles' export-table shape. If Steam
-//! changes it, the table comes out empty, nothing is added, and the theme
-//! looks as it would without this (logged once); nothing breaks.
+//! Since the December 2026 client (built with Vite/Rolldown and Lightning
+//! CSS) the bundles carry no tables at all: each class is a bare hash like
+//! `LSS0qxTFA50-`. For those builds Stellar ships a map
+//! (`data/steam-classes.txt`, made offline by `tools/steam-classes/build.py`
+//! from Steam's public UI builds) from each new hash to its readable names
+//! and to the hash it had before, so themes written against either keep
+//! working. The new hashes have stayed the same from build to build.
+//!
+//! Fragility: this depends on the bundles' export-table shape, and for new
+//! builds on the shipped map. If Steam changes the shape, the tables come out
+//! empty and the shipped map is used; classes Steam adds later aren't in it
+//! until it is regenerated. Either way a missing name only means that part of
+//! the theme looks stock (logged once); nothing breaks.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -78,6 +88,39 @@ impl ClassMap {
             }
         }
         map
+    }
+
+    /// Read the shipped map's lines: `hash<TAB>name name ...`, `#` comments.
+    pub fn from_shipped(src: &str) -> Self {
+        let mut map = Self::default();
+        for line in src.lines() {
+            if line.starts_with('#') {
+                continue;
+            }
+            let Some((hash, names)) = line.split_once('\t') else {
+                continue;
+            };
+            let names: Vec<String> = names.split_ascii_whitespace().map(str::to_owned).collect();
+            if !hash.is_empty() && !names.is_empty() {
+                map.aliases
+                    .entry(hash.to_owned())
+                    .or_default()
+                    .extend(names);
+            }
+        }
+        map
+    }
+
+    /// Add `other`'s names (without repeats).
+    pub fn merge(&mut self, other: &ClassMap) {
+        for (hash, names) in &other.aliases {
+            let mine = self.aliases.entry(hash.clone()).or_default();
+            for n in names {
+                if !mine.contains(n) {
+                    mine.push(n.clone());
+                }
+            }
+        }
     }
 
     /// Only the hashes whose readable names are in `used`.
@@ -173,7 +216,23 @@ fn signature(steamui: &Path) -> Vec<(PathBuf, u64, Option<std::time::SystemTime>
 
 type Sig = Vec<(PathBuf, u64, Option<std::time::SystemTime>)>;
 
-/// [`ClassMap::from_dir`], read again only when Steam's bundles change.
+/// The map shipped with Stellar for Steam builds whose bundles carry no
+/// tables (see the module docs).
+pub fn shipped_classes() -> Arc<ClassMap> {
+    static SHIPPED: OnceLock<Arc<ClassMap>> = OnceLock::new();
+    Arc::clone(SHIPPED.get_or_init(|| {
+        Arc::new(ClassMap::from_shipped(include_str!(
+            "../data/steam-classes.txt"
+        )))
+    }))
+}
+
+/// A table-carrying (webpack) build has thousands of hashes; fewer means the
+/// tables are gone and the shipped map is needed.
+const FEW_TABLES: usize = 1000;
+
+/// Steam's class tables from `steamui` (read again only when Steam's bundles
+/// change), or, for builds that no longer carry them, the shipped map.
 pub fn steam_classes(steamui: &Path) -> Arc<ClassMap> {
     type Cached = Option<(PathBuf, Sig, Arc<ClassMap>)>;
     static CACHE: OnceLock<Mutex<Cached>> = OnceLock::new();
@@ -186,12 +245,23 @@ pub fn steam_classes(steamui: &Path) -> Arc<ClassMap> {
     {
         return Arc::clone(map);
     }
-    let map = Arc::new(ClassMap::from_dir(steamui));
-    if map.is_empty() {
-        tracing::info!(dir = %steamui.display(), "no class tables found in Steam's bundles");
+    let found = ClassMap::from_dir(steamui);
+    let map = if found.aliases.len() >= FEW_TABLES {
+        tracing::debug!(hashes = found.aliases.len(), "read Steam's class tables");
+        Arc::new(found)
     } else {
-        tracing::debug!(hashes = map.aliases.len(), "read Steam's class tables");
-    }
+        tracing::info!(
+            dir = %steamui.display(),
+            "no class tables in Steam's bundles (a 2026 Rolldown build); using Stellar's class map"
+        );
+        if found.is_empty() {
+            shipped_classes()
+        } else {
+            let mut both = (*shipped_classes()).clone();
+            both.merge(&found);
+            Arc::new(both)
+        }
+    };
     if let Ok(mut c) = cache.lock() {
         *c = Some((steamui.to_owned(), sig, Arc::clone(&map)));
     }
@@ -264,7 +334,10 @@ pub fn collect_class_names(css: &str, out: &mut BTreeSet<String>) {
                 .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
                 .unwrap_or(tail.len());
             let name = &tail[..end];
-            if name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+            // Hashes can start with `-` (`.-AETeIlbutpdtPQANmNIa`); `.-5`
+            // and `--x` aren't class names.
+            let ident = name.strip_prefix('-').unwrap_or(name);
+            if ident.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
                 out.insert(name.to_owned());
             }
             s = &tail[end..];
@@ -368,15 +441,68 @@ mod tests {
     }
 
     #[test]
+    fn rolldown_builds_use_the_shipped_map() {
+        // A December 2026 bundle: bare hashes, no export tables.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("awardicon.js"),
+            "var l = `j69e3vZtBU0-`, u = `Zm1xh3yeapk-`;\nexport { l as a };",
+        )
+        .unwrap();
+        let map = steam_classes(dir.path());
+        assert!(Arc::ptr_eq(&map, &shipped_classes()));
+        // The top bar, bottom bar and window frame Millennium themes style,
+        // by readable name and by the hash they had before.
+        let has = |hash: &str, name: &str| {
+            map.aliases
+                .get(hash)
+                .is_some_and(|n| n.iter().any(|x| x == name))
+        };
+        assert!(has("LSS0qxTFA50-", "BottomBar"));
+        assert!(has("DzHIT5Uwdts-", "BottomBarContainer"));
+        assert!(has("DzHIT5Uwdts-", "_1_yS5UP7el0aN4vntx3dx"));
+        assert!(has("sVA9AvgOey4-", "OuterFrame"));
+        assert!(has("TeJUR2Ktcfk-", "SuperNav"));
+        assert!(map.aliases.len() > 9000);
+
+        // A few stray tables (not a webpack build) are added to the map.
+        let mut few = ClassMap::default();
+        few.add_source(r#"e.exports={Extra:"_3Z7VQ1IMk4E3HsHvrkLNgo"}"#);
+        let mut both = (*shipped_classes()).clone();
+        both.merge(&few);
+        assert_eq!(both.aliases["_3Z7VQ1IMk4E3HsHvrkLNgo"], vec!["Extra"]);
+        assert!(both.aliases.contains_key("LSS0qxTFA50-"));
+    }
+
+    #[test]
+    fn shipped_lines_parse() {
+        let m = ClassMap::from_shipped(
+            "# comment\nAAAAAAAAAAA-\tOne _3Z7VQ1IMk4E3HsHvrkLNgo\nbad line\n\nBBBBBBBBBBB-\t\n",
+        );
+        assert_eq!(m.aliases.len(), 1);
+        assert_eq!(
+            m.aliases["AAAAAAAAAAA-"],
+            vec!["One", "_3Z7VQ1IMk4E3HsHvrkLNgo"]
+        );
+    }
+
+    #[test]
     fn only_names_a_theme_uses_go_to_windows() {
         let mut css = BTreeSet::new();
         collect_class_names(
-            "/* .Commented */ html .OuterFrame > .BottomBar:hover, a.x-y{width:.5em;background:url(./a.png)} @media (min-width: 1.5px){.Z{}}",
+            "/* .Commented */ html .OuterFrame > .BottomBar:hover, a.x-y{width:.5em;margin:-.5em;background:url(./a.png)} .-AETeIlbutpdtPQANmNIa{} @media (min-width: 1.5px){.Z{}}",
             &mut css,
         );
         assert_eq!(
             css.into_iter().collect::<Vec<_>>(),
-            vec!["BottomBar", "OuterFrame", "Z", "png", "x-y"]
+            vec![
+                "-AETeIlbutpdtPQANmNIa",
+                "BottomBar",
+                "OuterFrame",
+                "Z",
+                "png",
+                "x-y"
+            ]
         );
         let mut m = ClassMap::default();
         m.add_source(

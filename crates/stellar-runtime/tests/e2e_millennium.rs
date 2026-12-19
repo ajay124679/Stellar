@@ -539,6 +539,84 @@ async fn millennium_themes_get_readable_class_names_on_hashed_steam_builds() {
     host.shutdown().await;
 }
 
+/// The December 2026 client (Vite/Rolldown): bundles carry no class tables
+/// and every class is a new short hash. Stellar's shipped map gives those
+/// elements the readable names and the old hashes themes were written
+/// against, so the top bar, bottom bar and library are themed again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn millennium_themes_work_on_steams_rolldown_build() {
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    let steam = tempfile::tempdir().unwrap();
+    write(
+        &steam.path().join("steamui/library.js"),
+        "import { o as e } from \"./chunk~f025431ab0.js\";\nvar l = `LSS0qxTFA50-`, u = `sVA9AvgOey4-`;\nexport { l as t };",
+    );
+
+    let dir = paths.themes().join("Moon-Dust-main");
+    write(
+        &dir.join("skin.json"),
+        r#"{"name": "Moon Dust", "author": "someone",
+            "Patches": [{"MatchRegexString": "^Steam$", "TargetCss": "main.css"}]}"#,
+    );
+    // Readable names (most themes) and an old hash (some themes) alike.
+    write(
+        &dir.join("main.css"),
+        "html .OuterFrame { --moon-frame: 1; } html .BottomBar { --moon-bar: 1; } html ._1_yS5UP7el0aN4vntx3dx { --moon-container: 1; }",
+    );
+    Config {
+        enabled: vec!["theme:moon-dust".into()],
+        ..Config::default()
+    }
+    .save(&paths.config_file())
+    .unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, main) = kit::open_page(&test, &fixtures.url("/library")).await;
+    kit::eval(
+        &main,
+        "document.body.insertAdjacentHTML('beforeend', '<div id=\"frame\" class=\"sVA9AvgOey4-\"><div id=\"box\" class=\"DzHIT5Uwdts-\"><div id=\"bar\" class=\"LSS0qxTFA50-\"></div></div></div>'); true",
+    )
+    .await;
+
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: Some(steam.path().to_path_buf()),
+        http: None,
+    })
+    .unwrap();
+
+    let styled = "['frame','bar','box'].map(id => getComputedStyle(document.getElementById(id)).getPropertyValue(id === 'frame' ? '--moon-frame' : id === 'bar' ? '--moon-bar' : '--moon-container').trim()).join()";
+    kit::eventually(&main, styled, json!("1,1,1")).await;
+    assert_eq!(
+        kit::eval(&main, "document.getElementById('bar').className").await,
+        json!("LSS0qxTFA50- BottomBar")
+    );
+
+    // Off: Steam's classes are as they were.
+    Config::default().save(&paths.config_file()).unwrap();
+    host.reload();
+    kit::eventually(
+        &main,
+        "['frame','box','bar'].map(id => document.getElementById(id).className).join('|')",
+        json!("sVA9AvgOey4-|DzHIT5Uwdts-|LSS0qxTFA50-"),
+    )
+    .await;
+    host.shutdown().await;
+}
+
 /// Steam sizes a dropdown window to its content as it opens; a theme that
 /// makes the menu bigger would leave it cut off. With a theme on, Stellar
 /// grows the window to fit (through Steam's own window call), never shrinks

@@ -186,6 +186,11 @@ Steam's window titles and loopback URLs are **not a stable API**. They changed w
   should prefer stable hooks (element structure, `[class*="partial"]`, ARIA roles) and
   declare the Steam builds they were tested against. The manifest's `[compat]` section
   (Stage 2) gives the loader a version check that **warns rather than refuses**.
+  Millennium themes use readable names (`.BottomBar`) and older hashes; Stellar adds those
+  next to Steam's hashes in its windows, from the tables in Steam's own bundles or, on
+  builds without them (the December 2026 Rolldown client), from a shipped map
+  (`crates/stellar-loader/data/steam-classes.txt`, regenerated with
+  `tools/steam-classes/build.py`). A class missing from both just stays stock.
 
 ## 6. Security model (summary)
 

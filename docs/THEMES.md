@@ -150,7 +150,14 @@ Stellar reads a Millennium theme folder as it is. If a folder in `themes/` has a
   are written against the readable ones (`.BottomBar`). Stellar reads the hash-to-name
   tables from Steam's own `steamui/*.js` (read only, never run) and adds the names the
   theme uses next to the hashes in Steam's windows while it's on, so its rules and its
-  class-matched patches apply. If Steam changes the bundles' format, nothing is added.
+  class-matched patches apply.
+* **Steam's December 2026 client** (built with Vite/Rolldown) has no such tables: every
+  class is a short new hash (`LSS0qxTFA50-`). For it Stellar ships a map from each new
+  hash to its readable names and to the hash it had before (so themes written against
+  either still work). The map is made offline from Steam's public UI builds by
+  `tools/steam-classes/build.py` and covers about 9,600 classes (95% of the Steam class
+  names Aika uses). The new hashes have stayed the same across Steam updates so far; a
+  class Steam adds later looks stock until the map is regenerated. Nothing breaks either way.
 * **If Steam's windows can't load them by URL**, Stellar notices (each window loads a
   tiny test stylesheet first) and puts the theme's CSS into the windows inline instead,
   as it does for other themes. It's heavier, and the theme's scripts can't run that way,

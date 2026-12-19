@@ -735,10 +735,11 @@ impl Loop {
         if self.steamui.is_none() {
             self.steamui = crate::library::steamui_dir(self.cfg.steam_root.as_deref());
         }
-        let Some(dir) = &self.steamui else {
-            return false;
+        // Without Steam's folder, the map Stellar ships for current builds.
+        let map = match &self.steamui {
+            Some(dir) => stellar_loader::classes::steam_classes(dir),
+            None => stellar_loader::classes::shipped_classes(),
         };
-        let map = stellar_loader::classes::steam_classes(dir);
         let changed = !self.classes.as_ref().is_some_and(|c| Arc::ptr_eq(c, &map));
         self.classes = Some(map);
         changed
