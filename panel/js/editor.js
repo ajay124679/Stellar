@@ -70,7 +70,7 @@ export function check(css, supports = (p, v) => CSS.supports(p, v)) {
   if (open) return bad(open.at, open.message);
   const stack = [];
   let from = 0, first = null, paren = 0;
-  const declaration = (end, closed) => {
+  const declaration = (end) => {
     const src = text.slice(from, end);
     const at = from + src.length - src.trimStart().length;
     const d = src.trim();
@@ -79,7 +79,7 @@ export function check(css, supports = (p, v) => CSS.supports(p, v)) {
     if (!top) { first = bad(at, `“${short(css.slice(at, end))}” isn't inside a rule`); return; }
     if (!top.styles || d.startsWith('@')) return;
     const m = /^(--[\w-]+|-?[A-Za-z][\w-]*)\s*:([\s\S]*)$/.exec(d);
-    if (!m) { first = bad(at, d.includes(':') || closed ? `“${short(css.slice(at, end))}” isn't a property: value pair` : `“${short(css.slice(at, end))}” needs a colon and a value`); return; }
+    if (!m) { first = bad(at, d.includes(':') ? `“${short(css.slice(at, end))}” isn't a property: value pair` : `“${short(css.slice(at, end))}” needs a colon and a value`); return; }
     const [, prop, raw] = m;
     // Newer or vendor names: this browser and Steam's needn't agree on them.
     if (prop.startsWith('-')) return;
@@ -98,16 +98,18 @@ export function check(css, supports = (p, v) => CSS.supports(p, v)) {
       const parent = stack[stack.length - 1];
       const styles = head.startsWith('@') ? GROUPS.test(head) && !!parent && parent.styles : !parent || parent.styles || parent.group;
       if (!head) first = bad(i, 'This { has nothing in front of it');
-      stack.push({ at: i, styles, group: GROUPS.test(head) || /^@keyframes|^@-webkit-keyframes/i.test(head) });
+      // `--x: { … }` holds whatever it likes.
+      const raw = /^--[\w-]+\s*:$/.test(head);
+      stack.push({ at: i, styles: styles && !raw, group: !raw && ( GROUPS.test(head) || /^@keyframes|^@-webkit-keyframes/i.test(head)) });
       from = i + 1; paren = 0;
     } else if (c === '}') {
       if (!stack.length) { first = bad(i, 'There is one } too many here'); break; }
-      declaration(i, true);
+      declaration(i);
       stack.pop();
       from = i + 1; paren = 0;
     } else if (c === ';' && !paren) {
       if (!stack.length && text.slice(from, i).trim().startsWith('@')) { from = i + 1; continue; }
-      declaration(i, false);
+      declaration(i);
       from = i + 1;
     }
   }

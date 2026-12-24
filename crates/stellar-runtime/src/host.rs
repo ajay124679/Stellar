@@ -36,7 +36,9 @@ const MAX_LOGS: usize = 300;
 /// Brings up Stellar's window at one of [`crate::VIEWS`], for the button in
 /// Steam. The error is shown to the user.
 #[derive(Clone)]
-pub struct OpenWindow(pub Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>);
+pub struct OpenWindow(pub Arc<OpenFn>);
+
+type OpenFn = dyn Fn(&str) -> Result<(), String> + Send + Sync;
 
 impl std::fmt::Debug for OpenWindow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

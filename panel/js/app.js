@@ -7,6 +7,7 @@ import { h, icon, mount, placeOf, findPlace } from './dom.js';
 import { loadModel, GalaxyRenderer } from './galaxy.js';
 import { Snow } from './snow.js';
 import { quickCss } from './quick.js';
+import { pluginShop } from './plugins.js';
 
 const $ = (s) => document.querySelector(s);
 const ROUTES = ['overview', 'library', 'workshop', 'css', 'trust', 'activity', 'system'];
@@ -43,6 +44,8 @@ const app = {
     // Workshop: Millennium's catalogue. `frame` redraws the whole page;
     // otherwise only the grid changes, so the search box keeps its focus.
     workshop: { status: 'idle', data: null, error: null, query: '', sort: 'popular', filter: 'all', tag: '' },
+    wsTab: 'themes',
+    wsPage(tab) { app.ui.wsTab = tab; app.wsFrame = true; if (app.route === 'workshop') render(false); else go('workshop'); },
     workshopBusy: new Set(),
     workshopImage: (o, r, w) => api.workshopImage(o, r, w),
     loadWorkshop(refresh) { loadWorkshop(refresh); },
@@ -173,6 +176,20 @@ const app = {
 
 app.quick = quickCss({ toast: (text, tone) => toast(text, tone), getState: () => app.state });
 
+app.ui.shop = pluginShop({
+  toast: (text, tone) => toast(text, tone),
+  getState: () => app.state,
+  go: (r) => go(r),
+  head: (page, lede) => views.workshopHead(app.ui, page, lede),
+  remove: (pkg) => confirmRemove(pkg),
+  // Its list changed: the badge, and whichever page shows it.
+  changed(own = false) {
+    applyWorkshopBadge();
+    const showing = app.route === 'workshop' && app.ui.wsTab === 'plugins';
+    if (own ? showing : ['library', 'overview'].includes(app.route)) render(false);
+  },
+});
+
 // ── Rendering ──────────────────────────────────────────────────────────
 
 function render(animate) {
@@ -195,6 +212,11 @@ function renderView(root, r, animate) {
   const scrollY = app.lenis ? app.lenis.scroll : $('#scroller').scrollTop;
   if (r === 'overview') views.overview(root, app.state, app.linkUp, go, app.ui, steamAction);
   else if (r === 'library') views.library(root, app.state, app.ui);
+  else if (r === 'workshop' && app.ui.wsTab === 'plugins') {
+    const fresh = animate || app.wsFrame;
+    app.wsFrame = false;
+    if (!app.ui.shop.render(root, fresh) && !animate) { renderLink(); return; }
+  }
   else if (r === 'workshop') {
     // State events arrive often; they only change which cards say "On".
     if (!animate && root.querySelector('#ws-grid') && !app.wsFrame) { renderWorkshopGrid(); renderLink(); return; }
@@ -237,6 +259,8 @@ function routeFromHash() {
 }
 
 function go(route) {
+  // The Workshop is two pages behind one address.
+  if (route === 'plugins') { app.ui.wsPage('plugins'); return; }
   if (location.hash !== '#/' + route) location.hash = '#/' + route;
   else show(route);
 }
@@ -470,7 +494,7 @@ function openUpdate() {
 // installs and updates straight from each author's repository.
 
 function renderWorkshop(frame) {
-  if (app.route !== 'workshop') return;
+  if (app.route !== 'workshop' || app.ui.wsTab !== 'themes') return;
   if (frame) { app.wsFrame = true; render(false); return; }
   renderWorkshopGrid();
 }
@@ -483,12 +507,12 @@ function renderWorkshopGrid() {
 /** Updates waiting, on the rail and in the Library. */
 function applyWorkshopBadge() {
   const themes = (app.ui.workshop.data && app.ui.workshop.data.themes) || [];
-  const n = themes.filter((t) => t.update).length;
+  const n = themes.filter((t) => t.update).length + app.ui.shop.updates();
   const badge = $('#ws-badge');
   badge.hidden = !n;
   badge.textContent = n ? String(n) : '';
   const link = badge.closest('a');
-  link.setAttribute('aria-label', n ? `Workshop, ${n} theme ${n === 1 ? 'update' : 'updates'}` : 'Workshop');
+  link.setAttribute('aria-label', n ? `Workshop, ${n} ${n === 1 ? 'update' : 'updates'}` : 'Workshop');
 }
 
 async function loadWorkshop(refresh) {
@@ -796,6 +820,7 @@ function confirmRemove(pkg) {
       if (app.ui.workshop.data) {
         try { app.ui.workshop.data = await api.getWorkshop(false); applyWorkshopBadge(); } catch (_) {}
       }
+      app.ui.shop.reload();
       refreshThemeViews(true);
     } catch (e) {
       toast(e.message, 'error');
@@ -1026,7 +1051,7 @@ async function main() {
   refreshSystem();
   refreshFeatured();
   // The catalogue is cached for hours, so this is cheap; it lights the update badge.
-  setTimeout(() => { if (app.ui.workshop.status === 'idle') loadWorkshop(false); }, 1500);
+  setTimeout(() => { if (app.ui.workshop.status === 'idle') loadWorkshop(false); app.ui.shop.load(); }, 1500);
   setTimeout(refreshUpdate, 6000);
   setInterval(refreshUpdate, 30 * 60 * 1000);
   render(false);

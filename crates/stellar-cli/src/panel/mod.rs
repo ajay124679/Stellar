@@ -417,6 +417,7 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
         // Remove a package: its folder moves to backups/, nothing is deleted.
         ("POST", ["packages", id, "remove"]) => match ctx.host.remove(id).await {
             Ok((id, kept)) => {
+                crate::plugins::forget(&ctx.paths, &id);
                 json_reply(
                     &mut stream,
                     200,
@@ -589,6 +590,52 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
                 .unwrap_or_else(|e| Err(e.to_string()))
             {
                 Ok(g) => json_reply(&mut stream, 200, &json!({ "ok": true, "version": g.version, "folder": g.dir.file_name().map(|f| f.to_string_lossy().into_owned()) })).await,
+                Err(e) => json_reply(&mut stream, 502, &json!({ "error": e })).await,
+            }
+        }
+        // The plugin Workshop: the catalogue, a look at any GitHub address, and
+        // installs. An install from an address names the commit that was
+        // looked at, so what arrives is what was shown.
+        ("GET", ["plugins"]) => {
+            let paths = ctx.paths.clone();
+            let refresh = req.query("refresh") == Some("1");
+            match tokio::task::spawn_blocking(move || crate::plugins::view(&paths, refresh)).await {
+                Ok(v) => json_reply(&mut stream, 200, &v).await,
+                Err(e) => json_reply(&mut stream, 500, &json!({ "error": e.to_string() })).await,
+            }
+        }
+        ("GET", ["plugins", "look"]) => {
+            let paths = ctx.paths.clone();
+            let from = req.query("from").unwrap_or("").to_owned();
+            let r = tokio::task::spawn_blocking(move || crate::plugins::look(&paths, &from))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+            match r {
+                Ok(v) => json_reply(&mut stream, 200, &v).await,
+                // Not a failure of Stellar's: the answer is that there's no
+                // plugin to install there, and why.
+                Err(e) => json_reply(&mut stream, 200, &json!({ "error": e })).await,
+            }
+        }
+        ("POST", ["plugins", action @ ("install" | "add")]) => {
+            let paths = ctx.paths.clone();
+            let get = |k: &str| req.query(k).unwrap_or("").to_owned();
+            let (id, from, commit) = (get("id"), get("from"), get("commit"));
+            let listed = *action == "install";
+            // One at a time: two installs of one plugin would share a folder.
+            static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+            let _one = ONE.lock().await;
+            let r = tokio::task::spawn_blocking(move || {
+                if listed {
+                    crate::plugins::install(&paths, &id)
+                } else {
+                    crate::plugins::add(&paths, &from, &commit)
+                }
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+            match r {
+                Ok(g) => json_reply(&mut stream, 200, &json!({ "ok": true, "plugin": g })).await,
                 Err(e) => json_reply(&mut stream, 502, &json!({ "error": e })).await,
             }
         }

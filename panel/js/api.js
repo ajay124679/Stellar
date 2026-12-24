@@ -65,6 +65,22 @@ export async function getWorkshop(refresh = false) {
   return body;
 }
 
+/** The plugin Workshop, with what's installed here. */
+export async function getPlugins(refresh = false) {
+  const r = await fetch('/api/plugins?token=' + token + (refresh ? '&refresh=1' : ''), { cache: 'no-store' });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || ('plugins ' + r.status));
+  return body;
+}
+
+/** What the plugin at a GitHub address is and asks for. Installs nothing. */
+export async function lookPlugin(from) {
+  const r = await fetch(`/api/plugins/look?token=${token}&from=${encodeURIComponent(from)}`, { cache: 'no-store' });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok || body.error) throw new Error(body.error || ('look ' + r.status));
+  return body;
+}
+
 /** A catalogue theme's preview, through Stellar (which caches it). */
 export function workshopImage(owner, repo, which) {
   return `/api/workshop/image/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${which}?token=${token}`;

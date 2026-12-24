@@ -4,6 +4,7 @@ mod commands;
 mod daemon;
 mod featured;
 mod panel;
+mod plugins;
 mod startup;
 mod steam;
 mod ui;
@@ -166,6 +167,26 @@ pub enum Command {
         #[arg(long)]
         install: Option<String>,
         /// Fetch the catalogue again instead of using the cached copy.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Search the plugin Workshop, or install a plugin: `stellar plugins`,
+    /// `stellar plugins --install protondb`, or any GitHub repository with
+    /// `stellar plugins --install owner/repo`.
+    Plugins {
+        /// Words to search names, authors, tags and descriptions for.
+        query: Vec<String>,
+        /// Install (or update) this plugin: its Workshop id, or a GitHub
+        /// address (`owner/repo`, `owner/repo/folder` or its page's link).
+        #[arg(long, value_name = "ID|OWNER/REPO")]
+        install: Option<String>,
+        /// Show what a plugin on GitHub is and asks for, without installing it.
+        #[arg(long, value_name = "OWNER/REPO", conflicts_with = "install")]
+        look: Option<String>,
+        /// Install a plugin nobody has reviewed without asking first.
+        #[arg(long, requires = "install")]
+        yes: bool,
+        /// Fetch the Workshop's list again instead of using the cached copy.
         #[arg(long)]
         refresh: bool,
     },

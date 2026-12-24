@@ -76,6 +76,7 @@ export function overview(root, state, linkUp, go, ui = {}, onSteam = () => {}) {
     ...(state.host.config_error ? [{ kind: 'Config', text: state.host.config_error, route: 'system' }] : []),
     ...((n) => (n ? [{ kind: 'Update', text: `${n} ${n === 1 ? 'theme has' : 'themes have'} a new version in the Workshop`, route: 'workshop' }] : []))(
       ((ui.workshop && ui.workshop.data && ui.workshop.data.themes) || []).filter((t) => t.update).length),
+    ...((n) => (n ? [{ kind: 'Update', text: `${n} ${n === 1 ? 'plugin has' : 'plugins have'} a new version in the Workshop`, route: 'plugins' }] : []))(ui.shop ? ui.shop.updates() : 0),
   ];
 
   mount(root, 
@@ -145,7 +146,8 @@ export function library(root, state, ui) {
     h('div', { class: 'add-packages reveal' },
       h('div', { class: 'add-actions' },
         h('button', { class: 'btn btn-primary', id: 'open-themes', onclick: () => ui.openFolder('themes') }, icon('i-folder', 'btn-icon'), 'Open themes folder'),
-        h('button', { class: 'btn', id: 'open-plugins', onclick: () => ui.openFolder('plugins') }, icon('i-folder', 'btn-icon'), 'Open plugins folder')),
+        h('button', { class: 'btn', id: 'open-plugins', onclick: () => ui.openFolder('plugins') }, icon('i-folder', 'btn-icon'), 'Open plugins folder'),
+        filter === 'plugin' ? h('button', { class: 'btn', id: 'browse-plugins', onclick: () => ui.wsPage('plugins') }, icon('i-workshop', 'btn-icon'), 'Browse plugins') : null),
       h('p', { class: 'add-hint' }, 'Drag a Millennium theme\'s folder in and it shows up here on its own. Then switch it on.')),
     filter !== 'plugin' ? featuredThemes(ui) : null,
     h('div', { class: 'section reveal' },
@@ -160,7 +162,11 @@ function pkgRow(p, ui) {
   const open = ui.open.has(p.id);
   const sw = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(p.enabled), 'aria-label': `${p.enabled ? 'Disable' : 'Enable'} ${p.name}`, onclick: (e) => ui.toggle(p, e.currentTarget) }, h('span', { class: 'knob' }));
   const ws = p.kind === 'theme' && ui.themeUpdate ? ui.themeUpdate(p) : null;
+  const pl = p.kind === 'plugin' && ui.shop ? ui.shop.updateFor(p) : null;
   const tools = h('div', { class: 'pkg-tools' },
+    pl ? h('button', { class: 'btn btn-sm btn-primary', 'data-update': p.id, 'aria-label': `Update ${p.name}`, 'aria-busy': ui.shop.busy(pl.id) ? 'true' : null,
+      title: `${pl.name} v${pl.version} is out`, onclick: () => ui.shop.update(pl) },
+      icon('i-update', 'btn-icon'), ui.shop.busy(pl.id) ? 'Updating…' : 'Update') : null,
     ws && ws.update ? h('button', { class: 'btn btn-sm btn-primary', 'data-update': p.id, disabled: ui.workshopBusy.has(`${ws.owner}/${ws.repo}`) || null,
       title: `${ws.name} v${(ws.version || '').replace(/^v/i, '')} is out`, onclick: () => ui.installTheme(ws) },
       icon('i-update', 'btn-icon'), ui.workshopBusy.has(`${ws.owner}/${ws.repo}`) ? 'Updating…' : 'Update') : null,
@@ -455,6 +461,17 @@ export function workshopGrid(grid, ui) {
 
 let wsCards = new Map();
 
+/** The Workshop's heading, with its two pages. */
+export function workshopHead(ui, page, lede) {
+  return [
+    h('p', { class: 'eyebrow reveal' }, 'Themes and plugins'),
+    h('h1', { class: 'title reveal', id: 'h-workshop' }, 'Workshop'),
+    h('p', { class: 'lede reveal' }, lede),
+    h('div', { class: 'ws-pages reveal', role: 'group', 'aria-label': 'Workshop pages' },
+      [['themes', 'Themes'], ['plugins', 'Plugins']].map(([k, l]) => h('button', { type: 'button', id: `ws-page-${k}`, 'aria-pressed': String(k === page), onclick: () => ui.wsPage(k) }, l))),
+  ];
+}
+
 export function workshop(root, state, ui) {
   const ws = ui.workshop;
   const themes = (ws.data && ws.data.themes) || [];
@@ -492,9 +509,7 @@ export function workshop(root, state, ui) {
 
   const fetched = ws.data && ws.data.fetchedAt ? new Date(ws.data.fetchedAt * 1000) : null;
   mount(root,
-    h('p', { class: 'eyebrow reveal' }, 'Millennium themes'),
-    h('h1', { class: 'title reveal', id: 'h-workshop' }, 'Workshop'),
-    h('p', { class: 'lede reveal' }, 'Every theme in Millennium\'s catalogue, ready for Stellar. Each one downloads straight from its author\'s GitHub.'),
+    workshopHead(ui, 'themes', 'Every theme in Millennium\'s catalogue, ready for Stellar. Each one downloads straight from its author\'s GitHub.'),
     h('div', { class: 'ws-toolbar reveal' },
       search,
       seg(sorts, ws.sort, 'sort', 'Sort'),

@@ -1,0 +1,223 @@
+{
+  "about": "Stellar's plugin Workshop. Each entry names the exact commit that was reviewed. How to add yours: docs/MAKE-AND-SHARE.md",
+  "plugins": [
+    {
+      "id": "protondb",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/protondb",
+      "commit": "d85105c5bd3f4d1e6b732562d1776980f58b3589",
+      "name": "ProtonDB",
+      "author": "Stellar",
+      "description": "How well a game runs on Linux and Steam Deck, as a pill on its library page.",
+      "version": "1.0.0",
+      "permissions": [
+        "dom-write",
+        "storage",
+        "network"
+      ],
+      "tags": [
+        "games",
+        "linux",
+        "steam deck"
+      ],
+      "stellar": ">=1.4, <2",
+      "license": "MIT",
+      "updated": "2026-12-24"
+    },
+    {
+      "id": "howlongtobeat",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/howlongtobeat",
+      "commit": "d85105c5bd3f4d1e6b732562d1776980f58b3589",
+      "name": "HowLongToBeat",
+      "author": "Stellar",
+      "description": "How long a game takes to finish, as a pill on its library page: main story, extras and completionist.",
+      "version": "1.0.0",
+      "permissions": [
+        "dom-write",
+        "storage",
+        "network"
+      ],
+      "tags": [
+        "games",
+        "library"
+      ],
+      "stellar": ">=1.4, <2",
+      "license": "MIT",
+      "updated": "2026-12-24"
+    },
+    {
+      "id": "library-tools",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/library-tools",
+      "commit": "d85105c5bd3f4d1e6b732562d1776980f58b3589",
+      "name": "Library Tools",
+      "author": "Stellar",
+      "description": "Hide games from the list and shelves, mark games with your own colour tags, and let a dice roll pick what to play.",
+      "version": "1.0.0",
+      "permissions": [
+        "dom-read",
+        "dom-write",
+        "storage",
+        "library"
+      ],
+      "tags": [
+        "library",
+        "games"
+      ],
+      "stellar": ">=1.4, <2",
+      "license": "MIT",
+      "updated": "2026-12-24"
+    },
+    {
+      "id": "playtime-stats",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/playtime-stats",
+      "commit": "d85105c5bd3f4d1e6b732562d1776980f58b3589",
+      "name": "Playtime Stats",
+      "author": "Stellar",
+      "description": "Your hours per day, week and month, and what you played most, from the day you turn it on.",
+      "version": "1.0.0",
+      "permissions": [
+        "dom-write",
+        "storage",
+        "library"
+      ],
+      "tags": [
+        "games",
+        "stats"
+      ],
+      "stellar": ">=1.4, <2",
+      "license": "MIT",
+      "updated": "2026-12-24"
+    },
+    {
+      "id": "install-size",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/install-size",
+      "commit": "d85105c5bd3f4d1e6b732562d1776980f58b3589",
+      "name": "Install Size",
+      "author": "Stellar",
+      "description": "How much disk space a game really takes, with its DLC, Workshop content and shader cache.",
+      "version": "0.9.0",
+      "permissions": [
+        "dom-write",
+        "library"
+      ],
+      "tags": [
+        "games",
+        "library",
+        "storage"
+      ],
+      "stellar": ">=1.4, <2",
+      "license": "MIT",
+      "updated": "2026-12-24"
+    },
+    {
+      "id": "command-palette",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/command-palette",
+      "commit": "d85105c5bd3f4d1e6b732562d1776980f58b3589",
+      "name": "Command Palette",
+      "author": "Stellar",
+      "description": "Press Ctrl+K to search every button, tab and link in Steam's window and open it from the keyboard.",
+      "version": "0.7.0",
+      "permissions": [
+        "dom-read",
+        "dom-write",
+        "storage"
+      ],
+      "tags": [
+        "keyboard",
+        "navigation"
+      ],
+      "stellar": ">=0.3, <2",
+      "license": "MIT",
+      "updated": "2026-12-24"
+    },
+    {
+      "id": "faceit-stats",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/faceit-stats",
+      "name": "FACEIT Stats",
+      "author": "Stellar",
+      "description": "FACEIT level, Elo and stats on Steam Community profiles, with account age, bans and CS2 hours.",
+      "version": "1.1.0",
+      "permissions": [
+        "dom-read",
+        "dom-write",
+        "storage",
+        "network",
+        "web"
+      ],
+      "tags": [
+        "cs2",
+        "profiles"
+      ],
+      "stellar": ">=1.0.7, <2",
+      "license": "MIT",
+      "updated": "2026-12-24"
+    },
+    {
+      "id": "field-notes",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/field-notes",
+      "commit": "d85105c5bd3f4d1e6b732562d1776980f58b3589",
+      "name": "Field Notes",
+      "author": "Stellar",
+      "description": "Alt+N opens a notes panel. Each game's page gets its own notes, saved as you type.",
+      "version": "0.7.0",
+      "permissions": [
+        "dom-write",
+        "storage"
+      ],
+      "tags": [
+        "notes",
+        "keyboard"
+      ],
+      "stellar": ">=0.3, <2",
+      "license": "MIT",
+      "updated": "2026-12-24"
+    },
+    {
+      "id": "session-clock",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/session-clock",
+      "commit": "d85105c5bd3f4d1e6b732562d1776980f58b3589",
+      "name": "Session Clock",
+      "author": "Stellar",
+      "description": "A quiet clock in the library corner, with how long Steam has been open.",
+      "version": "0.7.0",
+      "permissions": [
+        "dom-write",
+        "storage"
+      ],
+      "tags": [
+        "clock"
+      ],
+      "stellar": ">=0.3, <2",
+      "license": "MIT",
+      "updated": "2026-12-24"
+    },
+    {
+      "id": "break-reminder",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/break-reminder",
+      "commit": "d85105c5bd3f4d1e6b732562d1776980f58b3589",
+      "name": "Break Reminder",
+      "author": "Stellar",
+      "description": "A gentle nudge after you've been in Steam for a while, every 60 minutes by default. Snooze it, or pick 30, 45, 60 or 90 minutes.",
+      "version": "0.7.0",
+      "permissions": [
+        "dom-write",
+        "storage"
+      ],
+      "tags": [
+        "wellbeing"
+      ],
+      "stellar": ">=0.3, <2",
+      "license": "MIT",
+      "updated": "2026-12-24"
+    }
+  ]
+}

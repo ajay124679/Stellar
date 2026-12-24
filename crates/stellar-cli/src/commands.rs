@@ -70,6 +70,20 @@ pub async fn dispatch(cli: Cli) -> Result {
             install,
             refresh,
         } => workshop(&paths, query, install.as_deref(), *refresh),
+        Command::Plugins {
+            query,
+            install,
+            look,
+            yes,
+            refresh,
+        } => plugins(
+            &paths,
+            query,
+            install.as_deref(),
+            look.as_deref(),
+            *yes,
+            *refresh,
+        ),
         Command::Remove { ids } => remove(&paths, ids),
         Command::Options {
             id,
@@ -91,6 +105,7 @@ fn remove(paths: &Paths, ids: &[String]) -> Result {
             let pkg = lib.resolve(id)?;
             let r = stellar_loader::remove::remove(paths, &mut cfg, pkg)?;
             cfg.save(&paths.config_file()).map_err(|e| e.to_string())?;
+            crate::plugins::forget(paths, &r.id);
             Ok::<_, String>(r)
         })();
         match r {
@@ -384,6 +399,190 @@ fn workshop(paths: &Paths, query: &[String], install: Option<&str>, refresh: boo
         }
     }
     println!("Install one: stellar workshop --install owner/repo");
+    Ok(())
+}
+
+/// Text from a package or a list, safe to print: no control characters, so
+/// it can't move the cursor or recolour the terminal.
+fn printable(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// Print what `plugins::look` found, for someone deciding whether to install.
+fn show_look(v: &serde_json::Value) {
+    let s = |k: &str| printable(v[k].as_str().unwrap_or(""));
+    ui::heading(&format!(
+        "{} {}",
+        s("name"),
+        ui::paint(MIST, format!("v{}", s("version")))
+    ));
+    ui::row("id", ui::paint(ICE, s("id")));
+    ui::row("from", s("source"));
+    if !s("description").is_empty() {
+        ui::row("about", s("description"));
+    }
+    ui::row(
+        "reviewed",
+        if v["reviewed"] == true {
+            ui::paint(AURORA, "yes, this is the version in the Workshop")
+        } else if v["listed"].is_string() {
+            ui::paint(
+                EMBER,
+                "not this version; `stellar plugins --install <id>` gets the one in the Workshop",
+            )
+        } else {
+            ui::paint(EMBER, "no: nobody from Stellar has read this code")
+        },
+    );
+    let perms = v["permissions"].as_array().cloned().unwrap_or_default();
+    if perms.is_empty() {
+        ui::row("asks for", "nothing");
+    }
+    for p in &perms {
+        let tone = match p["risk"].as_str() {
+            Some("sensitive") => ROSE,
+            Some("elevated") => EMBER,
+            _ => HAZE,
+        };
+        ui::row(
+            "asks to",
+            format!(
+                "{} {}",
+                p["describe"].as_str().unwrap_or(""),
+                ui::paint(tone, format!("({})", p["name"].as_str().unwrap_or("")))
+            ),
+        );
+    }
+    for f in v["findings"].as_array().into_iter().flatten() {
+        ui::row(
+            "code",
+            format!(
+                "{}:{} {}",
+                printable(f["file"].as_str().unwrap_or("")),
+                f["line"],
+                printable(f["note"].as_str().unwrap_or(""))
+            ),
+        );
+    }
+    if let Some(c) = v["clash"].as_str() {
+        ui::warn(printable(c));
+    }
+}
+
+fn plugins(
+    paths: &Paths,
+    query: &[String],
+    install: Option<&str>,
+    look: Option<&str>,
+    yes: bool,
+    refresh: bool,
+) -> Result {
+    use crate::plugins;
+    paths.ensure().map_err(|e| e.to_string())?;
+    if let Some(from) = look {
+        show_look(&plugins::look(paths, from)?);
+        println!();
+        println!("Install it: stellar plugins --install {}", printable(from));
+        return Ok(());
+    }
+    if let Some(which) = install {
+        let got = if which.contains('/') {
+            let v = plugins::look(paths, which)?;
+            show_look(&v);
+            if let Some(c) = v["clash"].as_str() {
+                return Err(c.to_owned());
+            }
+            if v["reviewed"] != true && !yes {
+                use std::io::{BufRead, IsTerminal, Write};
+                if !std::io::stdin().is_terminal() {
+                    return Err("this plugin isn't reviewed; add --yes to install it anyway".into());
+                }
+                print!("Install it anyway? [y/N] ");
+                let _ = std::io::stdout().flush();
+                let mut a = String::new();
+                let _ = std::io::stdin().lock().read_line(&mut a);
+                if !matches!(a.trim().to_lowercase().as_str(), "y" | "yes") {
+                    println!("Nothing was installed.");
+                    return Ok(());
+                }
+            }
+            plugins::add(paths, which, v["commit"].as_str().unwrap_or(""))?
+        } else {
+            plugins::install(paths, which)?
+        };
+        println!(
+            "{} {} v{} is {}",
+            ui::paint(AURORA, "✓"),
+            ui::paint(SNOW, printable(&got.name)),
+            got.version,
+            if got.updated { "updated" } else { "installed" }
+        );
+        if let Some(b) = &got.backup {
+            println!("  the copy it replaced is kept in {}", b.display());
+        }
+        if !got.added.is_empty() {
+            let names: Vec<_> = got.added.iter().map(ToString::to_string).collect();
+            ui::warn(format!(
+                "it now asks for {} as well, so it's switched off until you switch it on again",
+                names.join(", ")
+            ));
+        }
+        if !got.updated || !got.added.is_empty() {
+            println!("  switch it on with `stellar enable {}`", got.id);
+        }
+        return Ok(());
+    }
+    let v = plugins::view(paths, refresh);
+    if let Some(p) = v["problem"].as_str() {
+        ui::hint(format!(
+            "couldn't refresh the list ({p}); showing the last one"
+        ));
+    }
+    let all = v["plugins"].as_array().cloned().unwrap_or_default();
+    let words: Vec<String> = query.iter().map(|w| w.to_lowercase()).collect();
+    let text = |p: &serde_json::Value, k: &str| printable(p[k].as_str().unwrap_or(""));
+    let hits: Vec<_> = all
+        .iter()
+        .filter(|p| {
+            let hay = format!(
+                "{} {} {} {} {}",
+                text(p, "id"),
+                text(p, "name"),
+                text(p, "author"),
+                text(p, "description"),
+                p["tags"]
+            )
+            .to_lowercase();
+            words.iter().all(|w| hay.contains(w.as_str()))
+        })
+        .collect();
+    println!("{} of {} plugins in the Workshop:", hits.len(), all.len());
+    for p in hits {
+        let state = if p["update"] == true {
+            ui::paint(EMBER, "update available")
+        } else if !p["installed"].is_null() {
+            ui::paint(AURORA, "installed")
+        } else {
+            String::new()
+        };
+        println!(
+            "  {}  {} {} {}",
+            ui::paint(ICE, text(p, "name")),
+            ui::paint(HAZE, format!("by {}", text(p, "author"))),
+            ui::paint(MIST, text(p, "id")),
+            state
+        );
+        println!("      {}", text(p, "description"));
+    }
+    for p in v["added"].as_array().into_iter().flatten() {
+        println!(
+            "  {}  {} {}",
+            ui::paint(ICE, text(p, "name")),
+            ui::paint(HAZE, format!("from github.com/{}", text(p, "repo"))),
+            ui::paint(EMBER, "not reviewed")
+        );
+    }
+    println!("Install one: stellar plugins --install <id>, or any GitHub repository: owner/repo");
     Ok(())
 }
 

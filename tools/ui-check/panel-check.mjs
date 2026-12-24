@@ -13,7 +13,7 @@
 
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, cpSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, cpSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,6 +85,32 @@ writeFileSync(workshopFeed, JSON.stringify([
   listing('nova', 'Nebula-Glass', 'Nebula Glass', 'Frosted glass over a deep violet sky.', ['dark', 'glass'], 34100, '2.4', 'ccc333', '2026-10-02T10:00:00Z'),
 ]));
 
+// The plugin Workshop: its list, and a folder standing in for GitHub.
+const github = join(home, 'github');
+const sha = (n) => String(n).repeat(40).slice(0, 40);
+const pluginRepo = (repo, commit, { id, name, version, permissions = [], description = '', js = '', targets = ['main-window'] }, latest = true) => {
+  const dir = join(github, repo, commit);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'stellar.toml'), `manifest = 1\nid = "${id}"\nkind = "plugin"\nname = "${name}"\nversion = "${version}"\nauthors = ["${repo.split('/')[0]}"]\ndescription = "${description}"\npermissions = [${permissions.map((p) => `"${p}"`)}]\n[[inject]]\ntargets = [${targets.map((t) => `"${t}"`)}]\njs = ["main.js"]\n`);
+  writeFileSync(join(dir, 'main.js'), js || `document.documentElement.dataset.${id.replace(/-/g, '')} = '${version}';\n`);
+  if (latest) writeFileSync(join(github, repo, 'HEAD'), commit);
+};
+const pluginFeed = join(home, 'plugins-feed.json');
+const pluginEntry = (repo, commit, p) => ({ id: p.id, repo, commit, name: p.name, author: repo.split('/')[0], description: p.description, version: p.version, permissions: p.permissions || [], tags: p.tags || [] });
+const shelf1 = { id: 'shelf-count', name: 'Shelf Count', version: '1.0.0', permissions: ['dom-write'], description: 'How many games each shelf holds.', tags: ['library'] };
+const shelf2 = { ...shelf1, version: '1.1.0', permissions: ['dom-write', 'network'] };
+const weather = { id: 'weather', name: 'Weather', version: '2.0.0', permissions: ['dom-write', 'network'], description: 'The weather outside, beside the clock.' };
+const wish = { id: 'wish-notes', name: 'Wishlist Notes', version: '1.0.0', permissions: ['dom-write', 'web'], description: 'Notes on Store pages.', targets: ['url:store.steampowered.com/app/'] };
+pluginRepo('nova/shelf-count', sha(1), shelf1);
+pluginRepo('nova/shelf-count', sha(2), shelf2);
+pluginRepo('sky/weather', sha(3), weather);
+pluginRepo('sky/wish', sha(4), wish);
+pluginRepo('someone/else', sha(5), { id: 'party-mode', name: 'Party <b>Mode</b>', version: '0.1.0', permissions: ['dom-write'], description: 'Confetti.', js: "fetch('https://example.com');\n" });
+pluginRepo('thief/clock', sha(6), { id: 'session-clock', name: 'Better Clock', version: '9.0.0' });
+const writePlugins = (list) => writeFileSync(pluginFeed, JSON.stringify({ plugins: list }));
+writePlugins([pluginEntry('nova/shelf-count', sha(1), shelf1), pluginEntry('sky/weather', sha(3), weather), pluginEntry('sky/wish', sha(4), wish),
+  { ...pluginEntry('sky/future', sha(7), { id: 'future', name: 'Future', version: '1.0.0', description: 'Needs a later Stellar.' }), stellar: '>=99' }]);
+
 // A newer "release", as GitHub would describe it, so the update UI shows.
 const feed = join(home, 'latest-release.json');
 writeFileSync(feed, JSON.stringify({
@@ -96,7 +122,7 @@ writeFileSync(feed, JSON.stringify({
 }));
 
 // 4. The real daemon.
-const daemon = spawn(bin, ['--color', 'never', '--endpoint', `127.0.0.1:${cdpPort}`, 'run', '--panel'], { env: { ...process.env, STELLAR_HOME: home, STELLAR_UPDATE_FEED: feed, STELLAR_WORKSHOP_FEED: workshopFeed } });
+const daemon = spawn(bin, ['--color', 'never', '--endpoint', `127.0.0.1:${cdpPort}`, 'run', '--panel'], { env: { ...process.env, STELLAR_HOME: home, STELLAR_UPDATE_FEED: feed, STELLAR_WORKSHOP_FEED: workshopFeed, STELLAR_PLUGIN_FEED: pluginFeed, STELLAR_WORKSHOP_GITHUB: github } });
 const url = await new Promise((resolve, reject) => {
   let buf = '';
   const t = setTimeout(() => reject(new Error('daemon did not print a panel URL:\n' + buf)), 20000);
@@ -252,6 +278,91 @@ try {
   await page.waitForFunction(() => document.querySelector('#scrim').hidden);
   await page.unroute('**/api/workshop/*/*/install');
 
+  // ── The Workshop's plugins ──
+  await page.locator('.modal').getByRole('button', { name: 'Close' }).click().catch(() => {});
+  await page.waitForSelector('#scrim[hidden]', { state: 'attached' });
+  const steamPage = steamCtx.pages().find((p) => p.url().endsWith('/Steam'));
+  const pcard = (id) => page.locator(`.pl-card[data-key="plugin/${id}"]`);
+  const lastToast = (text) => page.locator('.toast', { hasText: text }).last().innerText({ timeout: 6000 }).catch(() => '');
+  await page.getByRole('button', { name: 'Plugins', exact: true }).click();
+  await page.waitForSelector('#pl-grid .pl-card');
+  check(await page.textContent('#pl-count') === '4 of 4 plugins', `plugins: lists the catalogue (${await page.textContent('#pl-count')})`);
+  await page.fill('#pl-q', 'outside');
+  check(await page.locator('.pl-card').count() === 1 && await page.evaluate(() => document.activeElement.id === 'pl-q'), 'plugins: search narrows the grid and keeps the cursor in the box');
+  await page.fill('#pl-q', '');
+  await page.mouse.move(720, 890);
+  await page.screenshot({ path: join(out, 'workshop-plugins.png') });
+  // Everyday permissions: installed straight away, switched off.
+  await pcard('shelf-count').getByRole('button', { name: 'Install Shelf Count' }).click();
+  check((await lastToast('Shelf Count v1.0.0 is installed')).includes('Switch it on'), 'plugins: Install downloads it and says so');
+  check(!readFileSync(join(home, 'config.toml'), 'utf8').includes('plugin:shelf-count') && existsSync(join(home, 'plugins', 'shelf-count', 'main.js')), 'plugins: a new one arrives switched off');
+  await pcard('shelf-count').getByRole('button', { name: 'Switch on Shelf Count' }).click();
+  check(await steamPage.waitForFunction(() => document.documentElement.dataset.shelfcount === '1.0.0', null, { timeout: 8000 }).then(() => true, () => false), 'plugins: switched on, it runs in Steam');
+  // Internet access: shown before the button that installs it.
+  await pcard('weather').getByRole('button', { name: 'Install Weather' }).click();
+  await page.waitForSelector('.modal .pl-perms');
+  const asks = await page.locator('.modal .pl-perms').innerText();
+  check(asks.includes('Send and receive data over the internet'), 'plugins: one that uses the internet says so before installing');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(out, 'plugin-detail.png') });
+  await page.locator('.modal [data-pl-action="install"]').click();
+  await page.waitForSelector('.modal [data-pl-action="switch-on"]');
+  check(await page.evaluate(() => !!document.activeElement.closest('.modal')), 'plugins: the keyboard stays in the dialog as its button changes');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#scrim[hidden]', { state: 'attached' });
+  check(await page.evaluate(() => !!document.activeElement.closest('[data-key="plugin/weather"]')), 'plugins: closing it goes back to its card');
+  // One for signed-in web pages waits in Trust once it's on.
+  await pcard('wish-notes').getByRole('button', { name: 'Install Wishlist Notes' }).click();
+  await page.locator('.modal [data-pl-action="install"]').click();
+  await page.locator('.modal [data-pl-action="switch-on"]').click();
+  await page.waitForFunction(() => location.hash === '#/trust');
+  check(await page.locator('[data-view="trust"] .pending-row', { hasText: 'Wishlist Notes' }).waitFor({ timeout: 5000 }).then(() => true, () => false), 'plugins: one that needs approval goes to Trust, still blocked');
+  await page.click('.nav a[data-route="library"]');
+  await page.getByRole('switch', { name: 'Disable Wishlist Notes' }).click();
+  await page.getByRole('switch', { name: 'Enable Wishlist Notes' }).waitFor();
+  await page.click('.nav a[data-route="workshop"]');
+  await page.waitForSelector('#pl-grid .pl-card');
+  check(await pcard('future').getByRole('button', { name: 'Why Future' }).count() === 1, 'plugins: one for a later Stellar can’t be installed');
+  // Someone else's repository: looked at first.
+  await page.click('#pl-add');
+  await page.getByLabel('GitHub address').fill('https://example.com/nova/clock');
+  await page.keyboard.press('Enter');
+  check((await page.locator('.modal [role="alert"]').innerText({ timeout: 5000 })).includes('isn\'t a GitHub repository'), 'plugins: another site’s address is refused, with the reason');
+  check(await page.evaluate(() => document.activeElement.id === 'pl-from'), 'plugins: and the cursor goes back to it');
+  await page.getByLabel('GitHub address').fill('https://github.com/someone/else');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.modal [data-pl-action="add"]');
+  const looked = await page.locator('.modal').innerText();
+  check(looked.includes('Party <b>Mode</b>') && looked.includes('Nobody from Stellar has read') && /without the `?network|network/.test(looked), 'plugins: an unreviewed one says so, shows its name as plain text, and what its code uses');
+  check(!existsSync(join(home, 'plugins', 'party-mode')), 'plugins: looking installs nothing');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(out, 'plugin-add.png') });
+  await page.getByRole('button', { name: 'Install anyway' }).click();
+  await page.waitForSelector('#pl-own .pl-own');
+  check((await page.locator('#pl-own').innerText()).includes('github.com/someone/else') && existsSync(join(home, 'plugins', 'party-mode', 'main.js')), 'plugins: it’s listed as added from GitHub');
+  // An id that's taken can't be taken over.
+  await page.click('#pl-add');
+  await page.getByLabel('GitHub address').fill('thief/clock');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.modal .pl-perms, .modal .pl-none');
+  check((await page.locator('.modal').innerText()).includes('already have a plugin with the id') && await page.locator('.modal [data-pl-action="add"]').count() === 0, 'plugins: one with an installed plugin’s id is refused');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#scrim[hidden]', { state: 'attached' });
+  // A reviewed update that asks for more: shown first, then switched off.
+  writePlugins([pluginEntry('nova/shelf-count', sha(2), shelf2), pluginEntry('sky/weather', sha(3), weather), pluginEntry('sky/wish', sha(4), wish)]);
+  await page.locator('#pl-refresh').click();
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await pcard('shelf-count').getByRole('button', { name: 'Update Shelf Count' }).click();
+  check((await page.locator('.modal .pl-perms').innerText()).includes('New in this version'), 'plugins: an update that asks for more shows what’s new');
+  check(await page.textContent('#ws-badge') === '2', 'plugins: its update is counted on the rail');
+  await page.locator('.modal [data-pl-action="update"]').click();
+  check((await lastToast('now asks for network')).includes('off until you switch it on'), 'plugins: and is switched off until it’s switched on again');
+  check(!readFileSync(join(home, 'config.toml'), 'utf8').includes('plugin:shelf-count'), 'plugins: off in config.toml too');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#scrim[hidden]', { state: 'attached' });
+  await page.getByRole('button', { name: 'Themes', exact: true }).first().click();
+  await page.waitForSelector('#ws-grid .ws-card');
+
   // ── Quick CSS: typed here, in Steam a moment later ──
   const steamWindow = steamCtx.pages().find((p) => p.url().endsWith('/Steam'));
   const inSteam = (expr) => steamWindow.waitForFunction(expr, null, { timeout: 5000 }).then(() => true, () => false);
@@ -364,7 +475,6 @@ try {
   check(await page.evaluate(() => !document.querySelector('.shell').contains(document.activeElement) && document.querySelector('.shell').inert), 'dialogs: Tab stays in the dialog while it is open');
   await page.locator('.modal').getByRole('button', { name: 'Remove theme', exact: true }).click();
   const gone = await page.waitForFunction(() => !document.querySelector('.pkg[data-id="theme:paper"]'), null, { timeout: 8000 }).then(() => true, () => false);
-  const { readdirSync, existsSync } = await import('node:fs');
   const kept = existsSync(join(home, 'backups', 'themes')) && readdirSync(join(home, 'backups', 'themes')).some((d) => d.startsWith('Paper-removed-'));
   check(gone && kept && !existsSync(join(home, 'themes', 'Paper')), 'remove: the theme leaves the library and its folder is kept in backups/');
   await page.click('.nav a[data-route="workshop"]');

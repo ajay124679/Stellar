@@ -27,6 +27,7 @@ assets! {
     "/js/views.js" => "panel/js/views.js", "text/javascript; charset=utf-8";
     "/js/quick.js" => "panel/js/quick.js", "text/javascript; charset=utf-8";
     "/js/editor.js" => "panel/js/editor.js", "text/javascript; charset=utf-8";
+    "/js/plugins.js" => "panel/js/plugins.js", "text/javascript; charset=utf-8";
     "/js/galaxy.js" => "panel/js/galaxy.js", "text/javascript; charset=utf-8";
     "/js/snow.js" => "panel/js/snow.js", "text/javascript; charset=utf-8";
     "/vendor/gsap.min.js" => "panel/vendor/gsap.min.js", "text/javascript; charset=utf-8";
