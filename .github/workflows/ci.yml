@@ -47,6 +47,9 @@ jobs:
         if: runner.os == 'Linux'
         run: echo "STELLAR_TEST_CHROME=$(which google-chrome)" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked --no-fail-fast
+      # What the plugin Workshop lists is on GitHub, exactly as listed.
+      - if: runner.os == 'Linux'
+        run: cargo test -p stellar-cli --locked -- --ignored workshop_commits
       # The lint job runs on Linux, which never compiles Windows-only code
       # (the desktop window); lint it here.
       - if: runner.os == 'Windows'

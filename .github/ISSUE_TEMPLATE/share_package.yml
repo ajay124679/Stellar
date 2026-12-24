@@ -1,5 +1,5 @@
 name: Share a theme or plugin
-description: Made something for Stellar? Get it listed in COMMUNITY.md.
+description: Made something for Stellar? Get it listed in COMMUNITY.md, and plugins in the Workshop.
 title: "Share: "
 labels: [community]
 body:
@@ -36,6 +36,12 @@ body:
       description: Drag an image in here.
     validations:
       required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit to review (plugins only)
+      description: The full commit id. This exact version is what people will install from Stellar's Workshop.
+      placeholder: 40 characters, from the repository's commit list
   - type: input
     id: permissions
     attributes:

@@ -237,7 +237,11 @@ your `stellar.toml` lists.
 
 ## 5. How people install it
 
-Copy this into your README, replacing the names:
+For a plugin, one line in your README is enough:
+
+> In Stellar, open **Workshop → Plugins → Add from GitHub…** and paste this page's address.
+
+For a theme, or to install by hand, copy this into your README, replacing the names:
 
 > **Install**
 >
@@ -273,6 +277,40 @@ yours, open a
 [**Share a theme or plugin**](https://github.com/ajay124679/Stellar/issues/new?template=share_package.yml)
 issue with your repository's link and a screenshot. If you're comfortable with pull
 requests, edit `COMMUNITY.md` directly instead.
+
+### Plugins: the Workshop inside Stellar
+
+A listed plugin can also be installed from **Workshop → Plugins**. The same issue asks for
+that. Someone reads the code of one exact commit, and that commit is what everyone gets: later
+pushes to your repository reach nobody until they've been reviewed too.
+
+The list is [`workshop/plugins.json`](../workshop/plugins.json). An entry looks like this:
+
+```json
+{
+  "id": "shelf-count",
+  "repo": "you/stellar-plugin-shelf-count",
+  "path": "",
+  "commit": "the full 40-character commit id that was reviewed",
+  "name": "Shelf Count",
+  "author": "you",
+  "description": "How many games each shelf holds.",
+  "version": "1.0.0",
+  "permissions": ["dom-write"],
+  "tags": ["library"],
+  "stellar": ">=1.4, <2",
+  "license": "MIT",
+  "updated": "2026-12-24"
+}
+```
+
+`id`, `version` and `permissions` must match your `stellar.toml` at that commit. `path` is the
+plugin's folder, or empty when it's at the top level. For an update, open an issue or a pull
+request with the new `commit` and `version`.
+
+You don't have to be listed: anyone can use **Workshop → Plugins → Add from GitHub…** with your
+repository's address, or `stellar plugins --install you/stellar-plugin-shelf-count`. Stellar
+shows them the permissions and says that nobody has reviewed it.
 
 ## Updating it later
 

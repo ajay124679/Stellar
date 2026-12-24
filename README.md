@@ -13,6 +13,7 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#whats-included">What's included</a> ·
+  <a href="#quick-css">Quick CSS</a> ·
   <a href="#make-a-theme-in-a-minute">Make a theme</a> ·
   <a href="docs/MAKE-AND-SHARE.md">Share yours</a> ·
   <a href="#write-a-plugin">Write a plugin</a> ·
@@ -36,14 +37,20 @@ can't break your install. Quit Stellar and Steam is exactly as it was.
   it from its author's GitHub; **Update** appears when the author publishes a new version.
 * **Theme settings.** A theme's own options (layouts, colours, sizes) open in a
   **Settings** dialog and restyle Steam as you change them.
+* **Quick CSS.** Type a rule in Stellar and watch Steam change, on top of any theme.
+  [The guide](#quick-css) has rules to copy.
+* **A button inside Steam.** It sits in Steam's title bar and opens a small panel with your
+  themes, their settings and your plugins, so you rarely need to leave Steam.
 * **Fast and light.** One small native program beside Steam, not inside it: no DLL in
   Steam's process, no Python or Node runtime. Theme files are served once and cached, not
   copied into every window.
 * **Always on.** Closing the window leaves Stellar running in the background, and it can
-  start when you sign in, so Steam is themed from the moment it opens.
-* **Plugins, sandboxed.** Ten built-in plugins (Command Palette, Library Tools, Playtime
-  Stats, ProtonDB and more). Each runs in its own isolated JavaScript world and can't see Steam's code,
-  other plugins or your cookies unless you allow it.
+  start when you sign in. It notices Steam within about a second, so windows are themed as
+  they open.
+* **Plugins that ask first.** Ten come with Stellar (Command Palette, Library Tools, Playtime
+  Stats, ProtonDB and more), and the Workshop lists reviewed ones by other people. Each runs
+  in its own isolated JavaScript world, and can't use the internet, your cookies or Steam's
+  own code unless you allow it.
 
 > [!NOTE]
 > Stellar is an independent project built from scratch in Rust. It reads
@@ -188,7 +195,22 @@ theme groups them, and Steam restyles as you change them. Your choices are saved
 
 Millennium *plugins* aren't supported: they need Millennium's native backend.
 
-**Plugins**
+**The button in Steam.** Stellar's icon in Steam's title bar opens a panel beside the page:
+switch themes and plugins on and off, change a theme's settings and turn Quick CSS on or
+off. **Open Stellar** brings up the full window. Don't want it? Switch it off in **System →
+Show Stellar in Steam's title bar** (or `steam-button = false` in `config.toml`).
+
+<img src="docs/media/panel-plugins.webp" alt="The Workshop's Plugins tab: cards for ProtonDB, HowLongToBeat, Library Tools, Playtime Stats, Install Size and Command Palette, with their versions, the permissions worth knowing about, and Install buttons">
+
+**More plugins: also in the Workshop.** **Workshop → Plugins** (or `stellar plugins <search>`) lists plugins that were read before
+they were listed, each pinned to the exact version that was reviewed. Before you install one
+that needs the internet or a sensitive permission, Stellar shows what it asks for, and sensitive ones
+stay blocked until you allow them in **Trust**. If an update asks for something new, the plugin is
+switched off until you've seen it. **Add from GitHub…** installs any other plugin from its repository; those are
+marked *not reviewed*, so only add ones whose author you trust.
+[Get yours listed](docs/MAKE-AND-SHARE.md#6-get-it-listed).
+
+**Plugins that come with Stellar**
 
 | Plugin | Shortcut | What it does |
 |---|---|---|
@@ -202,6 +224,121 @@ Millennium *plugins* aren't supported: they need Millennium's native backend.
 | **HowLongToBeat** | none | On a game's page: how long the main story, extras and 100% take, from [HowLongToBeat](https://howlongtobeat.com). Games are matched through [Wikidata](https://www.wikidata.org/wiki/Property:P2816), so ones it doesn't list show nothing |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
 | **Session Clock** | none | The time, and how long Steam has been open. Click to switch 12/24h |
+
+## Quick CSS
+
+Quick CSS is for small changes of your own: hide a shelf, swap the font, round the covers.
+It sits on top of whichever theme is on, so you can adjust a theme without editing its files,
+and your changes survive the theme's updates.
+
+<img src="docs/media/panel-quick-css.webp" alt="Stellar's Quick CSS editor with three rules: hide What's New, round the game covers, and fade the bottom bar until you point at it. Below it: Saved, and buttons to start with a ready-made rule">
+
+### Start here
+
+1. Open Stellar and choose **Quick CSS** (the `{ }` icon), or click Stellar's button in
+   Steam's title bar and choose **Write some in Stellar**.
+2. Pick what you're styling. **Steam** is Steam's own windows: the library, friends,
+   settings and menus. **Store & Community** is Steam's websites. They're separate, so a rule
+   in one never touches the other.
+3. Click a rule next to **Start with**, or paste one from [below](#rules-to-copy).
+
+There's no Save button. Steam changes as you type, and everything is saved as you go. Put the
+two windows side by side to see it happen.
+
+### Rules to copy
+
+Each was tried on Steam's December 2026 styles, with Aika, SpaceTheme and no theme. These go
+under **Steam**:
+
+```css
+/* Hide the news shelf at the top of the library */
+.LibraryHomeWhatsNew { display: none !important; }
+
+/* Rounder game covers */
+.LibraryItemBox { border-radius: 12px; }
+
+/* Any font installed on your PC */
+body, button, input { font-family: "Segoe UI", sans-serif !important; }
+
+/* Resize the names in the games list */
+.GameListEntryName { font-size: 15px !important; }
+
+/* A background of your own on the library's home page */
+.LibraryHome { background: linear-gradient(#0d1b2a, #1b263b) !important; }
+
+/* Fade the bottom bar until you point at it */
+.BottomBar { opacity: 0.35; transition: opacity 0.2s; }
+.BottomBar:hover { opacity: 1; }
+```
+
+This one goes under **Store & Community**:
+
+```css
+/* Hide the links at the bottom of Store pages */
+#footer { display: none !important; }
+```
+
+### Recolour a whole theme with one line
+
+Most themes keep their colours in variables. Change one and everything that uses it follows.
+Aika's accent colour, for example:
+
+```css
+html { --aika-accent: #ffb35c !important; }
+```
+
+To find another theme's variables, open its folder (**Library → Open themes folder**) and
+search its `.css` files for `:root`. Lines that start with `--` are the ones you can change.
+Check **Library → Settings** on the theme first: it may already offer what you want.
+
+### Find the name of anything in Steam
+
+Steam's real class names are scrambled (`LSS0qxTFA50-`) and change when Steam updates.
+Stellar translates readable names into them for you. Some useful ones:
+
+| Name | What it is |
+|---|---|
+| `.SuperNav` | The bar with Store, Library and Community |
+| `.LibraryHome` | The library's home page |
+| `.LibraryHomeWhatsNew` | The news shelf on it |
+| `.LibraryItemBox` | A game's cover |
+| `.GameList`, `.GameListEntryName` | The games list, and a name in it |
+| `.PlayButton` | The Play button on a game's page |
+| `.BottomBar` | The bar along the bottom: downloads and friends |
+
+For anything else, look at Steam with your browser's own tools. While Stellar is connected,
+open `http://localhost:8080` in Chrome or Edge (the number at the top right of Stellar's
+window, if yours differs), choose the page called **Steam**, and use the
+inspector's arrow (top left) to point at something. Its `class` is what you style. A
+scrambled name works too; it just stops matching after a Steam update, so prefer a readable
+one when there is one. Themes are full of them: search a theme's CSS for the part
+you're after.
+
+### If a rule does nothing
+
+* **Look under the editor.** It names the line of a missing bracket or a misspelt property.
+  Click it to jump there.
+* **Add `!important`** before the semicolon. Yours already comes last, but a theme's rule can
+  still be more specific.
+* **Check the tab.** Store pages need **Store & Community**, even inside Steam's window.
+* **Did Steam just update?** A name can move or disappear. The rule then does nothing, and nothing
+  else breaks.
+
+### Undo, back up, share
+
+**Use Quick CSS** switches all of it off and on again and keeps your text; so does the switch in
+Steam's panel. If a rule hides something you need, that's the way back: Stellar's own window is
+never affected by it.
+
+Your rules live in two plain text files in your [Stellar folder](#make-a-theme-in-a-minute),
+`quick.css` and `quick-web.css`. Edit them in VS Code or any other editor and Steam follows each
+save. Copy them to back them up or move them to another PC.
+
+> [!TIP]
+> Only paste CSS you can read or whose author you trust. It can't run code, but it can hide
+> or disguise parts of Steam and load images from other people's servers.
+
+To share your rules with others, put them in a theme: they work there unchanged.
 
 ## Make a theme in a minute
 
@@ -301,6 +438,7 @@ does everything:
 | `stellar stop` | Stop a Stellar running in the background; it cleans Steam up first |
 | `stellar steam-ready [on\|off]` · `startup [on\|off]` | Steam starting with debugging by itself; Stellar starting at sign-in (Windows) |
 | `stellar workshop [search]` · `--install <owner/repo>` | Search Millennium's theme catalogue, and install or update a theme from its author's GitHub |
+| `stellar plugins [search]` · `--look` · `--install <id>` | Search the plugin Workshop, see what a plugin asks for, and install or update it. `<owner/repo>` works for any plugin on GitHub |
 | `stellar options <theme> [name value]` · `--reset` | A Millennium theme's settings: list them, change one, or put them back |
 | `stellar remove <ids…>` | Take packages out of the library. Nothing is deleted: each folder moves to `backups/` |
 | `stellar add <dir>` · `new theme\|plugin <id>` | Install or create a package (a Millennium theme folder works too) |
@@ -350,8 +488,11 @@ Read more: [architecture](docs/ARCHITECTURE.md) and the decision records:
 chromiumoxide), [sandboxed JS plugins](docs/adr/0003-plugin-runtime.md),
 [CLI first](docs/adr/0004-control-surface.md),
 [the galaxy](docs/adr/0005-ascii-galaxy.md),
-[the desktop app](docs/adr/0006-desktop-app.md) and
-[running in the background](docs/adr/0007-background-and-steam-ready.md).
+[the desktop app](docs/adr/0006-desktop-app.md),
+[running in the background](docs/adr/0007-background-and-steam-ready.md),
+[the theme Workshop](docs/adr/0008-workshop.md),
+[Quick CSS and the button in Steam](docs/adr/0009-quick-css-and-steam-button.md) and
+[the plugin Workshop](docs/adr/0010-plugin-workshop.md).
 
 ## Safety
 
@@ -373,10 +514,11 @@ Stellar sticks to the look and feel of the Steam client, and these limits are bu
   only reach cookies if you grant it the `cookies` permission yourself.
 * **Local, except where it says so.** It connects only to a debug endpoint on your own
   machine that proves it is Steam. The panel's API binds to `127.0.0.1` behind a per-run
-  token, with protection against DNS rebinding and cross-site requests. Two things reach
-  the internet: plugins you gave the `network` permission, and the **update check**, which
-  asks GitHub for Stellar's latest release when the app starts, at most every six hours,
-  and sends nothing else. Turn it off in **System → Updates**, or with
+  token, with protection against DNS rebinding and cross-site requests. Three things reach
+  the internet: plugins you gave the `network` permission; the **Workshop**, which reads its
+  lists and downloads what you install from GitHub and steambrew.app; and the **update
+  check**, which asks GitHub for Stellar's latest release when the app starts, at most every
+  six hours, and sends nothing else. Turn the update check off in **System → Updates**, or with
   `check-updates = false` in `config.toml`.
 
 > [!WARNING]
@@ -405,6 +547,8 @@ against, so you get a warning when that changes.
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
 | SpaceTheme and the ten plugins | ✅ End-to-end test, with ProtonDB, Wikidata and HowLongToBeat played by stand-ins. ProtonDB and Wikidata were also checked live; HowLongToBeat's own pages weren't. Library Tools, Playtime Stats, ProtonDB and HowLongToBeat aren't yet confirmed on a live Steam client |
 | CLI and local API | ✅ Integration tests against the real binary |
+| Quick CSS, the button in Steam | ✅ End-to-end tests, and tried on Steam's own stylesheet with Aika, SpaceTheme and no theme. Not yet confirmed on a live client |
+| Plugin Workshop | ✅ Tests, plus installs from the real GitHub |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
 | **A live Steam client** | ✅ **Running on Steam for Windows** (the screenshots above): the main window and its top bar, the library, game pages and Community profiles in Steam's own browser, with a Millennium theme (Aika), the Command Palette, Install Size and FACEIT Stats |
 | Friends list, Big Picture, the sign-in and loading windows | ⚠️ Not yet confirmed on a live client. Their window titles and routes are configurable, so a Steam update that renames them is fixed in settings, not code |

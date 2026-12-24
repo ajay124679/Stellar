@@ -3,6 +3,34 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.5.0]
+
+### Added
+
+- **Quick CSS**: write CSS in Stellar and Steam changes as you type, on top of any theme. One
+  file for Steam's windows and one for the Store and Community, ready-made rules to start
+  from, and mistakes pointed out by line. Steam's readable class names (`.BottomBar`) work in
+  it. The [guide](README.md#quick-css) is in the README.
+- **A Stellar button in Steam's title bar.** It opens a panel beside the page to switch themes
+  and plugins, change a theme's settings and turn Quick CSS on or off. It takes the theme's
+  colours. Switch it off in **System**, or with `steam-button = false`.
+- **A plugin Workshop** (**Workshop → Plugins**, `stellar plugins`): reviewed plugins, each
+  pinned to the version that was read, with their permissions shown before you install.
+  **Add from GitHub…** installs any other plugin and marks it as not reviewed. Updates that ask
+  for a new permission are switched off until you've seen it.
+
+### Changed
+
+- **Faster start.** Stellar notices Steam within about a second of it opening, where it could
+  take several, so windows are themed as they appear.
+
+### Fixed
+
+- After Stellar crashed or was ended in Task Manager, plugins stayed dead in an open Steam
+  until it restarted, even with Stellar running again. They now start afresh.
+- `stellar add --force` (which the installer uses) no longer replaces a plugin you installed
+  from somebody else, or a newer copy.
+
 ## [1.4.0]
 
 ### Added

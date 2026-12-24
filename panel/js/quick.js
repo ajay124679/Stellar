@@ -13,7 +13,7 @@ const AREAS = {
 };
 
 // Starting points that work on their own. The Steam ones use class names
-// from Steam's own code, which Stellar makes available (see docs/QUICK-CSS.md).
+// from Steam's own code, which Stellar makes available (the README lists the useful ones).
 const STARTERS = {
   steam: [
     ['Change the font', '/* Any font installed on this PC */\nbody, button, input {\n  font-family: "Segoe UI Variable", "Segoe UI", sans-serif !important;\n}'],
@@ -54,7 +54,6 @@ export function quickCss({ toast, getState }) {
     if (loading) return;
     loading = true;
     const asked = edits;
-    const now = getState().host.quick;
     await Promise.all(Object.keys(AREAS).map(async (a) => {
       try {
         const got = await api.getQuick(a);
@@ -70,7 +69,6 @@ export function quickCss({ toast, getState }) {
         // A file that can't be read is never written over.
         loaded[a] = false;
         failed[a] = e.message;
-        if (now) rev = now.rev;
       }
     }));
     loading = false;
@@ -224,7 +222,7 @@ export function quickCss({ toast, getState }) {
       }
       // Edited somewhere else (the file itself, another window)?
       const now = s.host.quick && s.host.quick.rev;
-      if ((!loaded[area] && !failed[area]) || (now && now !== rev && !dirty() && !saving)) load();
+      if (!loaded[area] || (now && now !== rev && !dirty() && !saving)) load();
       status();
     },
     leave() { if (dirty()) flush(); },

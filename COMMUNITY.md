@@ -25,6 +25,9 @@ issue, or edit this file in a pull request. You can also browse every repository
 |---|---|---|---|
 | *Be the first.* | | | |
 
+Plugins listed here can also be installed from **Workshop → Plugins** in Stellar, at the
+version that was reviewed ([how that works](docs/MAKE-AND-SHARE.md#6-get-it-listed)).
+
 ## What gets listed
 
 A package is listed when it:

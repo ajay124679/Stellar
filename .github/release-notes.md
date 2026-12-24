@@ -12,6 +12,10 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
+- **Quick CSS**: type CSS in Stellar and Steam changes as you type, on top of any theme. [The guide](https://github.com/ajay124679/Stellar#quick-css) has rules to copy.
+- **A Stellar button in Steam's title bar**: switch themes and plugins and change a theme's settings without leaving Steam.
+- **A plugin Workshop**: install and update reviewed plugins, and see what each one asks for first. Or add any plugin from GitHub.
+- **Faster start**: Stellar notices Steam within about a second, so windows are themed as they open.
 - **Four new plugins**: **ProtonDB** and **HowLongToBeat** on game pages, **Library Tools** (hide games, colour tags, a random game picker) and **Playtime Stats** (hours per day, week and month). Turn them on in the Library.
 - **Themes are Millennium themes now.** Stellar's own looks are gone. **SpaceTheme** comes with Stellar, exactly as its authors publish it, and **Aika** downloads from its author's GitHub in one click (**Library → Get Aika**, or `stellar get aika`; the installer does it for you). Get any other theme from [steambrew.app](https://steambrew.app/themes): [how to install Millennium themes](https://github.com/ajay124679/Stellar/blob/main/docs/MILLENNIUM-THEMES.md).
 - Upgrading? The old looks and Theme Tuner are switched off and kept in your `backups` folder, not deleted.
@@ -21,4 +25,4 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.
 
-Stellar hasn't been tested on a real Steam client yet. If you try it, a [Steam compatibility report](https://github.com/ajay124679/Stellar/issues/new?template=steam_report.yml) helps a lot.
+The button in Steam and Quick CSS are new and haven't been confirmed on many PCs yet. If something looks off, a [Steam compatibility report](https://github.com/ajay124679/Stellar/issues/new?template=steam_report.yml) helps a lot.
