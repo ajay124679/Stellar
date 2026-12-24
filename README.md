@@ -41,8 +41,8 @@ can't break your install. Quit Stellar and Steam is exactly as it was.
   copied into every window.
 * **Always on.** Closing the window leaves Stellar running in the background, and it can
   start when you sign in, so Steam is themed from the moment it opens.
-* **Plugins, sandboxed.** Six built-in plugins (Command Palette, Install Size, FACEIT Stats
-  and more). Each runs in its own isolated JavaScript world and can't see Steam's code,
+* **Plugins, sandboxed.** Ten built-in plugins (Command Palette, Library Tools, Playtime
+  Stats, ProtonDB and more). Each runs in its own isolated JavaScript world and can't see Steam's code,
   other plugins or your cookies unless you allow it.
 
 > [!NOTE]
@@ -196,6 +196,10 @@ Millennium *plugins* aren't supported: they need Millennium's native backend.
 | **Field Notes** | <kbd>Alt</kbd>+<kbd>N</kbd> | A notes panel that saves as you type, with separate notes for each game |
 | **FACEIT Stats** | none | On every Steam Community profile you open: when the account was made, its VAC, trade and limited-account restrictions, when they started CS2, their CS2 hours, and their FACEIT nickname, level, Elo, matches, K/D, headshots, ADR and win rate. No API key needed: releases include one. Allow its `web` permission in the Library first. Inspired by [millennium-faceit-stats](https://github.com/alowave/millennium-faceit-stats) |
 | **Install Size** | none | On a game's page: how much space it really takes (game, DLC, Workshop, shader cache) and which drive, in a pill on the game's banner. Inspired by [Size on Disk](https://github.com/k0d13/steam-size-on-disk) |
+| **Library Tools** | none | Hide games from your list and shelves, mark games with six colour tags you can rename, and roll the dice for what to play (installed, never played, or by tag). Only what this PC shows: Steam's own collections and your account aren't touched |
+| **Playtime Stats** | none | Hours per day, week and month, and what you played most, in a pill on the library. Steam keeps only totals, so the history starts the day you turn it on. Stays on your PC |
+| **ProtonDB** | none | On a game's page: how well it runs on Linux and Steam Deck, from [ProtonDB](https://www.protondb.com) |
+| **HowLongToBeat** | none | On a game's page: how long the main story, extras and 100% take, from [HowLongToBeat](https://howlongtobeat.com). Games are matched through [Wikidata](https://www.wikidata.org/wiki/Property:P2816), so ones it doesn't list show nothing |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
 | **Session Clock** | none | The time, and how long Steam has been open. Click to switch 12/24h |
 
@@ -262,7 +266,7 @@ what it needs in its manifest. Everything is enforced at runtime:
 |---|---|---|
 | `dom-read`, `dom-write` | normal | Read and change Steam's page |
 | `storage` | normal | `stellar.storage` |
-| `library` | normal | `stellar.steam`: installed games' sizes, read-only from Steam's library files |
+| `library` | normal | `stellar.steam`: your games, their sizes and playtime, read-only from Steam's files on this PC |
 | `network` | elevated | `fetch` and friends (blocked otherwise), and `stellar.net.get` |
 | `cookies` | **sensitive** | `document.cookie`. **Blocked until you run `stellar grant`** |
 | `main-world` | **sensitive** | Run alongside Steam's own JavaScript. **Blocked until granted** |
@@ -399,7 +403,7 @@ against, so you get a warning when that changes.
 | Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
 | Manifests, hot reload, theme switching | ✅ End-to-end tests |
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
-| SpaceTheme and the six plugins | ✅ End-to-end test |
+| SpaceTheme and the ten plugins | ✅ End-to-end test, with ProtonDB, Wikidata and HowLongToBeat played by stand-ins. ProtonDB and Wikidata were also checked live; HowLongToBeat's own pages weren't. Library Tools, Playtime Stats, ProtonDB and HowLongToBeat aren't yet confirmed on a live Steam client |
 | CLI and local API | ✅ Integration tests against the real binary |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
 | **A live Steam client** | ✅ **Running on Steam for Windows** (the screenshots above): the main window and its top bar, the library, game pages and Community profiles in Steam's own browser, with a Millennium theme (Aika), the Command Palette, Install Size and FACEIT Stats |

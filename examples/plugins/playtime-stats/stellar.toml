@@ -1,0 +1,16 @@
+manifest = 1
+id = "playtime-stats"
+kind = "plugin"
+name = "Playtime Stats"
+version = "1.0.0"
+authors = ["Stellar contributors"]
+description = "Your hours per day, week and month, and what you played most. Steam only keeps totals, so this counts from the day you turn it on. It reads the playtime Steam has already saved on this PC, keeps its history here too, and sends nothing anywhere."
+license = "MIT"
+permissions = ["dom-write", "storage", "library"]
+
+[compat]
+stellar = ">=1.4, <2"
+
+[[inject]]
+targets = ["main-window"]
+js = ["playtime.js"]

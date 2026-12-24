@@ -1,0 +1,16 @@
+manifest = 1
+id = "howlongtobeat"
+kind = "plugin"
+name = "HowLongToBeat"
+version = "1.0.0"
+authors = ["Stellar contributors"]
+description = "How long a game takes to finish, on its library page: the main story as a pill on the game's banner, with extras and completionist times in its card. Only the game's app number is sent, to Wikidata, which knows the matching page on howlongtobeat.com."
+license = "MIT"
+permissions = ["dom-write", "storage", "network"]
+
+[compat]
+stellar = ">=1.4, <2"
+
+[[inject]]
+targets = ["main-window"]
+js = ["howlongtobeat.js"]

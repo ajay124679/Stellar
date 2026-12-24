@@ -12,11 +12,12 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
+- **Four new plugins**: **ProtonDB** and **HowLongToBeat** on game pages, **Library Tools** (hide games, colour tags, a random game picker) and **Playtime Stats** (hours per day, week and month). Turn them on in the Library.
 - **Themes are Millennium themes now.** Stellar's own looks are gone. **SpaceTheme** comes with Stellar, exactly as its authors publish it, and **Aika** downloads from its author's GitHub in one click (**Library → Get Aika**, or `stellar get aika`; the installer does it for you). Get any other theme from [steambrew.app](https://steambrew.app/themes): [how to install Millennium themes](https://github.com/ajay124679/Stellar/blob/main/docs/MILLENNIUM-THEMES.md).
 - Upgrading? The old looks and Theme Tuner are switched off and kept in your `backups` folder, not deleted.
 - From 1.0.7: FACEIT Stats works on Community profiles (allow its `web` permission in **Trust**).
 - From 1.0.4–1.0.6: Millennium themes like Aika style the library, top bar, menus and dialogs on current Steam builds; plugins recognise game pages; dropdowns grow to fit themed menus; faster rescans.
-- Stellar runs in the background and starts when you sign in; *Steam starts ready* means no launch flag; six plugins: Command Palette, Field Notes, Install Size, FACEIT Stats, Break Reminder, Session Clock.
+- Stellar runs in the background and starts when you sign in; *Steam starts ready* means no launch flag; ten plugins, all sandboxed.
 
 See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.
 

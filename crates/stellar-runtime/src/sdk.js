@@ -101,8 +101,9 @@ const visit = (url) => {
   const prev = lastUrl;
   lastUrl = url;
   page.url = url;
-  emit('navigate', { url, previous: prev });
   const r = route(url);
+  turnPage(r);
+  emit('navigate', { url, previous: prev });
   if (r.type === 'library') emit('library', { url });
   else if (r.type === 'game') emit('game', { appId: r.appId, url });
 };
@@ -148,7 +149,10 @@ if (document.readyState === 'loading') {
 // Steam's main window keeps one address (about:blank?createflags=…) whatever
 // it shows, so where the address doesn't say, the page is read from what's on
 // screen: a game's page shows its banner, an image at …/apps/<id>/…library_hero…
-// (Steam's own art URLs, not its class names). Reported as steam://library/…
+// (Steam's own art URLs, not its class names), and the rest of the library
+// its list of games down the left (react-virtualized's class name, which is
+// plain text). Reported as steam://library/…; the Store, Community and
+// anything else as steam://other.
 {
   const HERO = /\/(?:apps|assets)\/(\d+)\/(?:[^/?#"')]+\/)*library_hero/;
   let timer = 0, watching = false;
@@ -168,14 +172,240 @@ if (document.readyState === 'loading') {
       const m = HERO.exec(el.getAttribute('src') || el.getAttribute('style') || '');
       if (m) { id = m[1]; break; }
     }
-    visit(id ? 'steam://library/app/' + id : 'steam://library/home');
+    visit(id ? 'steam://library/app/' + id : gameList() ? 'steam://library/home' : 'steam://other');
   };
+  const gameList = () => [...document.querySelectorAll('.ReactVirtualized__List')].some((el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 60 && r.left < innerWidth / 4;
+  });
   const soon = () => { if (!timer && alive) timer = setTimeout(look, 120); };
   lookSoon = soon;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', soon, { once: true });
   else soon();
   cleanups.push(() => { watch.disconnect(); clearTimeout(timer); });
 }
+
+// ── Pills: small labels on a game's banner (stellar.ui.pill) ────────────
+// Every plugin's pills share one row in the page, so they line up whoever
+// drew them. The row is plain DOM; each plugin runs this same code, and any
+// of them may place it.
+const UI_CSS = `
+  :host { all: initial; color-scheme: dark;
+    --accent: var(--stellar-accent, var(--aika-accent-bright, rgb(var(--st-accent-1, 159, 216, 255))));
+    --surface: var(--stellar-surface, var(--aika-bg-elevated, rgb(var(--st-color-1, 8, 12, 22))));
+    --text: var(--stellar-text, var(--aika-fg, #eef3fb));
+    --muted: color-mix(in srgb, var(--text) 64%, transparent);
+    --line: color-mix(in srgb, var(--text) 13%, transparent);
+    --fill: color-mix(in srgb, var(--text) 8%, transparent);
+    --font: var(--stellar-font, var(--aika-font-ui, "Inter", "Geist", "Segoe UI", system-ui, sans-serif)); }
+  :host([hidden]) { display: none !important; }
+  * { box-sizing: border-box; }
+  .wrap { font: 500 12px/1.35 var(--font); color: var(--text); }
+  .pill, .btn { all: unset; box-sizing: border-box; cursor: pointer; }
+  .pill { display: flex; gap: 7px; align-items: center; height: 27px; padding: 0 10px 0 8px; border-radius: 999px;
+    white-space: nowrap; background: color-mix(in srgb, var(--surface) 74%, transparent); border: 1px solid var(--line);
+    backdrop-filter: blur(14px) saturate(1.2); box-shadow: 0 4px 16px rgb(0 0 0 / 0.28);
+    transition: background 140ms ease, border-color 140ms ease; }
+  .pill:hover, .wrap.open .pill { background: color-mix(in srgb, var(--surface) 90%, transparent);
+    border-color: color-mix(in srgb, var(--text) 26%, transparent); }
+  .pill svg { width: 13px; height: 13px; flex: none; color: var(--accent); }
+  .main { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sub { color: var(--muted); }
+  .sub:empty { display: none; }
+  .card { position: fixed; left: 0; top: 0; min-width: 210px; max-width: calc(100vw - 16px); padding: 12px 14px;
+    overflow: auto; border-radius: 12px; background: color-mix(in srgb, var(--surface) 95%, transparent);
+    border: 1px solid var(--line); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); backdrop-filter: blur(14px);
+    scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+    visibility: hidden; opacity: 0; transition: opacity 120ms ease, visibility 0s 120ms; }
+  .wrap.near .card, .wrap.open .card { visibility: visible; opacity: 1; transition: opacity 120ms ease; }
+  h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
+  p { margin: 0; color: var(--muted); font-weight: 400; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 16px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 0 12px;
+    border-radius: 8px; background: var(--fill); border: 1px solid var(--line); text-align: center;
+    transition: background 140ms ease, border-color 140ms ease; }
+  .btn:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+  .btn[aria-pressed="true"], .btn.primary { background: color-mix(in srgb, var(--accent) 24%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  .btn.primary:hover { background: color-mix(in srgb, var(--accent) 36%, transparent); }
+  .btn[disabled] { opacity: 0.45; pointer-events: none; }
+  .link { margin-top: 10px; width: 100%; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+`;
+const GAP = 16;
+const TOP_BAR = 72; // Steam's own header, which the row stays clear of
+const pills = new Set();
+let pageNow = { type: 'other' };
+const important = (el, styles) => { for (const [k, v] of Object.entries(styles)) el.style.setProperty(k, v, 'important'); };
+const heroOf = (appId) => {
+  for (const el of document.querySelectorAll('img[src*="library_hero"]')) {
+    if (el.getAttribute('src').includes('/' + appId + '/') && el.getBoundingClientRect().width > 0) return el;
+  }
+  return null;
+};
+let heroSeen = null;
+let heroSize = null;
+const placeRow = () => {
+  const row = document.querySelector('[data-stellar-pills]');
+  if (!row) return;
+  const hero = pageNow.type === 'game' ? heroOf(pageNow.appId) : null;
+  if (hero !== heroSeen) {
+    heroSeen = hero;
+    if (heroSize) heroSize.disconnect();
+    heroSize = hero && new ResizeObserver(() => placeSoon());
+    if (hero) heroSize.observe(hero);
+  }
+  const r = hero && hero.getBoundingClientRect();
+  if (r && r.width > 0 && r.height > 0) {
+    // The banner's bottom-right corner, or the window's while it is taller.
+    const right = Math.min(r.right, innerWidth);
+    const bottom = Math.min(r.bottom, innerHeight) - GAP;
+    important(row, { right: Math.round(innerWidth - right + GAP) + 'px', bottom: Math.round(innerHeight - bottom) + 'px', top: 'auto',
+      'max-width': Math.max(120, Math.round(right - Math.max(r.left, 0) - 2 * GAP)) + 'px',
+      // Scrolled away with its banner.
+      visibility: bottom - 27 < TOP_BAR ? 'hidden' : 'visible' });
+  } else if (pageNow.type === 'game') {
+    important(row, { right: '24px', top: '96px', bottom: 'auto', 'max-width': 'calc(100vw - 48px)', visibility: 'visible' });
+  } else {
+    important(row, { right: '24px', top: 'auto', bottom: '64px', 'max-width': 'calc(100vw - 48px)', visibility: 'visible' });
+  }
+  for (const p of pills) p.fit();
+};
+let placing = 0;
+const placeSoon = () => { if (!placing) placing = requestAnimationFrame(() => { placing = 0; if (alive) placeRow(); }); };
+const pillsOn = () => {
+  if (pills.size) return;
+  addEventListener('resize', placeSoon, { passive: true });
+  document.addEventListener('scroll', placeSoon, { capture: true, passive: true });
+};
+cleanups.push(() => {
+  removeEventListener('resize', placeSoon);
+  document.removeEventListener('scroll', placeSoon, { capture: true });
+  cancelAnimationFrame(placing);
+  if (heroSize) heroSize.disconnect();
+});
+// A new page: pills made for the last one go, before its handlers run.
+const turnPage = (r) => {
+  if (pageNow.type === r.type && pageNow.appId === r.appId) return;
+  pageNow = r;
+  for (const p of pills) p.hide();
+  placeSoon();
+};
+
+/**
+ * A pill with a card that opens on hover, or stays open on a click.
+ * `order` places it in the row (low is rightmost), `css` styles the card.
+ */
+const pill = ({ icon = '', order = 50, css = '', label = CFG.id } = {}) => {
+  const host = document.createElement('div');
+  host.setAttribute('data-stellar-plugin', CFG.id);
+  host.hidden = true;
+  important(host, { position: 'static', margin: '0', transform: 'none', 'pointer-events': 'auto', order: String(-order) });
+  const root = host.attachShadow({ mode: 'open' });
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(UI_CSS + css);
+  root.adoptedStyleSheets = [sheet];
+  root.innerHTML = '<div class="wrap"><button type="button" class="pill" aria-expanded="false" aria-controls="card">' + icon
+    + '<span class="main"></span><span class="sub"></span></button><div class="card" id="card" role="group"></div></div>';
+  const q = (sel) => root.querySelector(sel);
+  const wrap = q('.wrap'), button = q('.pill'), card = q('.card');
+  card.setAttribute('aria-label', label);
+
+  const attach = () => {
+    let row = document.querySelector('[data-stellar-pills]');
+    if (!row) {
+      row = document.createElement('div');
+      row.setAttribute('data-stellar-pills', '');
+      important(row, { position: 'fixed', left: 'auto', display: 'flex', 'flex-wrap': 'wrap-reverse', 'justify-content': 'flex-end', gap: '8px',
+        margin: '0', padding: '0', width: 'auto', height: 'auto', transform: 'none', 'pointer-events': 'none', 'z-index': '2147483644' });
+      document.body.appendChild(row);
+    }
+    if (host.parentNode !== row) row.appendChild(host);
+  };
+  const showing = () => wrap.classList.contains('open') || wrap.classList.contains('near');
+  // Above the pill, or below it when there's more room; always on screen.
+  const fit = () => {
+    if (host.hidden || !showing()) return;
+    const b = button.getBoundingClientRect();
+    const above = b.top - 16, below = innerHeight - b.bottom - 16;
+    card.style.maxHeight = 'none';
+    const up = card.offsetHeight <= above || above >= below;
+    card.style.maxHeight = Math.max(80, up ? above : below) + 'px';
+    const w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = Math.round(Math.min(Math.max(b.right - w, 8), innerWidth - w - 8)) + 'px';
+    card.style.top = Math.round(up ? b.top - 8 - h : b.bottom + 8) + 'px';
+  };
+  const pin = (on) => {
+    wrap.classList.toggle('open', on);
+    if (!on) wrap.classList.remove('near');
+    button.setAttribute('aria-expanded', String(on));
+    fit();
+  };
+  let leaving = 0;
+  const near = (on) => {
+    clearTimeout(leaving);
+    if (on) { wrap.classList.add('near'); fit(); if (self.onOpen) self.onOpen(); }
+    else leaving = setTimeout(() => wrap.classList.remove('near'), 160); // long enough to cross to the card
+  };
+  wrap.addEventListener('pointerenter', () => near(true));
+  wrap.addEventListener('pointerleave', () => near(false));
+  button.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const on = !wrap.classList.contains('open');
+    pin(on);
+    if (on && self.onOpen) self.onOpen();
+  });
+  // Steam's window-wide shortcuts don't hear keys meant for the card.
+  for (const type of ['keydown', 'keyup', 'keypress']) {
+    host.addEventListener(type, (e) => {
+      if (type === 'keydown' && e.key === 'Escape' && showing()) { pin(false); button.focus(); }
+      if (!e.ctrlKey && !e.altKey && !e.metaKey) e.stopPropagation();
+    });
+  }
+  const outside = (e) => { if (!e.composedPath().includes(host)) pin(false); };
+  document.addEventListener('pointerdown', outside, true);
+
+  const self = {
+    host, button, card, fit,
+    /** Called when the card opens, by hover or click. */
+    onOpen: null,
+    /** What the pill says: a value, and an aside in a quieter tone. */
+    text(main, sub = '') {
+      q('.main').textContent = main;
+      q('.sub').textContent = sub;
+      button.setAttribute('aria-label', [label, main, sub].filter(Boolean).join(', '));
+    },
+    show() {
+      attach(); // again, should the page have dropped it
+      host.hidden = false;
+      placeRow();
+      fit();
+    },
+    hide() { host.hidden = true; pin(false); },
+    close() { pin(false); },
+  };
+  attach();
+  pillsOn();
+  pills.add(self);
+  cleanups.push(() => {
+    clearTimeout(leaving);
+    document.removeEventListener('pointerdown', outside, true);
+    const row = host.parentNode;
+    host.remove();
+    if (row && !row.childElementCount) row.remove();
+    pills.delete(self);
+  });
+  return self;
+};
+
+// Steam opens its own steam:// links by sending the window to them.
+const steamLink = (what, url) => {
+  if (navigator.userActivation && !navigator.userActivation.isActive) throw new Error(tag + ' ' + what + ' needs a click or key press');
+  location.href = url;
+};
 
 const subscribe = (kind) => (cb) => {
   if (typeof cb !== 'function') throw new TypeError(tag + ' expected a function');
@@ -210,6 +440,14 @@ const sdk = Object.freeze({
   /** Read-only facts from Steam's library files (needs "library"). */
   steam: Object.freeze({
     appSize: (appId) => send('steam.appSize', { appId: Number(appId) }),
+    /** Installed and played games, with names and playtime. */
+    games: () => send('steam.games', {}),
+    /** Goes to a game's library page; only from a click or key press. */
+    showGame: (appId) => {
+      if (!has('library')) throw new Error(tag + ' showGame requires the "library" permission');
+      if (!(Number(appId) > 0)) throw new Error(tag + ' showGame needs a numeric appId');
+      steamLink('showGame', 'steam://nav/games/details/' + Number(appId));
+    },
     /** Opens the game's folder; only in response to a click or key press. */
     openInstallFolder: (appId) => (navigator.userActivation && !navigator.userActivation.isActive)
       ? Promise.reject(new Error(tag + ' openInstallFolder needs a click or key press'))
@@ -218,6 +456,16 @@ const sdk = Object.freeze({
   /** HTTPS GET through Stellar (needs "network"): public hosts only, no cookies. */
   net: Object.freeze({
     get: (url, options = {}) => send('net.get', { url: String(url), headers: options.headers || {} }),
+  }),
+  /** UI that matches the theme and other plugins (needs "dom-write"). */
+  ui: Object.freeze({
+    pill,
+    /** Opens an https page in the user's own browser; only from a click or key press. */
+    openLink: (url) => {
+      const u = new URL(String(url));
+      if (u.protocol !== 'https:') throw new Error(tag + ' openLink takes an https address');
+      steamLink('openLink', 'steam://openurl_external/' + u.href);
+    },
   }),
   log: Object.freeze({
     info: (...a) => notify('log', { level: 'info', message: a.map(String).join(' ') }),

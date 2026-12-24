@@ -18,8 +18,8 @@ pub enum Permission {
     DomWrite,
     /// Persist small amounts of data through Stellar's host storage.
     Storage,
-    /// Read which games are installed and how much disk space they use,
-    /// from Steam's library files. Read-only.
+    /// Read which games are installed or were played, their playtime and
+    /// how much disk space they use, from Steam's own files. Read-only.
     Library,
     /// Make network requests (`fetch`, XHR, WebSocket) from the page.
     Network,
@@ -85,7 +85,7 @@ impl Permission {
             Self::DomWrite => "change what Steam windows display",
             Self::Storage => "save its own settings through Stellar",
             Self::Library => {
-                "see which games are installed and how much disk space they use (read-only, from Steam's library files)"
+                "see your games, how long and when you played them, and how much disk space they use (read-only, from Steam's files on this PC)"
             }
             Self::Network => "send and receive data over the internet from inside Steam",
             Self::Cookies => "read cookies of Steam pages, which can include session credentials",

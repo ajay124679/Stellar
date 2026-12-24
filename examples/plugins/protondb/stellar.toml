@@ -1,0 +1,16 @@
+manifest = 1
+id = "protondb"
+kind = "plugin"
+name = "ProtonDB"
+version = "1.0.0"
+authors = ["Stellar contributors"]
+description = "How well a game runs on Linux and Steam Deck, on its library page: the ProtonDB rating as a pill on the game's banner, with the trend, the best result reported and the number of reports in its card. Only the game's app number is sent to protondb.com."
+license = "MIT"
+permissions = ["dom-write", "storage", "network"]
+
+[compat]
+stellar = ">=1.4, <2"
+
+[[inject]]
+targets = ["main-window"]
+js = ["protondb.js"]

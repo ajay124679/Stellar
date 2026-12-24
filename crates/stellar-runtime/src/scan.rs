@@ -126,7 +126,13 @@ const RULES: &[Rule] = &[
         needle: "stellar.steam",
         api: "stellar.steam",
         needs: Some(Permission::Library),
-        note: "read-only Steam library sizes",
+        note: "read-only: your games, their sizes and playtime",
+    },
+    Rule {
+        needle: "stellar.ui",
+        api: "stellar.ui",
+        needs: Some(Permission::DomWrite),
+        note: "adds a pill to Steam's page, or opens a link in your browser",
     },
     Rule {
         needle: ".innerHTML",

@@ -284,7 +284,7 @@ async fn game_pages_are_recognised_in_steams_blank_main_window() {
     shared
         .call_raw(
             "Runtime.evaluate",
-            json!({ "expression": "(() => { const w = window.open('about:blank?createflags=274&minwidth=1010', '_blank', 'width=900,height=600'); w.document.title = 'Steam'; w.document.body.innerHTML = '<div id=\"home\">Home</div>'; return true; })()", "userGesture": true, "returnByValue": true }),
+            json!({ "expression": "(() => { const w = window.open('about:blank?createflags=274&minwidth=1010', '_blank', 'width=900,height=600'); w.document.title = 'Steam'; w.document.body.innerHTML = '<div id=\"games\" class=\"ReactVirtualized__Grid ReactVirtualized__List\" style=\"width:200px;height:400px\"></div>'; return true; })()", "userGesture": true, "returnByValue": true }),
         )
         .await
         .unwrap();
@@ -342,5 +342,13 @@ async fn game_pages_are_recognised_in_steams_blank_main_window() {
         json!("yes"),
     )
     .await;
+    // The Store or Downloads: neither a banner nor the list of games.
+    kit::eval(&main, "document.body.removeAttribute('data-probe-library'); document.getElementById('games').remove(); true").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let library = "document.body.getAttribute('data-probe-library')";
+    assert_eq!(kit::eval(&main, library).await, serde_json::Value::Null);
+    // And back: the list again.
+    kit::eval(&main, "document.body.insertAdjacentHTML('beforeend', '<div class=\"ReactVirtualized__List\" style=\"width:200px;height:400px\"></div>'); true").await;
+    kit::eventually(&main, library, json!("yes")).await;
     host.shutdown().await;
 }

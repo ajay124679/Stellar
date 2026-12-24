@@ -51,8 +51,9 @@ stellar.addCleanup(() => {})                    // run on unload (timers, observ
 Steam's main window keeps one address (`about:blank?createflags=…`) whatever it
 shows. Where the address doesn't name the page, the SDK reads it from the screen: a
 game's page shows its banner art (`…/apps/<id>/…library_hero…`), and the hooks get
-`steam://library/app/<id>` (or `steam://library/home`) as `url`. Match `/app/<id>`
-in it rather than a full Steam path.
+`steam://library/app/<id>` as `url`. The rest of the library is known by its list of games
+(`steam://library/home`), and the Store, Community and Downloads are `steam://other`. Match
+`/app/<id>` in it rather than a full Steam path.
 
 ```js
 
@@ -64,11 +65,18 @@ await stellar.storage.keys()
 await stellar.steam.appSize(appId)              // installed size, or null (needs "library")
   // → { appId, name, folder, drive, totalBytes, gameBytes, dlcBytes,
   //     workshopBytes, shaderCacheBytes }
+await stellar.steam.games()                     // null without Steam (needs "library")
+  // → { account, games: [{ appId, name, installed, playtimeMinutes,
+  //     recentMinutes, lastPlayed, cover }] }
+stellar.steam.showGame(appId)                   // its library page; only from a click or key press
 await stellar.steam.openInstallFolder(appId)    // only from a click or key press; true if opened
 
 await stellar.net.get(url, { headers })         // HTTPS GET made by Stellar (needs "network")
   // → { status, body }. Public https hosts only; Authorization, Accept and
   //   Accept-Language headers; no cookies; up to 3 redirects, each checked; 1 MiB, 10 s
+
+const pill = stellar.ui.pill({ label, icon, order, css })   // see below (needs "dom-write")
+stellar.ui.openLink('https://…')                // in the user's browser; only from a click or key press
 
 stellar.log.info(…); stellar.log.warn(…); stellar.log.error(…)   // → `stellar run` and the panel
 ```
@@ -83,6 +91,37 @@ shader cache folder) and never talks to Steam or Valve's servers. It gives you s
 drive letter and a folder *name*, never a full path, since paths can contain the user's
 name. `totalBytes` is Steam's own size plus Workshop content and shader cache, which Steam
 doesn't count.
+
+**`stellar.steam.games()`** lists games that are installed or were ever played by the
+signed-in account, without tools and redistributables. Playtime is in minutes and comes
+from Steam's `localconfig.vdf`, which Steam updates when a game closes; `lastPlayed` is
+Unix seconds (0 for never); `cover`, when Steam has it cached, loads from
+`/assets/<cover>`. `account` is an opaque key for telling accounts on one PC apart, not a
+SteamID. It's null when nobody is signed in.
+
+**`stellar.ui.pill`** adds a small label to the row on a game's banner, or to the corner of
+the library, next to other plugins' pills and in the theme's colours:
+
+```js
+const pill = stellar.ui.pill({
+  label: 'My plugin',        // read out by screen readers
+  icon: '<svg viewBox="0 0 16 16" …>',
+  order: 50,                 // place in the row; low is rightmost
+  css: '.card { width: 240px; }',
+});
+stellar.onGamePageLoad(({ appId }) => {
+  pill.text('42 h', 'this month');           // a value, and a quieter aside
+  pill.card.textContent = `App ${appId}`;    // the card: opens on hover, stays on a click
+  pill.show();
+});
+```
+
+It hides by itself on every page change, so call `show()` for the pages it belongs on. It
+also has `hide()`, `close()` (the card), `fit()` (after changing the card's size while it's
+open) and `onOpen`. In `css` you can use `--accent`, `--surface`, `--text`, `--muted`,
+`--line` and `--fill`, and the classes `btn`, `btn primary` and `note`. A theme can set
+`--stellar-accent`, `--stellar-surface`, `--stellar-text` and `--stellar-font`; Aika's and
+SpaceTheme's own colours are picked up without that.
 
 **Prefer `stellar.net.get` to `fetch` for APIs.** Steam's web pages can block a plugin's
 own `fetch` (Content-Security-Policy), and most APIs don't allow cross-origin requests.

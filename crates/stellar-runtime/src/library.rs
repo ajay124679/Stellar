@@ -57,11 +57,14 @@ impl Kv {
     }
 }
 
+/// The largest KeyValues file read. Lossy decoding can grow it a little.
+const MAX_KV: usize = 16 * 1024 * 1024;
+
 /// Parse KeyValues text. Unknown or malformed input gives `None`; the
 /// files are Steam's, but a plugin must never be able to crash the host
 /// through them, so depth and size are bounded.
 pub fn parse_kv(text: &str) -> Option<Kv> {
-    if text.len() > 4 * 1024 * 1024 {
+    if text.len() > 2 * MAX_KV {
         return None;
     }
     let mut tokens = Tokens {
@@ -173,7 +176,17 @@ fn parse_map(
     }
 }
 
-fn read_kv(path: &Path) -> Option<Kv> {
+/// Like [`read_kv`] for `localconfig.vdf`, which is larger and can hold text
+/// that isn't valid UTF-8 (friends' old names).
+pub(crate) fn read_kv_lossy(path: &Path) -> Option<Kv> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_KV as u64 {
+        return None;
+    }
+    parse_kv(&String::from_utf8_lossy(&std::fs::read(path).ok()?))
+}
+
+pub(crate) fn read_kv(path: &Path) -> Option<Kv> {
     let meta = std::fs::metadata(path).ok()?;
     if !meta.is_file() || meta.len() > 4 * 1024 * 1024 {
         return None;
@@ -202,6 +215,8 @@ pub struct AppSize {
 /// Steam's library folders, found from its install root.
 #[derive(Debug, Clone)]
 pub struct SteamLibrary {
+    /// Steam's own folder.
+    root: PathBuf,
     /// Each library's `steamapps` folder, in Steam's order.
     steamapps: Vec<PathBuf>,
 }
@@ -236,7 +251,18 @@ impl SteamLibrary {
             steamapps.insert(0, main);
         }
         steamapps.retain(|p| p.is_dir());
-        Self { steamapps }
+        Self {
+            root: root.to_owned(),
+            steamapps,
+        }
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn steamapps(&self) -> &[PathBuf] {
+        &self.steamapps
     }
 
     /// Find Steam on this machine: where it's running from, where Windows

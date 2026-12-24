@@ -1,0 +1,16 @@
+manifest = 1
+id = "library-tools"
+kind = "plugin"
+name = "Library Tools"
+version = "1.0.0"
+authors = ["Stellar contributors"]
+description = "Three things for a big library: hide games from the list and shelves, mark games with your own colour tags, and let a dice roll pick what to play. It only changes what you see on this PC: Steam's own collections, hidden games and your account are never touched."
+license = "MIT"
+permissions = ["dom-read", "dom-write", "storage", "library"]
+
+[compat]
+stellar = ">=1.4, <2"
+
+[[inject]]
+targets = ["main-window"]
+js = ["tools.js"]

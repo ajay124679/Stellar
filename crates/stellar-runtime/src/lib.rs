@@ -15,6 +15,7 @@
 
 mod bridge;
 mod compile;
+mod games;
 mod host;
 mod library;
 mod net;

@@ -3,6 +3,32 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.4.0]
+
+### Added
+
+- **ProtonDB**: how well a game runs on Linux and Steam Deck, as a pill on its page.
+- **HowLongToBeat**: how long a game takes, as a pill on its page. Games are matched through
+  Wikidata, and only the game's number is sent.
+- **Library Tools**: hide games from the list, grids and shelves, mark games with colour tags
+  you name yourself, and let a dice roll pick what to play. Only what this PC shows changes.
+- **Playtime Stats**: hours over the past 7 days, 12 weeks and 12 months with the most-played
+  games, counted from the day it's turned on and kept on this PC.
+- For plugin authors: `stellar.ui.pill` and `stellar.ui.openLink`, `stellar.steam.games()` and
+  `stellar.steam.showGame()`. See [docs/PLUGINS.md](docs/PLUGINS.md).
+
+### Changed
+
+- **Install Size** uses the shared pill: it takes the theme's colours and lines up with the
+  other pills on the banner. It needs Stellar 1.4.
+- **The `library` permission now covers playtime**: which games you have, and how long and when
+  you played them, as well as their sizes. Still read-only, from files on this PC, with no
+  account name or SteamID. Its description in the panel says so.
+
+### Fixed
+
+- `onLibraryLoad` fired on the Store, Community and Downloads too. It now means the library.
+
 ## [1.3.6]
 
 ### Fixed

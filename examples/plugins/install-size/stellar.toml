@@ -2,14 +2,14 @@ manifest = 1
 id = "install-size"
 kind = "plugin"
 name = "Install Size"
-version = "0.8.0"
+version = "0.9.0"
 authors = ["Stellar contributors"]
 description = "Shows how much disk space a game really takes on its library page: the game, its DLC, Workshop content and shader cache, and which drive it's on. Hover the pill on the game's banner for the breakdown, or click to keep it open. Inspired by k0d13's Size on Disk for Millennium."
 license = "MIT"
 permissions = ["dom-write", "library"]
 
 [compat]
-stellar = ">=0.4, <2"
+stellar = ">=1.4, <2"
 
 [[inject]]
 targets = ["main-window"]

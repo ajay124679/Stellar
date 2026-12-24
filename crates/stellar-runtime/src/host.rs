@@ -24,7 +24,7 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 use crate::bridge;
 use crate::compile::{BindingTokens, PluginStatus, RouteTable, compile_plugins, plugin_world};
-use crate::net::{self, HttpOverride};
+use crate::net::HttpOverride;
 use crate::scan::Finding;
 use crate::storage::PluginStorage;
 
@@ -669,19 +669,25 @@ impl Loop {
                 if let Some(l) = out.log {
                     self.log(&qid, &l.level, l.message);
                 }
-                if let Some((id, req)) = out.http {
-                    let Ok(slot) = self.net_slots.clone().try_acquire_owned() else {
-                        let result = Err("too many network requests at once; try again".into());
-                        self.reply(target_id, context_id, id, result);
-                        return;
+                if let Some((id, job)) = out.job {
+                    let slot = match &job {
+                        bridge::Job::Http(_) => match self.net_slots.clone().try_acquire_owned() {
+                            Ok(slot) => Some(slot),
+                            Err(_) => {
+                                let result =
+                                    Err("too many network requests at once; try again".into());
+                                self.reply(target_id, context_id, id, result);
+                                return;
+                            }
+                        },
+                        bridge::Job::Games(_) => None,
                     };
                     let sup = self.sup.clone();
                     let over = self.cfg.http.clone();
                     tokio::spawn(async move {
-                        let result =
-                            tokio::task::spawn_blocking(move || net::get(&req, over.as_ref()))
-                                .await
-                                .unwrap_or_else(|_| Err("the request failed".into()));
+                        let result = tokio::task::spawn_blocking(move || job.run(over.as_ref()))
+                            .await
+                            .unwrap_or_else(|_| Err("the request failed".into()));
                         drop(slot);
                         let _ = sup
                             .evaluate(

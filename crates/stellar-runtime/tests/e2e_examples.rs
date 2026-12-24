@@ -42,8 +42,46 @@ fn examples() -> std::path::PathBuf {
 /// for Millennium (Aika is downloaded from its author, so it isn't here).
 const SPACETHEME: &str = "theme:spacetheme-for-steam";
 
-/// A Steam install with one game, for Install Size.
+/// ProtonDB, Wikidata and HowLongToBeat, answering as they do for a game
+/// they know (730) and one they don't.
+fn game_sites(url: &str) -> (u16, String) {
+    match url {
+        "https://www.protondb.com/api/v1/reports/summaries/730.json" => (
+            200,
+            r#"{"bestReportedTier":"platinum","confidence":"strong","score":0.72,"tier":"gold","total":2088,"trendingTier":"platinum"}"#.into(),
+        ),
+        "https://howlongtobeat.com/game/1957" => (
+            200,
+            r#"<html><script>self.__next_f.push([1,"{\"game_id\":1957,\"comp_main\":30600,\"comp_plus\":48960,\"comp_100\":0,\"comp_all_count\":12}"])</script></html>"#.into(),
+        ),
+        u if u.starts_with("https://query.wikidata.org/sparql?") => {
+            let found = if u.contains("%22730%22") {
+                r#"{"page":{"type":"literal","value":"1957"}}"#
+            } else {
+                ""
+            };
+            (200, format!(r#"{{"results":{{"bindings":[{found}]}}}}"#))
+        }
+        _ => (404, "<html>not found</html>".into()),
+    }
+}
+
+/// A Steam install with one game that was played, by someone signed in.
 fn fake_steam(root: &Path) {
+    let account = root.join("userdata/22202/config");
+    std::fs::create_dir_all(&account).unwrap();
+    std::fs::create_dir_all(root.join("config")).unwrap();
+    std::fs::write(
+        root.join("config/loginusers.vdf"),
+        r#""users" { "76561197960287930" { "AccountName" "gabe" "MostRecent" "1" } }"#,
+    )
+    .unwrap();
+    std::fs::write(
+        account.join("localconfig.vdf"),
+        r#""UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps"
+{ "730" { "LastPlayed" "1700000000" "Playtime" "750" } } } } } }"#,
+    )
+    .unwrap();
     let apps = root.join("steamapps");
     std::fs::create_dir_all(apps.join("common/Counter-Strike Global Offensive")).unwrap();
     std::fs::write(
@@ -135,7 +173,9 @@ async fn all_examples_work_together() {
         watch: false,
         debounce: Duration::from_millis(100),
         steam_root: Some(steam.path().to_path_buf()),
-        http: None,
+        http: Some(stellar_runtime::HttpOverride(std::sync::Arc::new(
+            |url: &str, _: &[(String, String)]| Ok(game_sites(url)),
+        ))),
     })
     .unwrap();
 
@@ -164,7 +204,7 @@ async fn all_examples_work_together() {
     kit::eventually(
         &page,
         "document.querySelectorAll('[data-stellar-plugin]').length",
-        json!(5),
+        json!(9),
     )
     .await;
 
@@ -265,7 +305,7 @@ async fn all_examples_work_together() {
     let chip = probe(
         &page,
         &format!(
-            "{{ total: {size}.shadowRoot.querySelector('.total').textContent, \
+            "{{ total: {size}.shadowRoot.querySelector('.main').textContent, \
                rows: [...{size}.shadowRoot.querySelectorAll('dt, dd')].map((e) => e.textContent), \
                title: {size}.shadowRoot.querySelector('h2').textContent, \
                top: {size}.getBoundingClientRect().top }}"
@@ -296,6 +336,50 @@ async fn all_examples_work_together() {
         json!(true)
     );
 
+    // ── The new pills: each says its piece, on the page it belongs to ──
+    let pill = |id: &str| {
+        format!(
+            "(() => {{ const p = document.querySelector('[data-stellar-plugin=\"{id}\"]'); \
+             return p.hidden ? null : p.shadowRoot.querySelector('.pill').textContent.trim(); }})()"
+        )
+    };
+    let tools = "document.querySelector('[data-stellar-plugin=\"library-tools\"]').shadowRoot";
+    let press = |text: &str| {
+        format!(
+            "[...{tools}.querySelectorAll('.card button')].find((b) => b.textContent === '{text}').click(); true"
+        )
+    };
+    kit::eventually(&page, &pill("playtime-stats"), json!("0 minpast 2 weeks")).await;
+    kit::eventually(&page, &pill("library-tools"), json!("Pick a game")).await;
+    assert_eq!(kit::eval(&page, &pill("protondb")).await, Value::Null);
+    kit::eval(&page, "history.pushState({}, '', '/library/app/730'); true").await;
+    kit::eventually(&page, &pill("protondb"), json!("Gold")).await;
+    kit::eventually(&page, &pill("howlongtobeat"), json!("8½ hmain story")).await;
+    kit::eventually(&page, &pill("library-tools"), json!("Tag")).await;
+    assert_eq!(kit::eval(&page, &pill("playtime-stats")).await, Value::Null);
+    kit::eval(&page, &press("Finished")).await;
+    kit::eventually(&page, &pill("library-tools"), json!("Finished")).await;
+    kit::eval(&page, &press("Hide from library")).await;
+    kit::eventually(&page, &pill("library-tools"), json!("Finishedhidden")).await;
+    // Games the sites don't know get no pill.
+    kit::eval(&page, "history.pushState({}, '', '/library/app/440'); true").await;
+    kit::eventually(&page, &pill("library-tools"), json!("Tag")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(kit::eval(&page, &pill("protondb")).await, Value::Null);
+    assert_eq!(kit::eval(&page, &pill("howlongtobeat")).await, Value::Null);
+    kit::eval(&page, "history.pushState({}, '', '/library'); true").await;
+    kit::eventually(&page, &pill("library-tools"), json!("Pick a game1 hidden")).await;
+    // What was saved: marks and history under an opaque account key.
+    let read = |id: &str| std::fs::read_to_string(storage.join(format!("{id}.json"))).unwrap();
+    let marks: Value = serde_json::from_str(&read("library-tools")).unwrap();
+    let (key, saved) = marks.as_object().unwrap().iter().next().unwrap();
+    assert!(key.starts_with("marks:") && !key.contains("22202"), "{key}");
+    assert_eq!(
+        saved["games"]["730"],
+        json!({ "name": "Counter-Strike 2", "tag": "green", "hidden": true })
+    );
+    assert!(read("playtime-stats").contains("history:"));
+
     // ── Break Reminder: due almost immediately with the seeded interval ──
     kit::eventually(&page, "document.querySelector('[data-stellar-plugin=\"break-reminder\"]').shadowRoot.querySelector('.toast').classList.contains('show')", json!(true)).await;
 
@@ -318,7 +402,7 @@ async fn all_examples_work_together() {
     host.reload();
     kit::eventually(
         &page,
-        "document.querySelectorAll('[data-stellar-plugin], style[data-stellar]').length",
+        "document.querySelectorAll('[data-stellar-plugin], [data-stellar-pills], [data-stellar-library-tools], style[data-stellar]').length",
         json!(0),
     )
     .await;

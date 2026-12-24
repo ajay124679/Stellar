@@ -6,12 +6,13 @@
 //! Every operation is checked against the plugin's declared permissions
 //! here, in Rust, regardless of what the in-page SDK allowed.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 use stellar_manifest::Permission;
 
+use crate::games;
 use crate::library::{self, SteamLibrary};
 use crate::net;
 use crate::storage::PluginStorage;
@@ -35,9 +36,39 @@ pub(crate) struct Outcome {
     /// `(call id, result)` to send back; `None` for fire-and-forget calls.
     pub reply: Option<(u64, Result<Value, String>)>,
     pub log: Option<PluginLog>,
-    /// A checked network request for the host to make off its loop, then
-    /// answer call `id` with.
-    pub http: Option<(u64, net::GetRequest)>,
+    /// Slow work for the host to do off its loop, then answer call `id` with.
+    pub job: Option<(u64, Job)>,
+}
+
+/// Work that has passed the permission check but would hold up the host.
+#[derive(Debug)]
+pub(crate) enum Job {
+    /// A checked network request.
+    Http(net::GetRequest),
+    /// The games list: many small files and one large one.
+    Games(Option<PathBuf>),
+}
+
+impl Job {
+    /// Blocking; `http` replaces the network.
+    pub(crate) fn run(self, http: Option<&net::HttpOverride>) -> Result<Value, String> {
+        match self {
+            Self::Http(req) => net::get(&req, http),
+            Self::Games(root) => {
+                let Some(lib) = steam_library(root.as_deref()) else {
+                    return Ok(Value::Null);
+                };
+                serde_json::to_value(games::games(&lib)).map_err(|e| e.to_string())
+            }
+        }
+    }
+}
+
+fn steam_library(root: Option<&Path>) -> Option<SteamLibrary> {
+    match root {
+        Some(root) => Some(SteamLibrary::from_root(root)),
+        None => library::cached(),
+    }
 }
 
 /// Handle one call from plugin `id` (short id) with `permissions`.
@@ -54,7 +85,7 @@ pub(crate) fn handle(
             return Outcome {
                 reply: None,
                 log: None,
-                http: None,
+                job: None,
             };
         }
     };
@@ -62,7 +93,7 @@ pub(crate) fn handle(
         return Outcome {
             reply: Some((call.id, Err("payload too large".into()))),
             log: None,
-            http: None,
+            job: None,
         };
     }
     let need = |p: Permission| {
@@ -105,7 +136,7 @@ pub(crate) fn handle(
             return Outcome {
                 reply,
                 log,
-                http: None,
+                job: None,
             };
         }
         "storage.get" => need(Permission::Storage).map(|()| storage.get(id, &key())),
@@ -123,21 +154,24 @@ pub(crate) fn handle(
                 .map(|()| Value::Null)
                 .map_err(|e| e.to_string())
         }),
-        op @ ("steam.appSize" | "steam.openInstallFolder") => {
-            need(Permission::Library).and_then(|()| {
-                let lib = match steam_root {
-                    Some(root) => Some(SteamLibrary::from_root(root)),
-                    None => library::cached(),
+        op @ ("steam.appSize" | "steam.openInstallFolder") => need(Permission::Library)
+            .and_then(|()| steam_op(op, &call.args, steam_library(steam_root).as_ref())),
+        "steam.games" => match need(Permission::Library) {
+            Ok(()) => {
+                return Outcome {
+                    reply: None,
+                    log: None,
+                    job: Some((call.id, Job::Games(steam_root.map(Path::to_owned)))),
                 };
-                steam_op(op, &call.args, lib.as_ref())
-            })
-        }
+            }
+            Err(e) => Err(e),
+        },
         "net.get" => match need(Permission::Network).and_then(|()| net::parse(&call.args)) {
             Ok(req) => {
                 return Outcome {
                     reply: None,
                     log: None,
-                    http: Some((call.id, req)),
+                    job: Some((call.id, Job::Http(req))),
                 };
             }
             Err(e) => Err(e),
@@ -147,7 +181,7 @@ pub(crate) fn handle(
     Outcome {
         reply: Some((call.id, result)),
         log: None,
-        http: None,
+        job: None,
     }
 }
 
@@ -324,12 +358,40 @@ mod tests {
     }
 
     #[test]
+    fn the_games_list_needs_the_permission_and_is_made_off_the_loop() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("steamapps")).unwrap();
+        std::fs::write(
+            root.path().join("steamapps/appmanifest_620.acf"),
+            r#""AppState" { "name" "Portal 2" "StateFlags" "4" }"#,
+        )
+        .unwrap();
+        let mut st = PluginStorage::new(root.path());
+        let call = r#"{"id":9,"op":"steam.games"}"#;
+        let steam = Some(root.path());
+        let out = handle("x", &[Permission::Storage], call, &mut st, steam);
+        assert!(out.job.is_none());
+        assert!(out.reply.unwrap().1.unwrap_err().contains("\"library\""));
+
+        let out = handle("x", &[Permission::Library], call, &mut st, steam);
+        assert!(out.reply.is_none(), "answered later");
+        let (id, job) = out.job.unwrap();
+        assert_eq!(id, 9);
+        let v = job.run(None).unwrap();
+        assert_eq!(
+            v["games"],
+            json!([{ "appId": 620, "name": "Portal 2", "installed": true,
+                     "playtimeMinutes": 0, "recentMinutes": 0, "lastPlayed": 0, "cover": null }])
+        );
+    }
+
+    #[test]
     fn network_requests_need_the_permission_and_go_to_the_host() {
         let dir = tempfile::tempdir().unwrap();
         let mut st = PluginStorage::new(dir.path());
         let call = r#"{"id":5,"op":"net.get","args":{"url":"https://example.com/x"}}"#;
         let out = handle("x", &[Permission::DomWrite], call, &mut st, None);
-        assert!(out.http.is_none());
+        assert!(out.job.is_none());
         assert!(
             out.reply
                 .unwrap()
@@ -340,12 +402,14 @@ mod tests {
 
         let out = handle("x", &[Permission::Network], call, &mut st, None);
         assert!(out.reply.is_none(), "answered later, off the host loop");
-        let (id, req) = out.http.unwrap();
+        let Some((id, Job::Http(req))) = out.job else {
+            panic!("a network job");
+        };
         assert_eq!((id, req.host.as_str()), (5, "example.com"));
 
         let bad = r#"{"id":6,"op":"net.get","args":{"url":"https://localhost:8080/json"}}"#;
         let out = handle("x", &[Permission::Network], bad, &mut st, None);
-        assert!(out.http.is_none());
+        assert!(out.job.is_none());
         assert!(out.reply.unwrap().1.is_err());
     }
 
