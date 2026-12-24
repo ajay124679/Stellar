@@ -23,6 +23,7 @@ const STEAM_WINDOW: &str = r#"(() => {
     </div></div>
     <div id="content" style="flex-grow:1;overflow:hidden">Library</div></div>`;
   document.body.style.margin = '0';
+  document.body.style.overflow = 'hidden'; // Steam's window never scrolls as a whole
   return true;
 })()"#;
 
@@ -306,4 +307,75 @@ async fn the_button_in_steam_opens_a_panel_that_works() {
         Value::Bool(false)
     );
     host.shutdown().await;
+}
+
+/// Ended in Task Manager, Stellar takes nothing back. The next one tidies up
+/// instead of adding a second button beside a dead one.
+#[test]
+fn a_button_left_by_a_crash_is_replaced() {
+    let new_runtime = || {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap()
+    };
+    let steam = new_runtime();
+    steam.block_on(async {
+        let chrome = require_chrome!();
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::new(home.path());
+        paths.ensure().unwrap();
+        // A plugin too: cut off from its host, it has to start afresh.
+        let dir = paths.plugins().join("beat");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("stellar.toml"), "manifest = 1\nid = \"beat\"\nname = \"Beat\"\nversion = \"1.0.0\"\nkind = \"plugin\"\npermissions = [\"dom-read\", \"dom-write\", \"storage\"]\n\n[[inject]]\ntargets = [\"main-window\"]\njs = [\"main.js\"]\n").unwrap();
+        std::fs::write(dir.join("main.js"), "(async () => { const n = 1 + ((await stellar.storage.get('n')) || 0); await stellar.storage.set('n', n); const el = document.createElement('i'); el.className = 'beat'; el.textContent = n; document.body.append(el); stellar.onUnload(() => el.remove()); })();").unwrap();
+        Config { enabled: vec!["plugin:beat".into()], ..Config::default() }.save(&paths.config_file()).unwrap();
+        let beat = "[...document.querySelectorAll('.beat')].map((e) => e.textContent).join()";
+
+        let fixtures = Fixtures::start().await;
+        let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+        let test = browser.connect().await;
+        let (_id, page) = kit::open_page(&test, &fixtures.url("/library")).await;
+        kit::eval(&page, STEAM_WINDOW).await;
+        let count =
+            |what: &str| format!("document.querySelectorAll('[data-stellar-menu={what}]').length");
+        let margin = "document.getElementById('content').style.marginRight";
+
+        let first = new_runtime();
+        let cfg = config(&paths, &browser, &fixtures);
+        let host = first
+            .spawn(async move { Host::start(cfg).unwrap() })
+            .await
+            .unwrap();
+        kit::eventually(&page, &count("button"), json!(1)).await;
+        click(&page, "[data-stellar-menu=button]").await;
+        kit::eventually(&page, &count("panel"), json!(1)).await;
+        kit::eventually(&page, beat, json!("1")).await;
+        first.shutdown_background();
+        std::mem::forget(host);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(
+            kit::eval(&page, &count("panel")).await,
+            json!(1),
+            "left behind"
+        );
+
+        let host = Host::start(config(&paths, &browser, &fixtures)).unwrap();
+        kit::eventually(&page, &count("panel"), json!(0)).await;
+        kit::eventually(&page, &count("button"), json!(1)).await;
+        assert_eq!(
+            kit::eval(&page, margin).await,
+            json!(""),
+            "the content is full width again"
+        );
+        kit::eventually(&page, beat, json!("2")).await;
+        // For good: the old script would have put its own back by now.
+        tokio::time::sleep(Duration::from_millis(2300)).await;
+        assert_eq!(kit::eval(&page, &count("button")).await, json!(1));
+        click(&page, "[data-stellar-menu=button]").await;
+        kit::eventually(&page, &count("panel"), json!(1)).await;
+        host.shutdown().await;
+    });
 }

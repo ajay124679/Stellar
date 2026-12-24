@@ -313,13 +313,21 @@ pub fn style_remove_js(dom_key: &str) -> String {
 }
 
 /// Wraps a script so it runs at most once per document and world, keyed.
+///
+/// A different script with the same key does run: a Stellar that was ended
+/// without cleaning up has left its key behind, but its scripts are cut off
+/// from any host, so the next Stellar's have to take their place.
 pub fn script_wrap_js(dom_key: &str, source: &str) -> String {
+    let mut h = DefaultHasher::new();
+    source.hash(&mut h);
     format!(
         r#"(() => {{
   const KEY = {key};
   const done = (globalThis.__stellarScripts ||= new Set());
-  if (done.has(KEY)) return false;
+  const ran = (globalThis.__stellarRan ||= new Map());
+  if (done.has(KEY) && ran.get(KEY) === '{rev:016x}') return false;
   done.add(KEY);
+  ran.set(KEY, '{rev:016x}');
   try {{
 {source}
   }} catch (e) {{
@@ -328,6 +336,7 @@ pub fn script_wrap_js(dom_key: &str, source: &str) -> String {
   return true;
 }})()"#,
         key = js_string(dom_key),
+        rev = h.finish(),
     )
 }
 

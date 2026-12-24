@@ -551,6 +551,7 @@ button.ws-tag[aria-pressed="true"] { border-color: rgb(159 216 255 / 0.5); backg
 .pl-gap { margin-top: var(--stellar-space-5); }
 .pl-card .ws-head { flex-wrap: wrap; row-gap: 2px; }
 .pl-card .ws-badge { position: static; margin-left: auto; backdrop-filter: none; }
+.ws-badge[data-kind="unreviewed"] { background: rgb(7 11 23 / 0.72); color: var(--stellar-caution); border: 1px solid rgb(239 197 138 / 0.35); }
 .pl-card .ws-desc { -webkit-line-clamp: 3; }
 .pl-card .ws-meta { align-items: center; }
 .pl-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }

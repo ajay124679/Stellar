@@ -144,6 +144,8 @@ export function pluginShop({ toast, getState, go, head, changed, remove }) {
         h('p', { class: 'pl-about' }, p.description),
         h('h3', { class: 'pl-sub' }, 'What it can do'),
         permissions(p.permissions, p.added),
+        p.unreviewed ? h('div', { class: 'notice' }, 'You added this one from GitHub, and that version hasn’t been reviewed. ',
+          h('button', { class: 'btn btn-sm', onclick: () => install(p) }, `Use the reviewed ${v(p.version)}`)) : null,
         trouble(p),
         h('div', { class: 'ws-detail-foot' },
           h('a', { class: 'link-out', href: p.source, target: '_blank', rel: 'noopener' }, 'Source code ↗'),
@@ -172,9 +174,8 @@ export function pluginShop({ toast, getState, go, head, changed, remove }) {
       working = 'add';
       redrawDialog();
       const draw = redrawDialog;
-      const from = [found.repo, found.path].filter(Boolean).join('/');
       try {
-        said((await api.post(`/plugins/add?from=${encodeURIComponent(from)}&commit=${found.commit}`)).plugin);
+        said((await api.post(`/plugins/add?from=${encodeURIComponent(found.address)}&commit=${found.commit}`)).plugin);
         if (redrawDialog === draw) closeDialog();
         filter = 'installed';
         query = '';
@@ -259,7 +260,7 @@ export function pluginShop({ toast, getState, go, head, changed, remove }) {
   }
 
   function card(p) {
-    const state = p.update ? ['update', 'Update'] : p.installed ? ['installed', 'Installed'] : null;
+    const state = p.update ? ['update', 'Update'] : p.unreviewed ? ['unreviewed', 'Not reviewed'] : p.installed ? ['installed', 'Installed'] : null;
     return h('article', { class: 'ws-card pl-card', 'data-key': `plugin/${p.id}` },
       h('div', { class: 'ws-body' },
         h('div', { class: 'ws-head' },
@@ -280,7 +281,7 @@ export function pluginShop({ toast, getState, go, head, changed, remove }) {
       h('span', { class: 'name' }, p.name, h('span', { class: 'meta' }, ` from github.com/${p.repo}`)),
       h('span', { class: 'pl-own-tools' },
         pkg && pkg.enabled ? h('span', { class: 'ws-state' }, '● On') : h('button', { class: 'btn btn-sm', 'aria-label': `Switch on ${p.name}`, onclick: () => switchOn(p.id, p.name) }, 'Switch on'),
-        h('button', { class: 'btn btn-ghost btn-sm', 'aria-label': `Check ${p.name} for updates`, onclick: () => addFrom([p.repo, p.path].filter(Boolean).join('/')) }, 'Check for updates')));
+        h('button', { class: 'btn btn-ghost btn-sm', 'aria-label': `Check ${p.name} for updates`, onclick: () => addFrom(p.address) }, 'Check for updates')));
   }
 
   function grid() {
@@ -300,7 +301,7 @@ export function pluginShop({ toast, getState, go, head, changed, remove }) {
       const keep = new Map();
       const els = hits.map((p) => {
         const pkg = pkgOf(p.id);
-        const sig = [p.version, p.update, p.installed && p.installed.version, p.clash, busy.has(p.id), pkg && pkg.state].join('|');
+        const sig = [p.version, p.update, p.installed && p.installed.version, p.clash, p.unreviewed, busy.has(p.id), pkg && pkg.state].join('|');
         const old = cards.get(p.id);
         const c = old && old.sig === sig ? old.el : card(p);
         keep.set(p.id, { sig, el: c });

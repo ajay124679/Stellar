@@ -67,13 +67,16 @@ impl std::str::FromStr for QuickArea {
 pub struct QuickCss {
     pub steam: String,
     pub web: String,
+    /// Why a file that's there couldn't be read. Its text above is empty then,
+    /// and it isn't written over until it can be read.
+    unread: [Option<String>; 2],
 }
 
 impl QuickCss {
     /// Read both files; a missing one is empty. The message says what's
     /// wrong with one that can't be used (the other still is).
     pub fn load(paths: &Paths) -> (Self, Option<String>) {
-        let mut problem = None;
+        let mut unread = [None, None];
         let mut read = |area: QuickArea| {
             let file = area.file(paths);
             let r = match std::fs::metadata(&file) {
@@ -82,23 +85,30 @@ impl QuickCss {
                 _ => std::fs::read_to_string(&file).map_err(|e| e.to_string()),
             };
             r.unwrap_or_else(|e| {
-                problem = Some(format!("{} isn't used: {e}", file.display()));
+                unread[area as usize] = Some(format!(
+                    "{} is left alone: {e}. Quick CSS has to be plain UTF-8 text",
+                    file.display()
+                ));
                 String::new()
             })
         };
-        let css = Self {
-            steam: read(QuickArea::Steam),
-            web: read(QuickArea::Web),
-        };
+        let (steam, web) = (read(QuickArea::Steam), read(QuickArea::Web));
         // Windows editors may start a file with a byte-order mark.
         let trim = |s: String| s.trim_start_matches('\u{feff}').to_owned();
+        let problem = unread.iter().flatten().next().cloned();
         (
             Self {
-                steam: trim(css.steam),
-                web: trim(css.web),
+                steam: trim(steam),
+                web: trim(web),
+                unread,
             },
             problem,
         )
+    }
+
+    /// Why this area's file can't be used, if it can't.
+    pub fn problem(&self, area: QuickArea) -> Option<&str> {
+        self.unread[area as usize].as_deref()
     }
 
     pub fn get(&self, area: QuickArea) -> &str {
@@ -110,6 +120,9 @@ impl QuickCss {
 
     /// Write one file (atomically) and keep its new content.
     pub fn save(&mut self, paths: &Paths, area: QuickArea, css: &str) -> Result<(), String> {
+        if let Some(why) = self.problem(area) {
+            return Err(why.to_owned());
+        }
         if css.len() > MAX_QUICK_CSS {
             return Err("Quick CSS can be 256 KB at most; make it a theme instead".into());
         }
@@ -199,6 +212,14 @@ mod tests {
         assert_eq!(q.web, "");
         assert_eq!(q.steam, css, "the other file still counts");
         assert!(problem.unwrap().contains("256 KB"));
+
+        // Saved by an editor in another encoding: never written over.
+        let old: &[u8] = b"\xff\xfeb\0o\0";
+        std::fs::write(dir.path().join("quick.css"), old).unwrap();
+        let (mut q, _) = QuickCss::load(&paths);
+        assert!(q.problem(QuickArea::Steam).unwrap().contains("UTF-8"));
+        assert!(q.save(&paths, QuickArea::Steam, "a{}").is_err());
+        assert_eq!(std::fs::read(dir.path().join("quick.css")).unwrap(), old);
     }
 
     #[test]
@@ -206,6 +227,7 @@ mod tests {
         let q = QuickCss {
             steam: "\u{20}.BottomBar { color: red }".into(),
             web: "body { color: blue }".into(),
+            ..QuickCss::default()
         };
         let mut map = ClassMap::default();
         map.add_source(

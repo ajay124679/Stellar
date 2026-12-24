@@ -31,9 +31,15 @@ const SAVE_AFTER = 180;
 // of Steam for a moment; give it time to be closed.
 const SAVE_OPEN_AFTER = 2500;
 
+// The most a browser sends for a page that has closed is 64 KB.
+const KEEPALIVE = 20000;
+
 export function quickCss({ toast, getState }) {
   let area = 'steam';
-  let loaded = false, loading = false, failed = null;
+  const loaded = { steam: false, web: false };
+  const failed = { steam: null, web: null };
+  let loading = false;
+  let edits = 0;                        // counts them, to spot an answer that's out of date
   let rev = null;                       // the files' state as last seen here
   const text = { steam: '', web: '' };
   const pending = { steam: false, web: false };
@@ -47,18 +53,26 @@ export function quickCss({ toast, getState }) {
   async function load() {
     if (loading) return;
     loading = true;
-    try {
-      const [steam, web] = await Promise.all([api.getQuick('steam'), api.getQuick('web')]);
-      // Typed something meanwhile? Then what's here is newer.
-      if (!dirty()) {
-        Object.assign(text, { steam: steam.css, web: web.css });
-        rev = web.rev;
-        loaded = true;
-        failed = null;
-        ed.set(text[area]);
-        inspect();
+    const asked = edits;
+    const now = getState().host.quick;
+    await Promise.all(Object.keys(AREAS).map(async (a) => {
+      try {
+        const got = await api.getQuick(a);
+        // Typed something since? Then what's here is newer.
+        if (edits !== asked) return;
+        loaded[a] = true;
+        failed[a] = null;
+        rev = got.rev;
+        if (text[a] === got.css) return;
+        text[a] = got.css;
+        if (a === area) { ed.set(got.css); inspect(); }
+      } catch (e) {
+        // A file that can't be read is never written over.
+        loaded[a] = false;
+        failed[a] = e.message;
+        if (now) rev = now.rev;
       }
-    } catch (e) { if (!loaded) failed = e.message; }
+    }));
     loading = false;
     status();
   }
@@ -69,6 +83,8 @@ export function quickCss({ toast, getState }) {
   }
 
   function edited(value) {
+    if (!loaded[area]) return;
+    edits++;
     text[area] = value;
     pending[area] = true;
     inspect();
@@ -86,21 +102,25 @@ export function quickCss({ toast, getState }) {
     saving = (async () => {
       for (const a of which) {
         pending[a] = false;
-        try { rev = (await api.putQuick(a, text[a])).rev; failed = null; } catch (e) { pending[a] = true; failed = e.message; break; }
+        try { rev = (await api.putQuick(a, text[a])).rev; failed[a] = null; } catch (e) { pending[a] = true; failed[a] = e.message; }
       }
     })();
     status();
     await saving;
     saving = null;
     status();
-    if (failed) timer = setTimeout(() => flush(), 3000);
+    if (dirty()) timer = setTimeout(() => flush(), 3000);
     else if (asked) toast('Saved', 'ok');
     return undefined;
   }
 
   // Leaving with something typed a moment ago: send it off with the page.
   window.addEventListener('pagehide', () => {
-    for (const a of Object.keys(pending)) if (pending[a]) api.putQuick(a, text[a], true).catch(() => {});
+    for (const a of Object.keys(pending)) if (pending[a]) api.putQuick(a, text[a], text[a].length < KEEPALIVE).catch(() => {});
+  });
+  // A browser won't send that much on the way out: ask to stay a moment.
+  window.addEventListener('beforeunload', (e) => {
+    if (Object.keys(pending).some((a) => pending[a] && text[a].length >= KEEPALIVE)) { flush(); e.preventDefault(); }
   });
 
   function choose(a) {
@@ -142,7 +162,7 @@ export function quickCss({ toast, getState }) {
     }
     root.where.textContent = AREAS[area].where;
     mount(root.starters, h('span', { class: 'qc-starters-label' }, 'Start with'),
-      STARTERS[area].map(([label, css]) => h('button', { type: 'button', class: 'btn btn-sm', onclick: () => ed.append(css) }, label)));
+      STARTERS[area].map(([label, css]) => h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { if (loaded[area]) ed.append(css); } }, label)));
     status();
   }
 
@@ -152,10 +172,12 @@ export function quickCss({ toast, getState }) {
     const quick = s && s.host.quick;
     const on = !quick || quick.on;
     const linked = s && s.status.phase.state === 'connected';
-    ed.area.readOnly = !loaded;
+    ed.area.readOnly = !loaded[area];
+    for (const b of root.starters.querySelectorAll('button')) b.disabled = !loaded[area];
+    const bad = failed[area];
     let tone = 'ok', line;
-    if (failed) { tone = 'bad'; line = loaded ? `Couldn’t save: ${failed}. Trying again.` : `Couldn’t open your Quick CSS: ${failed}`; }
-    else if (!loaded) { tone = 'idle'; line = 'Opening…'; }
+    if (bad) { tone = 'bad'; line = loaded[area] ? `Couldn’t save: ${bad}. Trying again.` : `Couldn’t open ${AREAS[area].file}: ${bad}.`; }
+    else if (!loaded[area]) { tone = 'idle'; line = 'Opening…'; }
     else if (problem) { tone = 'warn'; line = null; }
     else if (!text[area].trim()) { tone = 'idle'; line = 'Empty. Write a rule, or start with one of these.'; }
     else if (!on) { tone = 'idle'; line = 'Saved, but Quick CSS is off.'; }
@@ -202,9 +224,11 @@ export function quickCss({ toast, getState }) {
       }
       // Edited somewhere else (the file itself, another window)?
       const now = s.host.quick && s.host.quick.rev;
-      if (!loaded || (now && now !== rev && !dirty() && !saving)) load();
+      if ((!loaded[area] && !failed[area]) || (now && now !== rev && !dirty() && !saving)) load();
       status();
     },
     leave() { if (dirty()) flush(); },
+    /** Save what's left, before the window closes. */
+    async finish() { if (dirty() || saving) await flush(); },
   };
 }

@@ -1964,6 +1964,14 @@ fn add_package(paths: &Paths, src: &std::path::Path, force: bool) -> Result {
                 dest.display()
             ));
         }
+        if manifest.kind == Kind::Plugin && !crate::plugins::may_replace(paths, &manifest)? {
+            println!(
+                "{} {} is newer than this copy, so it stays",
+                ui::paint(AURORA, "✓"),
+                ui::paint(SNOW, manifest.qualified_id())
+            );
+            return Ok(());
+        }
         if same_tree(src, &dest) {
             println!(
                 "{} {} is up to date",
@@ -2003,6 +2011,7 @@ fn add_package(paths: &Paths, src: &std::path::Path, force: bool) -> Result {
         );
     }
     copy_dir(src, &dest).map_err(|e| format!("copying to {}: {e}", dest.display()))?;
+    crate::plugins::forget(paths, &manifest.qualified_id());
     println!(
         "{} installed {} {}",
         ui::paint(AURORA, "✓"),

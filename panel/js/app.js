@@ -980,6 +980,12 @@ function initShell() {
   const root = document.documentElement;
   const send = (msg) => window.ipc.postMessage(msg);
   root.dataset.shell = 'desktop';
+  // The app asks for this too when the window is closed some other way. What
+  // was typed last is saved first, but the window never waits long for it.
+  window.__stellarClose = async () => {
+    await Promise.race([app.quick.finish(), new Promise((r) => setTimeout(r, 1200))]).catch(() => {});
+    send('win:close');
+  };
   const maxBtn = document.querySelector('[data-win="maximize"]');
   // The app pushes window state here when it changes.
   window.__stellarShellState = ({ maximized, focused }) => {
@@ -991,7 +997,7 @@ function initShell() {
     maxBtn.querySelector('use').setAttribute('href', maximized ? '#i-win-restore' : '#i-win-max');
   };
   for (const btn of document.querySelectorAll('[data-win]')) {
-    btn.addEventListener('click', () => send('win:' + btn.dataset.win));
+    btn.addEventListener('click', () => (btn.dataset.win === 'close' ? window.__stellarClose() : send('win:' + btn.dataset.win)));
   }
   // Drag from any empty part of the title bar or rail; double-click maximizes.
   const interactive = 'a, button, input, select, textarea, label, [role="button"], [contenteditable]';

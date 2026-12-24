@@ -404,6 +404,16 @@ try {
   check(await inSteam(() => getComputedStyle(document.documentElement).getPropertyValue('--mine').trim() === ''), 'Quick CSS: off takes it out of Steam');
   await page.waitForFunction(() => /is off/.test(document.querySelector('.qc-status').textContent));
   await page.getByRole('switch', { name: 'Use Quick CSS' }).click();
+  // A file saved in some other encoding is never written over, whatever is
+  // clicked, and the other file still works.
+  const ansi = Buffer.from([0x2f, 0x2a, 0xe9, 0x2a, 0x2f]);
+  writeFileSync(join(home, 'quick.css'), ansi);
+  check(await page.locator('.qc-status', { hasText: 'Couldn’t open quick.css' }).waitFor({ timeout: 5000 }).then(() => true, () => false), 'Quick CSS: a file that can’t be read says so');
+  await page.evaluate(() => { for (const b of document.querySelectorAll('.qc-starters button')) { b.disabled = false; b.click(); } });
+  await page.waitForTimeout(500);
+  check(readFileSync(join(home, 'quick.css')).equals(ansi), 'Quick CSS: and is left as it is');
+  writeFileSync(join(home, 'quick.css'), 'html { --mine: 11; }\n');
+  check(await page.waitForFunction(() => document.querySelector('.qc-area').value.includes('--mine: 11') && !document.querySelector('.qc-area').readOnly, null, { timeout: 5000 }).then(() => true, () => false), 'Quick CSS: put right, it opens again');
   // Stellar's own button in Steam's title bar has a switch in System.
   check(await steamWindow.evaluate(() => new Promise((r) => {
     document.body.insertAdjacentHTML('afterbegin', '<div id="bar" style="display:flex"><i>Steam</i><div style="flex:1"></div><div><div class="title-bar-actions window-controls" style="width:90px;height:32px"></div></div></div>');
@@ -590,6 +600,16 @@ try {
   await desk.locator('[data-win="maximize"]').click();
   await desk.locator('[data-win="close"]').click();
   check(JSON.stringify(await sent()) === '["win:minimize","win:maximize","win:close"]', 'desktop: buttons send minimize, maximize, close');
+  // Closing saves what was typed a moment before, even with a { still open.
+  await desk.locator('.nav a[data-route="css"]').click();
+  await desk.waitForFunction(() => document.querySelector('.qc-area')?.readOnly === false);
+  await desk.locator('.qc-area').click();
+  await desk.keyboard.press('Control+End');
+  await desk.keyboard.type('i { /* last words');
+  await desk.locator('[data-win="close"]').click();
+  await desk.waitForFunction(() => window.__sent.includes('win:close'));
+  check(readFileSync(join(home, 'quick.css'), 'utf8').includes('last words'), 'desktop: closing the window saves the last of the Quick CSS first');
+  await sent();
   const crumb = await desk.locator('.crumb').boundingBox();
   await desk.mouse.move(crumb.x + crumb.width + 60, crumb.y + 4);
   await desk.mouse.down(); await desk.mouse.up();

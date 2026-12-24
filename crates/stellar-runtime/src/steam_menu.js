@@ -7,11 +7,18 @@
 // instead; if the page can't make room for the panel, it lies on top.
 const BINDING = '__STELLAR_MENU_BINDING__';
 const W = globalThis;
-if (W.top !== W || W.__stellarMenu) return;
+if (W.top !== W || (W.__stellarMenu && W.__stellarMenu.binding === BINDING)) return;
 
 const WIDTH = 344;
 const FIND_FOR = 20000;
 const MARK = 'data-stellar-menu';
+// A Stellar that stopped without cleaning up (ended in Task Manager, say) has
+// left its script and button behind, here or in a world this one can't
+// reach. That one hears this and takes itself out.
+const REPLACED = 'stellar-menu-replaced';
+if (W.__stellarMenu) W.__stellarMenu.remove();
+document.dispatchEvent(new Event(REPLACED));
+for (const el of document.querySelectorAll(`[${MARK}]`)) el.remove();
 
 // ── Asking the engine ───────────────────────────────────────────────────
 let calls = 0;
@@ -295,6 +302,7 @@ function open() {
 
 function close() {
   if (!panel) return;
+  sliding.clear();
   const had = panel.root.activeElement;
   panel.stop();
   panel = null;
@@ -372,11 +380,12 @@ function optionList(p) {
       const value = h('output', {}, `${parseFloat(o.current)}${o.unit || ''}`);
       let timer = 0;
       out.append(h('label', { class: 'option' }, h('span', { class: 'label' }, h('span', {}, o.name), value), about ? h('p', {}, about) : null,
-        h('input', { type: 'range', 'data-key': `${p.id}/${o.name}`, min: o.min, max: o.max, step: o.step || 1, value: parseFloat(o.current), 'aria-label': o.name, oninput: (e) => {
-          const v = e.currentTarget.value;
+        h('input', { type: 'range', 'data-key': `${p.id}/${o.name}`, min: o.min, max: o.max, step: o.step || 1, value: parseFloat(o.current), 'aria-label': o.name, onchange: settled, onpointerup: settled, oninput: (e) => {
+          const v = e.currentTarget.value, key = `${p.id}/${o.name}`;
           value.textContent = v + (o.unit || '');
+          sliding.add(key);
           clearTimeout(timer);
-          timer = setTimeout(() => set(v), 160);
+          const mine = timer = setTimeout(async () => { await set(v); if (timer === mine) { sliding.delete(key); settled(); } }, 160);
         } })));
       continue;
     }
@@ -401,9 +410,18 @@ function optionList(p) {
   return out;
 }
 
+const sliding = new Set();   // sliders whose last value isn't saved yet
+let redraw = false;
+// Read again rather than draw what came in meanwhile: that was from before the
+// last value was saved.
+const settled = () => setTimeout(() => { if (redraw && !sliding.size) { redraw = false; load(); } });
+
 function draw() {
   if (!panel || !state) return;
   const { list, root } = panel;
+  // Redrawing would take a slider out of the hand that's moving it.
+  if (sliding.size || list.querySelector('input:active')) { redraw = true; return; }
+  redraw = false;
   const key = root.activeElement && root.activeElement.getAttribute('data-key');
   const scroll = list.scrollTop;
   const part = (title, rows, empty) => h('section', { 'aria-label': title }, h('h3', {}, title), rows.length ? rows : h('p', { class: 'empty' }, empty));
@@ -446,8 +464,10 @@ const keep = setInterval(() => {
 }, 2000);
 
 W.__stellarMenu = {
+  binding: BINDING,
   changed() { if (panel) load(); else state = null; },
   remove() {
+    document.removeEventListener(REPLACED, W.__stellarMenu.remove);
     close();
     soon.disconnect();
     clearInterval(keep);
@@ -455,5 +475,6 @@ W.__stellarMenu = {
     delete W.__stellarMenu;
   },
 };
+document.addEventListener(REPLACED, W.__stellarMenu.remove);
 if (document.documentElement) begin();
 else document.addEventListener('readystatechange', begin, { once: true });

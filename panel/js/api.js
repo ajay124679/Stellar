@@ -97,7 +97,7 @@ export async function post(path) {
 export async function getQuick(area) {
   const r = await fetch(`/api/quick/${area}?token=${token}`, { cache: 'no-store' });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.error || ('quick css ' + r.status));
+  if (!r.ok || body.error) throw new Error(body.error || ('quick css ' + r.status));
   return body;
 }
 

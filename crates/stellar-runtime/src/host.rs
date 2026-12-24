@@ -83,6 +83,9 @@ fn quick_view(quick: &QuickCss, on: bool) -> QuickView {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut h = DefaultHasher::new();
     (&quick.steam, &quick.web).hash(&mut h);
+    for a in QuickArea::ALL {
+        quick.problem(a).hash(&mut h);
+    }
     QuickView {
         on,
         steam: quick.steam.len(),
@@ -693,6 +696,13 @@ impl Loop {
     /// Read or save Quick CSS. Saving is on the path of every pause in
     /// typing, so only the Quick CSS is compiled again.
     fn quick(&mut self, area: QuickArea, css: Option<String>) -> Result<String, String> {
+        // Perhaps it was only locked for a moment, or has been put right.
+        if self.quick.problem(area).is_some() {
+            self.reload_quick();
+        }
+        if let Some(why) = self.quick.problem(area) {
+            return Err(why.to_owned());
+        }
         let Some(css) = css else {
             return Ok(self.quick.get(area).to_owned());
         };
@@ -707,10 +717,10 @@ impl Loop {
     /// nothing left to do) or in the user's own editor.
     fn reload_quick(&mut self) {
         let (quick, problem) = QuickCss::load(&self.cfg.paths);
-        if let Some(p) = problem {
-            self.log("loader", "error", p);
-        }
         if quick != self.quick {
+            if let Some(p) = problem {
+                self.log("loader", "error", p);
+            }
             self.quick = quick;
             self.quick_changed();
         }

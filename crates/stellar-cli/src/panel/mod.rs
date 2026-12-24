@@ -442,17 +442,17 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
         // The user's Quick CSS: `steam` (its own windows) or `web` (Store and
         // Community). The body of a POST is the whole new text.
         ("GET", ["quick", area]) => {
-            let r = match area.parse::<QuickArea>() {
-                Ok(a) => ctx.host.quick_css(a).await,
-                Err(e) => Err(e),
+            let Ok(a) = area.parse::<QuickArea>() else {
+                return json_reply(&mut stream, 404, &json!({ "error": "no such file" })).await;
             };
-            match r {
-                Ok(css) => {
-                    let quick = ctx.host.state().quick;
-                    json_reply(&mut stream, 200, &json!({ "css": css, "rev": quick.rev })).await
-                }
-                Err(e) => json_reply(&mut stream, 404, &json!({ "error": e })).await,
-            }
+            let r = ctx.host.quick_css(a).await;
+            let rev = ctx.host.state().quick.rev;
+            // A file that can't be read is an answer about it, not a failure.
+            let v = match r {
+                Ok(css) => json!({ "css": css, "rev": rev }),
+                Err(e) => json!({ "error": e, "rev": rev }),
+            };
+            json_reply(&mut stream, 200, &v).await
         }
         ("POST", ["quick", area]) => {
             let r = match area.parse::<QuickArea>() {
@@ -734,7 +734,11 @@ async fn result_reply(stream: &mut TcpStream, r: Result<String, String>) -> std:
 
 /// Server-sent events: the full state on connect and after every change
 /// (coalesced), plus a heartbeat so dead connections are noticed.
-async fn stream_events(mut stream: TcpStream, ctx: Ctx, app: bool) -> std::io::Result<()> {
+async fn stream_events(stream: TcpStream, ctx: Ctx, app: bool) -> std::io::Result<()> {
+    // Nothing more comes from the page, so a read only ends when it's gone.
+    // Knowing at once matters: a window that has closed can't be shown.
+    let (mut gone, mut stream) = stream.into_split();
+    let mut rest = [0u8; 64];
     stream
         .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n")
         .await?;
@@ -748,6 +752,7 @@ async fn stream_events(mut stream: TcpStream, ctx: Ctx, app: bool) -> std::io::R
         let frame = format!("event: state\ndata: {}\n\n", snapshot(&ctx));
         stream.write_all(frame.as_bytes()).await?;
         tokio::select! {
+            r = gone.read(&mut rest) => { if matches!(r, Ok(0) | Err(_)) { return Ok(()); } continue; }
             r = status.changed() => { if r.is_err() { return Ok(()); } }
             r = state.changed() => { if r.is_err() { return Ok(()); } }
             Some(view) = async { asked.as_mut()?.recv().await.ok() }, if asked.is_some() => {

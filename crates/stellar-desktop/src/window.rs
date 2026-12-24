@@ -160,8 +160,15 @@ pub fn run() -> i32 {
     let mut closing = false;
     let mut focused = true;
     let mut maximized = window.is_maximized();
+    // Set once the window is on its way out: when to stop waiting for the
+    // page to save what was typed last.
+    let mut leave_by: Option<Instant> = None;
     event_loop.run(move |event, _, control_flow| {
-        *control_flow = ControlFlow::Wait;
+        *control_flow = match leave_by {
+            Some(t) if Instant::now() >= t => ControlFlow::Exit,
+            Some(t) => ControlFlow::WaitUntil(t),
+            None => ControlFlow::Wait,
+        };
         match event {
             Event::UserEvent(UserEvent::Ready(info)) => {
                 *origin.borrow_mut() = Some(info.origin());
@@ -224,7 +231,11 @@ pub fn run() -> i32 {
                 // keeps running.
                 closing = true;
                 window.set_visible(false);
-                *control_flow = ControlFlow::Exit;
+                let by = *leave_by.get_or_insert(Instant::now() + Duration::from_millis(1500));
+                *control_flow = ControlFlow::WaitUntil(by);
+                let _ = webview.evaluate_script(
+                    "window.__stellarClose ? window.__stellarClose() : window.ipc.postMessage('win:close')",
+                );
             }
             Event::WindowEvent {
                 event: WindowEvent::Focused(now),

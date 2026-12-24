@@ -199,6 +199,21 @@ pub fn parse_address(text: &str) -> Result<(Place, Option<String>), String> {
     ))
 }
 
+/// The address [`parse_address`] reads back as this place and branch.
+fn address(place: &Place, branch: Option<&str>) -> String {
+    let sub = |s: &str| {
+        if s.is_empty() {
+            String::new()
+        } else {
+            format!("/{s}")
+        }
+    };
+    match branch {
+        Some(b) => format!("github.com/{}/tree/{b}{}", place.repo, sub(&place.path)),
+        None => format!("{}{}", place.repo, sub(&place.path)),
+    }
+}
+
 // ── GitHub ─────────────────────────────────────────────────────────────
 
 /// `STELLAR_WORKSHOP_GITHUB`: a folder standing in for GitHub in tests, laid
@@ -408,9 +423,22 @@ pub fn catalogue(paths: &Paths, refresh: bool) -> (Catalogue, Option<String>) {
 struct Record {
     #[serde(flatten)]
     place: Place,
+    /// The branch its address named, if not the default one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    branch: Option<String>,
     #[serde(default)]
     commit: Option<String>,
+    /// Installed as the Workshop lists it, rather than from an address.
+    #[serde(default)]
+    reviewed: bool,
     at: u64,
+}
+
+impl Record {
+    /// Its address, to look at it again.
+    fn address(&self) -> String {
+        address(&self.place, self.branch.as_deref())
+    }
 }
 
 fn records(paths: &Paths) -> BTreeMap<String, Record> {
@@ -436,6 +464,26 @@ pub fn forget(paths: &Paths, qualified_id: &str) {
     if r.remove(id).is_some() {
         save_records(paths, &r);
     }
+}
+
+/// Whether `stellar add` (which Stellar's installer uses for the plugins that
+/// come with it) may put `new` where an installed plugin with its id is.
+/// `Err` says why not; `Ok(false)`: the one there is newer, so leave it.
+pub fn may_replace(paths: &Paths, new: &Manifest) -> Result<bool, String> {
+    let recs = records(paths);
+    let (Some(r), Some(there)) = (
+        recs.get(&new.id),
+        installed(&library(paths), &new.id).cloned(),
+    ) else {
+        return Ok(true);
+    };
+    if !r.place.is_home() {
+        return Err(format!(
+            "{} was installed from github.com/{}. Remove it first to put another plugin in its place",
+            there.manifest.name, r.place.repo
+        ));
+    }
+    Ok(there.manifest.version <= new.version)
 }
 
 fn library(paths: &Paths) -> Library {
@@ -503,8 +551,8 @@ fn supported(req: Option<&semver::VersionReq>) -> bool {
 
 /// Everything there is to know about the plugin at a GitHub address before
 /// installing it. Nothing is written.
-pub fn look(paths: &Paths, address: &str) -> Result<Value, String> {
-    let (place, branch) = parse_address(address)?;
+pub fn look(paths: &Paths, from: &str) -> Result<Value, String> {
+    let (place, branch) = parse_address(from)?;
     let commit = head(&place.repo, branch.as_deref())?;
     let f = fetch(&place, &commit)?;
     let m = &f.manifest;
@@ -521,6 +569,7 @@ pub fn look(paths: &Paths, address: &str) -> Result<Value, String> {
     Ok(json!({
         "repo": place.repo, "path": place.path, "commit": commit,
         "source": place.url(&commit),
+        "address": address(&place, branch.as_deref()),
         "id": m.id, "name": m.name, "version": m.version, "authors": m.authors,
         "description": m.description, "license": m.license,
         "permissions": m.permissions.iter().map(|p| permission_json(*p)).collect::<Vec<_>>(),
@@ -637,19 +686,34 @@ fn install_from(paths: &Paths, id: &str, shelf: Option<&Path>) -> Result<Got, St
             ));
         }
     };
-    place_plugin(paths, &got, &e.place, commit)
+    place_plugin(
+        paths,
+        &got,
+        Record {
+            place: e.place.clone(),
+            branch: None,
+            commit,
+            reviewed: true,
+            at: now(),
+        },
+    )
 }
 
 /// Install a plugin from any repository, at the commit [`look`] showed.
-pub fn add(paths: &Paths, address: &str, commit: &str) -> Result<Got, String> {
-    let (place, _) = parse_address(address)?;
+pub fn add(paths: &Paths, from: &str, commit: &str) -> Result<Got, String> {
+    let (place, branch) = parse_address(from)?;
     let commit = commit.to_ascii_lowercase();
     if !is_commit(&commit) {
         return Err("look at the plugin first: an install needs the commit you looked at".into());
     }
-    if let Some(why) = only_with_stellar(&catalogue(paths, false).0, &place) {
+    let (cat, _) = catalogue(paths, false);
+    if let Some(why) = only_with_stellar(&cat, &place) {
         return Err(why);
     }
+    let reviewed = cat
+        .plugins
+        .iter()
+        .any(|e| e.place.same(&place) && e.commit.as_ref() == Some(&commit));
     let f = fetch(&place, &commit)?;
     if !supported(f.manifest.compat.stellar.as_ref()) {
         return Err(format!(
@@ -663,22 +727,27 @@ pub fn add(paths: &Paths, address: &str, commit: &str) -> Result<Got, String> {
                 .unwrap_or_default()
         ));
     }
-    place_plugin(paths, &f, &place, Some(commit))
+    place_plugin(
+        paths,
+        &f,
+        Record {
+            place,
+            branch,
+            commit: Some(commit),
+            reviewed,
+            at: now(),
+        },
+    )
 }
 
 /// Put a fetched plugin in `plugins/<id>`, keeping any copy it replaces.
-fn place_plugin(
-    paths: &Paths,
-    f: &Fetched,
-    place: &Place,
-    commit: Option<String>,
-) -> Result<Got, String> {
+fn place_plugin(paths: &Paths, f: &Fetched, from: Record) -> Result<Got, String> {
     let m = &f.manifest;
     let qid = m.qualified_id();
     let lib = library(paths);
     let there = installed(&lib, &m.id);
     let mut recs = records(paths);
-    if let Some(why) = clash(recs.get(&m.id), there, place) {
+    if let Some(why) = clash(recs.get(&m.id), there, &from.place) {
         return Err(why);
     }
     let target = there.map_or_else(|| paths.plugins().join(&m.id), |p| p.dir.clone());
@@ -709,9 +778,11 @@ fn place_plugin(
     // earlier one with its id had; an update that asks for more goes off
     // before its files land, so it never runs unseen.
     let more = there.map(|p| added(p, m)).unwrap_or_default();
+    let mut before = None;
     if there.is_none() || !more.is_empty() {
         let at = paths.config_file();
         let mut cfg = Config::load(&at).map_err(|x| x.to_string())?;
+        let was_on = there.is_some() && cfg.is_enabled(&qid);
         let mut changed = cfg.set_enabled(&qid, false);
         if there.is_none() {
             changed |= cfg.grants.remove(&qid).is_some();
@@ -719,7 +790,17 @@ fn place_plugin(
         if changed {
             cfg.save(&at).map_err(|x| x.to_string())?;
         }
+        before = was_on.then_some(at);
     }
+    // If it can't be replaced after all, the version that stays is on again.
+    let undo = || {
+        if let Some(at) = &before
+            && let Ok(mut cfg) = Config::load(at)
+            && cfg.set_enabled(&qid, true)
+        {
+            let _ = cfg.save(at);
+        }
+    };
 
     let backup = match there {
         None => None,
@@ -730,9 +811,14 @@ fn place_plugin(
                 p.manifest.version,
                 now()
             ));
-            std::fs::create_dir_all(to.parent().unwrap_or(&paths.home)).map_err(e)?;
-            std::fs::rename(&target, &to)
-                .map_err(|x| format!("could not set the old {} aside: {x}", m.name))?;
+            std::fs::create_dir_all(to.parent().unwrap_or(&paths.home)).map_err(|x| {
+                undo();
+                e(x)
+            })?;
+            std::fs::rename(&target, &to).map_err(|x| {
+                undo();
+                format!("could not set the old {} aside: {x}", m.name)
+            })?;
             Some(to)
         }
     };
@@ -741,16 +827,10 @@ fn place_plugin(
         if let Some(b) = &backup {
             let _ = std::fs::rename(b, &target);
         }
+        undo();
         return Err(e(x));
     }
-    recs.insert(
-        m.id.clone(),
-        Record {
-            place: place.clone(),
-            commit,
-            at: now(),
-        },
-    );
+    recs.insert(m.id.clone(), from);
     save_records(paths, &recs);
     Ok(Got {
         id: qid,
@@ -778,6 +858,7 @@ pub fn view(paths: &Paths, refresh: bool) -> Value {
             let other = clash(recs.get(&e.id), there, &e.place);
             let mine = there.filter(|_| other.is_none());
             let newer = mine.is_some_and(|p| e.version > p.manifest.version);
+            let unreviewed = mine.is_some() && recs.get(&e.id).is_some_and(|r| !r.reviewed);
             json!({
                 "id": e.id, "repo": e.place.repo, "path": e.place.path,
                 "name": e.name, "author": e.author, "description": e.description,
@@ -789,6 +870,8 @@ pub fn view(paths: &Paths, refresh: bool) -> Value {
                 // FACEIT Stats updates with Stellar, not from here.
                 "update": newer && e.commit.is_some(),
                 "added": mine.filter(|_| newer).map(|p| e.permissions.iter().filter(|x| !p.manifest.permissions.contains(x)).collect::<Vec<_>>()).unwrap_or_default(),
+                // Another version of it, added by address.
+                "unreviewed": unreviewed,
                 "clash": other,
                 "supported": supported(e.stellar.as_ref()),
                 "needs": e.stellar.as_ref().map(ToString::to_string),
@@ -806,7 +889,7 @@ pub fn view(paths: &Paths, refresh: bool) -> Value {
             let p = installed(&lib, id)?;
             Some(json!({
                 "id": id, "name": p.manifest.name, "version": p.manifest.version,
-                "repo": r.place.repo, "path": r.place.path, "commit": r.commit,
+                "repo": r.place.repo, "address": r.address(),
                 "source": r.place.url(r.commit.as_deref().unwrap_or("HEAD")),
             }))
         })
@@ -841,10 +924,14 @@ mod tests {
         }
     }
 
-    fn at(repo: &str) -> Place {
-        Place {
-            repo: repo.into(),
-            path: String::new(),
+    fn at(repo: &str) -> Record {
+        Record {
+            place: Place {
+                repo: repo.into(),
+                path: String::new(),
+            },
+            commit: Some(SHA.into()),
+            ..Record::default()
         }
     }
 
@@ -977,7 +1064,7 @@ mod tests {
         cfg.save(&paths.config_file()).unwrap();
 
         let f = fetched("clock", "1.0.0", "\"main-world\"");
-        let got = place_plugin(&paths, &f, &at("nova/clock"), Some(SHA.into())).unwrap();
+        let got = place_plugin(&paths, &f, at("nova/clock")).unwrap();
         assert!(!got.updated && got.backup.is_none());
         let cfg = Config::load(&paths.config_file()).unwrap();
         assert!(!cfg.is_enabled("plugin:clock") && cfg.granted("plugin:clock").is_empty());
@@ -993,9 +1080,8 @@ mod tests {
     fn an_update_that_asks_for_more_is_switched_off_first() {
         let (_t, paths) = home();
         let from = at("nova/clock");
-        let put = |v: &str, p: &str| {
-            place_plugin(&paths, &fetched("clock", v, p), &from, Some(SHA.into())).unwrap()
-        };
+        let put =
+            |v: &str, p: &str| place_plugin(&paths, &fetched("clock", v, p), from.clone()).unwrap();
         put("1.0.0", "\"dom-write\"");
         let mut cfg = Config::load(&paths.config_file()).unwrap();
         cfg.set_enabled("plugin:clock", true);
@@ -1012,22 +1098,69 @@ mod tests {
         let old = got.backup.unwrap();
         assert!(old.join("js/main.js").is_file());
 
+        // An update that can't be put in place leaves things as they were.
+        let backups = paths.home.join("backups/plugins");
+        std::fs::remove_dir_all(&backups).unwrap();
+        std::fs::write(&backups, "in the way").unwrap();
+        let f = fetched("clock", "1.2.0", "\"dom-write\", \"network\"");
+        assert!(place_plugin(&paths, &f, from.clone()).is_err());
+        assert!(on(), "the version that stayed is still on");
+        std::fs::remove_file(&backups).unwrap();
+
         let got = put("1.2.0", "\"dom-write\", \"network\"");
         assert_eq!(got.added, [Permission::Network]);
         assert!(!on());
     }
 
     #[test]
+    fn stellars_installer_leaves_other_peoples_plugins_alone() {
+        let (_t, paths) = home();
+        let m = |v| fetched("clock", v, "").manifest;
+        assert_eq!(may_replace(&paths, &m("1.0.0")), Ok(true));
+        let old = fetched("clock", "2.0.0", "");
+        place_plugin(&paths, &old, at("nova/clock")).unwrap();
+        assert!(
+            may_replace(&paths, &m("9.0.0"))
+                .unwrap_err()
+                .contains("nova/clock")
+        );
+        forget(&paths, "plugin:clock");
+        place_plugin(&paths, &old, at(HOME)).unwrap();
+        assert_eq!(may_replace(&paths, &m("1.0.0")), Ok(false));
+        assert_eq!(may_replace(&paths, &m("2.0.0")), Ok(true));
+    }
+
+    #[test]
+    fn an_address_keeps_its_branch() {
+        for (s, want) in [
+            ("nova/mods", "nova/mods"),
+            ("nova/mods/a/b", "nova/mods/a/b"),
+            (
+                "https://github.com/nova/mods/tree/dev/a",
+                "github.com/nova/mods/tree/dev/a",
+            ),
+            (
+                "https://github.com/nova/mods/tree/dev",
+                "github.com/nova/mods/tree/dev",
+            ),
+        ] {
+            let (p, b) = parse_address(s).unwrap();
+            assert_eq!(address(&p, b.as_deref()), want);
+            assert_eq!(parse_address(want).unwrap(), (p, b));
+        }
+    }
+
+    #[test]
     fn a_plugin_cannot_take_over_another_ones_id() {
         let (_t, paths) = home();
         let f = |v| fetched("clock", v, "");
-        place_plugin(&paths, &f("1.0.0"), &at("nova/clock"), Some(SHA.into())).unwrap();
-        let e = place_plugin(&paths, &f("9.0.0"), &at("evil/clock"), Some(SHA.into())).unwrap_err();
+        place_plugin(&paths, &f("1.0.0"), at("nova/clock")).unwrap();
+        let e = place_plugin(&paths, &f("9.0.0"), at("evil/clock")).unwrap_err();
         assert!(e.contains("github.com/nova/clock"), "{e}");
         // Nor one that came with Stellar, or was added by hand.
         forget(&paths, "plugin:clock");
-        assert!(place_plugin(&paths, &f("9.0.0"), &at("evil/clock"), None).is_err());
-        assert!(place_plugin(&paths, &f("2.0.0"), &at(HOME), None).is_ok());
+        assert!(place_plugin(&paths, &f("9.0.0"), at("evil/clock")).is_err());
+        assert!(place_plugin(&paths, &f("2.0.0"), at(HOME)).is_ok());
     }
 
     #[test]
