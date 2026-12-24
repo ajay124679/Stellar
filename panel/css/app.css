@@ -503,3 +503,40 @@ button.ws-tag[aria-pressed="true"] { border-color: rgb(159 216 255 / 0.5); backg
   .ws-card:hover, .ws-card:hover .ws-shot img { transform: none; }
   .ws-skeleton .ws-shot, .ws-skeleton .ws-body span { animation: none; }
 }
+
+/* ── Quick CSS ─────────────────────────────────────────────────────────── */
+.view[data-view="css"] { --content: 920px; }
+.qc-bar { max-width: var(--content); display: flex; flex-wrap: wrap; align-items: center; gap: var(--stellar-space-3) var(--stellar-space-4); margin-top: var(--stellar-space-6); }
+.qc-where { flex: 1 1 240px; margin: 0; font-size: var(--stellar-text-sm); color: var(--stellar-text-tertiary); }
+.qc-switch { display: flex; align-items: center; gap: var(--stellar-space-3); font-size: var(--stellar-text-sm); color: var(--stellar-text-secondary); }
+.qc-editor { --qc-line: 21px; max-width: var(--content); height: clamp(260px, calc(100vh - 430px), 620px); margin-top: var(--stellar-space-4); display: grid; grid-template-columns: auto minmax(0, 1fr); border: 1px solid var(--stellar-line-strong); border-radius: var(--stellar-radius-md); background: rgb(7 11 23 / 0.86); overflow: hidden; font: 400 13px/var(--qc-line) var(--stellar-font-mono); font-variant-ligatures: none; }
+.qc-editor:focus-within { border-color: var(--stellar-line-lit); }
+.qc-gutter { padding: 12px 0; min-width: 44px; overflow: hidden; text-align: right; color: var(--stellar-text-tertiary); border-right: 1px solid var(--stellar-line); user-select: none; -webkit-user-select: none; }
+.qc-gutter div { padding: 0 12px 0 10px; }
+.qc-gutter div:last-child { margin-bottom: 24px; }
+.qc-gutter .bad { color: var(--stellar-ember); box-shadow: inset 2px 0 0 var(--stellar-ember); }
+.qc-code { position: relative; overflow: hidden; }
+.qc-paint, .qc-area { margin: 0; padding: 12px 14px; border: 0; font: inherit; font-variant-ligatures: inherit; letter-spacing: 0; tab-size: 2; white-space: pre; }
+.qc-paint { position: absolute; top: 0; left: 0; min-width: 100%; pointer-events: none; color: var(--stellar-text-primary); }
+.qc-area { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; background: none; color: transparent; caret-color: var(--stellar-ice); overflow: auto; outline: none; scrollbar-width: thin; scrollbar-color: var(--stellar-line-strong) transparent; }
+.qc-area::selection { background: rgb(159 216 255 / 0.22); color: transparent; }
+.qc-com { color: var(--stellar-text-tertiary); }
+.qc-str { color: var(--stellar-aurora); }
+.qc-at, .qc-var { color: #b9adff; }
+.qc-pun { color: var(--stellar-text-secondary); }
+.qc-sel { color: var(--stellar-ice); }
+.qc-prop { color: var(--stellar-text-primary); }
+.qc-val { color: var(--stellar-frost); }
+.qc-num { color: var(--stellar-ember); }
+.qc-foot { max-width: var(--content); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--stellar-space-3) var(--stellar-space-5); margin-top: var(--stellar-space-3); min-height: 28px; }
+.qc-status { display: flex; align-items: center; gap: var(--stellar-space-2); font-size: var(--stellar-text-sm); color: var(--stellar-text-secondary); }
+.qc-status::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--stellar-text-tertiary); }
+.qc-status[data-tone="ok"]::before { background: var(--stellar-aurora); }
+.qc-status[data-tone="warn"]::before { background: var(--stellar-ember); }
+.qc-status[data-tone="bad"]::before { background: var(--stellar-rose); }
+.qc-line { border: 0; padding: 4px 0; background: none; font: inherit; color: var(--stellar-ember); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.qc-starters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--stellar-space-2); }
+.qc-starters-label { font-size: var(--stellar-text-xs); color: var(--stellar-text-tertiary); margin-right: var(--stellar-space-1); }
+.qc-help { max-width: 78ch; margin: var(--stellar-space-5) 0 0; font-size: var(--stellar-text-xs); color: var(--stellar-text-tertiary); }
+@media (forced-colors: active) { .qc-paint { display: none; } .qc-area { color: CanvasText; } }
+@media (max-width: 680px) { .nav { gap: var(--stellar-space-1); } .qc-editor { height: 46vh; } .qc-gutter { min-width: 34px; } .qc-gutter div { padding: 0 8px 0 6px; } }

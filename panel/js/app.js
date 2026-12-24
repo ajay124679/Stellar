@@ -6,10 +6,11 @@ import * as views from './views.js';
 import { h, icon, mount, placeOf, findPlace } from './dom.js';
 import { loadModel, GalaxyRenderer } from './galaxy.js';
 import { Snow } from './snow.js';
+import { quickCss } from './quick.js';
 
 const $ = (s) => document.querySelector(s);
-const ROUTES = ['overview', 'library', 'workshop', 'trust', 'activity', 'system'];
-const TITLES = { overview: 'Overview', library: 'Library', workshop: 'Workshop', trust: 'Trust', activity: 'Activity', system: 'System' };
+const ROUTES = ['overview', 'library', 'workshop', 'css', 'trust', 'activity', 'system'];
+const TITLES = { overview: 'Overview', library: 'Library', workshop: 'Workshop', css: 'Quick CSS', trust: 'Trust', activity: 'Activity', system: 'System' };
 
 const app = {
   state: null,
@@ -130,6 +131,20 @@ const app = {
         toast(e.message, 'error');
       }
     },
+    async setSteamButton(el) {
+      const on = el.getAttribute('aria-checked') !== 'true';
+      motion.press(el);
+      el.setAttribute('aria-checked', String(on));
+      motion.knob(el, on);
+      try {
+        await api.post(`/settings/steam-button/${on ? 'on' : 'off'}`);
+        toast(on ? 'The Stellar button is in Steam’s title bar' : 'The Stellar button is out of Steam', 'ok');
+      } catch (e) {
+        el.setAttribute('aria-checked', String(!on));
+        motion.knob(el, !on);
+        toast(e.message, 'error');
+      }
+    },
     quit() { confirmQuit(); },
     async openFolder(which) {
       try {
@@ -155,6 +170,8 @@ const app = {
     },
   },
 };
+
+app.quick = quickCss({ toast: (text, tone) => toast(text, tone), getState: () => app.state });
 
 // ── Rendering ──────────────────────────────────────────────────────────
 
@@ -185,6 +202,7 @@ function renderView(root, r, animate) {
     views.workshop(root, app.state, app.ui);
     if (app.ui.workshop.status === 'idle') loadWorkshop(false);
   }
+  else if (r === 'css') app.quick.render(root);
   else if (r === 'trust') views.trust(root, app.state, app.ui);
   else if (r === 'activity') views.activity(root, app.state, app.ui);
   else views.system(root, app.state, app.linkUp, app.ui);
@@ -224,6 +242,7 @@ function go(route) {
 }
 
 function show(route, { initial = false } = {}) {
+  if (app.route === 'css' && route !== 'css') app.quick.leave();
   app.route = route;
   for (const v of document.querySelectorAll('.view')) v.hidden = v.dataset.view !== route;
   for (const a of document.querySelectorAll('.nav a')) {
@@ -990,6 +1009,9 @@ async function main() {
     app.linkUp = up;
     $('#banner').hidden = up || !ready;
     if (ready) render(false);
+  }, (view) => {
+    if (ROUTES.includes(view)) go(view);
+    if (window.ipc) window.ipc.postMessage('win:focus');
   });
   // A plain fetch races the stream so a slow EventSource never delays boot.
   api.getState().then((s) => { if (!app.state) app.state = s; firstResolve(); }).catch(() => {});

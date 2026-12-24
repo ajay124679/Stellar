@@ -11,7 +11,9 @@ function readToken() {
   const m = /(?:^|[#&])token=([0-9a-f]+)/.exec(location.hash);
   if (m) {
     try { sessionStorage.setItem(KEY, m[1]); } catch (_) {}
-    history.replaceState(null, '', location.pathname + location.search + '#/overview');
+    // The button in Steam opens the panel at a page of its own choosing.
+    const view = /&view=([a-z]+)/.exec(location.hash);
+    history.replaceState(null, '', location.pathname + location.search + '#/' + (view ? view[1] : 'overview'));
     return m[1];
   }
   try { return sessionStorage.getItem(KEY) || ''; } catch (_) { return ''; }
@@ -75,12 +77,29 @@ export async function post(path) {
   return body;
 }
 
+/** The user's own CSS: 'steam' or 'web'. Returns { css, rev }. */
+export async function getQuick(area) {
+  const r = await fetch(`/api/quick/${area}?token=${token}`, { cache: 'no-store' });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || ('quick css ' + r.status));
+  return body;
+}
+
+export async function putQuick(area, css, keepalive = false) {
+  const r = await fetch(`/api/quick/${area}`, { method: 'POST', keepalive, headers: { 'X-Stellar-Token': token, 'Content-Type': 'text/css' }, body: css });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || ('request failed (' + r.status + ')'));
+  return body;
+}
+
 /** Live state stream with automatic reconnect. Returns a stop function. */
-export function subscribe(onState, onLink) {
+export function subscribe(onState, onLink, onOpen) {
   let es = null, stopped = false, retry = 0, timer = null;
   const open = () => {
     if (stopped) return;
-    es = new EventSource('/api/events?token=' + token);
+    es = new EventSource('/api/events?token=' + token + (window.__stellarShell === 'desktop' ? '&shell=desktop' : ''));
+    // The button in Steam asked this window to show something.
+    es.addEventListener('show', (e) => { try { onOpen(JSON.parse(e.data).view); } catch (_) {} });
     es.addEventListener('state', (e) => {
       retry = 0;
       onLink(true);

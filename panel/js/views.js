@@ -297,7 +297,7 @@ function setting(id, on, label, hint, onclick) {
       h('div', { id: `${id}-hint`, class: 'hint' }, hint)));
 }
 
-function background(ui) {
+function background(ui, on) {
   const s = ui.system || {};
   const desktop = window.__stellarShell === 'desktop';
   return h('div', { class: 'section reveal', id: 'background' },
@@ -311,6 +311,9 @@ function background(ui) {
     s.steamReady == null ? null : setting('steam-ready', s.steamReady, 'Steam starts ready for Stellar',
       h('span', {}, 'Steam turns on debugging by itself however it\'s opened (its own autostart, a shortcut or a game), so it never needs restarting for Stellar. Adds an empty ', h('code', {}, '.cef-enable-remote-debugging'), ' file to Steam\'s folder; none of Steam\'s own files change, and turning this off deletes it. Debugging only listens on this PC.'),
       (e) => ui.setBackground(e.currentTarget, 'steam-ready')),
+    setting('steam-button', on, 'Show Stellar in Steam\'s title bar',
+      'A button beside Steam\'s own that opens your themes, plugins and theme settings without leaving Steam.',
+      (e) => ui.setSteamButton(e.currentTarget)),
     h('div', { class: 'section-actions' },
       h('button', { class: 'btn btn-danger', id: 'quit', onclick: () => ui.quit() }, 'Quit Stellar')));
 }
@@ -333,7 +336,7 @@ export function system(root, state, linkUp, ui = {}) {
         kv('Connections', h('span', { class: 'mono' }, String(st.connections))),
         state.home ? kv('Home', h('span', { class: 'mono' }, state.home)) : null,
         state.profile ? kv('Steam profile', h('span', { class: 'mono' }, state.profile)) : null)),
-    background(ui),
+    background(ui, state.host.steam_button !== false),
     updates(state, ui),
     h('div', { class: 'section reveal' },
       h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, 'Page classification'), h('span', { class: 'count' }, String(st.pages.length))),

@@ -704,7 +704,7 @@ async fn stream_events(mut stream: TcpStream, ctx: Ctx, app: bool) -> std::io::R
             r = status.changed() => { if r.is_err() { return Ok(()); } }
             r = state.changed() => { if r.is_err() { return Ok(()); } }
             Some(view) = async { asked.as_mut()?.recv().await.ok() }, if asked.is_some() => {
-                let frame = format!("event: open\ndata: {}\n\n", json!({ "view": view }));
+                let frame = format!("event: show\ndata: {}\n\n", json!({ "view": view }));
                 stream.write_all(frame.as_bytes()).await?;
                 continue;
             }

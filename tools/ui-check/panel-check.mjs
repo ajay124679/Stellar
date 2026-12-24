@@ -252,6 +252,60 @@ try {
   await page.waitForFunction(() => document.querySelector('#scrim').hidden);
   await page.unroute('**/api/workshop/*/*/install');
 
+  // ── Quick CSS: typed here, in Steam a moment later ──
+  const steamWindow = steamCtx.pages().find((p) => p.url().endsWith('/Steam'));
+  const inSteam = (expr) => steamWindow.waitForFunction(expr, null, { timeout: 5000 }).then(() => true, () => false);
+  await page.click('[data-route="css"]');
+  const quick = page.getByRole('textbox', { name: 'Quick CSS for Steam' });
+  await page.waitForFunction(() => document.querySelector('.qc-area')?.readOnly === false);
+  await quick.click();
+  await page.keyboard.type('html {\n--mine: 7;');
+  check(await quick.inputValue() === 'html {\n  --mine: 7;', 'Quick CSS: Enter indents inside a rule');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('}\n');
+  check(await quick.inputValue() === 'html {\n  --mine: 7;\n}\n', 'Quick CSS: a closing brace steps back out');
+  check(await inSteam(() => getComputedStyle(document.documentElement).getPropertyValue('--mine').trim() === '7'), 'Quick CSS: in Steam as it\'s typed');
+  await page.waitForFunction(() => /on in Steam/.test(document.querySelector('.qc-status').textContent));
+  check(readFileSync(join(home, 'quick.css'), 'utf8') === 'html {\n  --mine: 7;\n}\n', 'Quick CSS: kept in quick.css as typed');
+  await page.keyboard.type('body { colr: red }');
+  check(/Line 4.*colr.*isn't a CSS property/.test(await page.locator('.qc-status').textContent()), 'Quick CSS: a typo is pointed out with its line');
+  for (let i = 0; i < 18; i++) await page.keyboard.press('Backspace');
+  await page.getByRole('button', { name: 'Round the covers' }).click();
+  check((await quick.inputValue()).includes('.LibraryItemBox {'), 'Quick CSS: a starting point is added at the end');
+  await page.keyboard.press('Control+z');
+  check(!(await quick.inputValue()).includes('LibraryItemBox'), 'Quick CSS: and Ctrl+Z takes it back');
+  await page.getByRole('button', { name: 'Round the covers' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(out, 'quick-css.png') });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => !document.activeElement.closest('.qc-editor')), 'Quick CSS: Esc then Tab leaves the editor');
+  // The other file, and back: each keeps its own text.
+  await page.getByRole('button', { name: 'Store & Community' }).click();
+  check(await page.locator('.qc-area').inputValue() === '', 'Quick CSS: the Store has a file of its own');
+  await page.getByRole('button', { name: 'Steam', exact: true }).click();
+  check((await quick.inputValue()).startsWith('html {'), 'Quick CSS: and Steam\'s is still there');
+  // Edited by hand, in another editor: shown here too.
+  writeFileSync(join(home, 'quick.css'), 'html { --mine: 9; }\n');
+  check(await page.waitForFunction(() => document.querySelector('.qc-area').value.includes('--mine: 9'), null, { timeout: 5000 }).then(() => true, () => false), 'Quick CSS: an edit to the file itself shows up here');
+  check(await inSteam(() => getComputedStyle(document.documentElement).getPropertyValue('--mine').trim() === '9'), 'Quick CSS: and in Steam');
+  await page.getByRole('switch', { name: 'Use Quick CSS' }).click();
+  check(await inSteam(() => getComputedStyle(document.documentElement).getPropertyValue('--mine').trim() === ''), 'Quick CSS: off takes it out of Steam');
+  await page.waitForFunction(() => /is off/.test(document.querySelector('.qc-status').textContent));
+  await page.getByRole('switch', { name: 'Use Quick CSS' }).click();
+  // Stellar's own button in Steam's title bar has a switch in System.
+  check(await steamWindow.evaluate(() => new Promise((r) => {
+    document.body.insertAdjacentHTML('afterbegin', '<div id="bar" style="display:flex"><i>Steam</i><div style="flex:1"></div><div><div class="title-bar-actions window-controls" style="width:90px;height:32px"></div></div></div>');
+    setTimeout(() => r(!!document.querySelector('#bar > [data-stellar-menu=button]')), 2600);
+  })), 'Stellar\'s button is in Steam\'s title bar');
+  await page.click('[data-route="system"]');
+  const steamButton = page.getByRole('switch', { name: "Show Stellar in Steam's title bar" });
+  await steamButton.click();
+  check(await inSteam(() => !document.querySelector('[data-stellar-menu]')), 'System: the button in Steam can be turned off');
+  await steamButton.click();
+  check(await inSteam(() => !!document.querySelector('[data-stellar-menu]')), 'System: and on again');
+  await page.click('[data-route="library"]');
+
   // ── Library: Update and Settings on a Workshop theme ──
   await page.click('.nav a[data-route="library"]');
   const paper = page.locator('.pkg[data-id="theme:paper"]');
