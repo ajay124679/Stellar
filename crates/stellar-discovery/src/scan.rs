@@ -98,7 +98,13 @@ impl SteamSnapshot {
 
 /// Scan the process table once.
 pub fn scan(source: &dyn ProcessSource, cfg: &DiscoveryConfig) -> SteamSnapshot {
-    let procs = source.processes();
+    let names: Vec<String> = cfg
+        .client_names
+        .iter()
+        .chain(&cfg.helper_names)
+        .cloned()
+        .collect();
+    let procs = source.candidates(&names);
     let client = procs.iter().find(|p| cfg.is_client(p)).cloned();
     let mut helpers: Vec<ProcessInfo> =
         procs.iter().filter(|p| cfg.is_helper(p)).cloned().collect();

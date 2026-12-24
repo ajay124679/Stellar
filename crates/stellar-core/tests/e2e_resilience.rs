@@ -159,3 +159,58 @@ async fn discovers_port_from_the_real_process_table() {
     );
     assert!(ep.ws_url.starts_with("ws://127.0.0.1:"));
 }
+
+/// Steam started long after Stellar: the window is themed about a second
+/// after its debug port answers, not whenever a long back-off happens to end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn notices_steam_soon_after_a_long_wait() {
+    use std::sync::Mutex;
+    use stellar_core::discovery::{ProcessInfo, ProcessSource};
+
+    /// A process table that "Steam" shows up in when the test says so.
+    #[derive(Default)]
+    struct Later(Mutex<Vec<ProcessInfo>>);
+    impl ProcessSource for Later {
+        fn processes(&self) -> Vec<ProcessInfo> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    let chrome = require_chrome!();
+    let fixtures = Fixtures::start().await;
+    let procs = Arc::new(Later::default());
+    let sup = Supervisor::spawn(SupervisorConfig {
+        locator: LocatorConfig {
+            processes: procs.clone(),
+            ..LocatorConfig::default()
+        },
+        profile: fixtures.profile(),
+        ..Default::default()
+    });
+    sup.set_layer("poc", vec![css()]);
+    // Long enough for an unlimited back-off to be pausing for 4 to 8 s.
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    assert!(
+        matches!(&sup.status().phase, Phase::Waiting { code, .. } if code == "steam-not-running"),
+        "{:?}",
+        sup.status().phase
+    );
+
+    let browser = Browser::launch(&chrome, 0, common::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, lib) = common::open_page(&test, &fixtures.url("/library")).await;
+    let started = std::time::Instant::now();
+    *procs.0.lock().unwrap() = vec![ProcessInfo {
+        pid: 1,
+        name: "steamwebhelper".into(),
+        cmd: vec![
+            "/steam/steamwebhelper".into(),
+            format!("--remote-debugging-port={}", browser.addr.port()),
+        ],
+        exe: None,
+    }];
+    common::eventually(&lib, BG, json!("rgb(20, 30, 40)")).await;
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(3), "took {took:?}");
+    sup.shutdown().await;
+}

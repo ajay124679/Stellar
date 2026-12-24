@@ -554,7 +554,7 @@ pub fn patch_loader_js(
     links.push(el);
     (document.head || document.documentElement).appendChild(el);
   }};
-  let watcher = null, headWatcher = null, timer = 0;
+  let watcher = null, headWatcher = null, timer = 0, quick = 20;
   const check = () => {{
     if (!document.documentElement) return;
     for (const i of pending.slice()) {{
@@ -570,7 +570,14 @@ pub fn patch_loader_js(
       headWatcher.observe(document.head, {{ childList: true, subtree: true, attributes: true, attributeFilter: ['rel'] }});
     }}
   }};
-  const soon = () => {{ if (!timer) timer = setTimeout(() => {{ timer = 0; check(); }}, 150); }};
+  // Steam names a window and fills it in just after opening it, so a new
+  // window's first changes are acted on before the browser draws them; from
+  // then on, at most every 150 ms.
+  const soon = () => {{
+    if (timer) return;
+    if (quick-- > 0) check();
+    else timer = setTimeout(() => {{ timer = 0; check(); }}, 150);
+  }};
   // Only the title and the <html>/<body> classes matter (Steam fills a
   // popup's in after opening it), so only those are watched.
   const watch = () => {{

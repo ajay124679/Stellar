@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use stellar_cdp::commands::target;
@@ -165,6 +165,25 @@ enum End {
     Shutdown(oneshot::Sender<()>),
 }
 
+/// What the supervisor is waiting for, and since when.
+struct Waiting {
+    code: String,
+    since: Instant,
+}
+
+/// The longest pause between looks, so windows are themed as Steam opens
+/// them rather than seconds later. While Steam isn't running a look is only
+/// a list of process names, so once a second costs next to nothing. Once
+/// something runs, its debug port opens within moments: it's tried twice a
+/// second for a minute and a half, and after that (debugging is off, most
+/// likely) the back-off takes over.
+fn longest_wait(code: &str, waited: Duration) -> Option<Duration> {
+    if code == "steam-not-running" {
+        return Some(Duration::from_secs(1));
+    }
+    (waited < Duration::from_secs(90)).then_some(Duration::from_millis(500))
+}
+
 /// The supervisor task. Create with [`Supervisor::spawn`].
 pub struct Supervisor {
     cfg: SupervisorConfig,
@@ -209,8 +228,16 @@ impl Supervisor {
 
     async fn run(mut self) {
         let mut backoff = Backoff::new(self.cfg.backoff_initial, self.cfg.backoff_max);
+        let mut waiting = Waiting {
+            code: String::new(),
+            since: Instant::now(),
+        };
         let done = loop {
-            self.set_phase(Phase::Searching, None);
+            // Looking again while waiting is not news: status watchers only
+            // hear about it when something changes.
+            if !matches!(self.status.phase, Phase::Waiting { .. }) {
+                self.set_phase(Phase::Searching, None);
+            }
             let locator = self.cfg.locator.clone();
             let located = match self
                 .idle(async move { locate::locate(&locator).await })
@@ -222,7 +249,10 @@ impl Supervisor {
             let endpoint = match located {
                 Ok(ep) => ep,
                 Err(e) => {
-                    if let Err(tx) = self.wait(&mut backoff, e.code(), e.to_string()).await {
+                    if let Err(tx) = self
+                        .wait(&mut backoff, &mut waiting, e.code(), e.to_string())
+                        .await
+                    {
                         break Some(tx);
                     }
                     continue;
@@ -239,7 +269,7 @@ impl Supervisor {
                 Ok(c) => c,
                 Err(e) => {
                     if let Err(tx) = self
-                        .wait(&mut backoff, "connect-failed", e.to_string())
+                        .wait(&mut backoff, &mut waiting, "connect-failed", e.to_string())
                         .await
                     {
                         break Some(tx);
@@ -253,7 +283,10 @@ impl Supervisor {
                 End::Lost(reason) => {
                     let _ = self.events_tx.send(PageEvent::ConnectionLost);
                     self.status.pages.clear();
-                    if let Err(tx) = self.wait(&mut backoff, "connection-lost", reason).await {
+                    if let Err(tx) = self
+                        .wait(&mut backoff, &mut waiting, "connection-lost", reason)
+                        .await
+                    {
                         break Some(tx);
                     }
                 }
@@ -291,19 +324,34 @@ impl Supervisor {
     async fn wait(
         &mut self,
         backoff: &mut Backoff,
+        waiting: &mut Waiting,
         code: &str,
         reason: String,
     ) -> Result<(), oneshot::Sender<()>> {
-        let delay = backoff.next_delay();
-        tracing::debug!(code, %reason, ?delay, "waiting before next attempt");
-        self.set_phase(
-            Phase::Waiting {
-                retry_in_ms: delay.as_millis() as u64,
+        if waiting.code != code {
+            // Something changed (Steam started, say): try again soon.
+            backoff.reset();
+            *waiting = Waiting {
                 code: code.to_owned(),
-                reason,
-            },
-            None,
-        );
+                since: Instant::now(),
+            };
+        }
+        let mut delay = backoff.next_delay();
+        if let Some(most) = longest_wait(code, waiting.since.elapsed()) {
+            delay = delay.min(most);
+        }
+        tracing::debug!(code, %reason, ?delay, "waiting before next attempt");
+        let same = matches!(&self.status.phase, Phase::Waiting { code: c, reason: r, .. } if c == code && *r == reason);
+        if !same {
+            self.set_phase(
+                Phase::Waiting {
+                    retry_in_ms: delay.as_millis() as u64,
+                    code: code.to_owned(),
+                    reason,
+                },
+                None,
+            );
+        }
         self.idle(tokio::time::sleep(delay)).await
     }
 

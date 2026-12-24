@@ -46,26 +46,75 @@ impl ProcessInfo {
 /// Anything that can list processes.
 pub trait ProcessSource: Send + Sync {
     fn processes(&self) -> Vec<ProcessInfo>;
+
+    /// The processes that might be one of `names` (lower-case stems). May
+    /// return others as well; only a source that can tell cheaply narrows
+    /// the list.
+    fn candidates(&self, names: &[String]) -> Vec<ProcessInfo> {
+        let _ = names;
+        self.processes()
+    }
+}
+
+/// Could a process the OS calls `name` be `wanted`? Generous, because the
+/// OS may cut names short or name a process after its thread: the first few
+/// letters are enough.
+fn might_be(name: &str, wanted: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let head: String = wanted
+        .trim_end_matches('*')
+        .to_ascii_lowercase()
+        .chars()
+        .take(5)
+        .collect();
+    name.is_empty() || name.contains(&head)
 }
 
 /// Real process table via `sysinfo`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemProcesses;
 
-impl ProcessSource for SystemProcesses {
-    fn processes(&self) -> Vec<ProcessInfo> {
-        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+impl SystemProcesses {
+    fn read(names: Option<&[String]>) -> Vec<ProcessInfo> {
+        use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+        let full = ProcessRefreshKind::nothing()
+            .with_cmd(UpdateKind::Always)
+            .with_exe(UpdateKind::Always);
         let mut sys = System::new();
-        sys.refresh_processes_specifics(
-            ProcessesToUpdate::All,
-            true,
-            ProcessRefreshKind::nothing()
-                .with_cmd(UpdateKind::Always)
-                .with_exe(UpdateKind::Always),
-        );
+        let mut keep: Option<Vec<Pid>> = None;
+        match names {
+            None => {
+                sys.refresh_processes_specifics(ProcessesToUpdate::All, true, full);
+            }
+            // Names first: opening every process to read its command line is
+            // the slow part, and this runs every second while Steam is closed.
+            Some(names) => {
+                sys.refresh_processes_specifics(
+                    ProcessesToUpdate::All,
+                    true,
+                    ProcessRefreshKind::nothing().without_tasks(),
+                );
+                let pids: Vec<Pid> = sys
+                    .processes()
+                    .iter()
+                    .filter(|(_, p)| {
+                        let name = p.name().to_string_lossy();
+                        names.iter().any(|w| might_be(&name, w))
+                    })
+                    .map(|(pid, _)| *pid)
+                    .collect();
+                if pids.is_empty() {
+                    return Vec::new();
+                }
+                sys.refresh_processes_specifics(ProcessesToUpdate::Some(&pids), true, full);
+                keep = Some(pids);
+            }
+        }
         sys.processes()
-            .values()
+            .iter()
+            .filter(|(pid, _)| keep.as_ref().is_none_or(|k| k.contains(pid)))
+            .map(|(_, p)| p)
             .map(|p| ProcessInfo {
                 pid: p.pid().as_u32(),
                 name: p.name().to_string_lossy().into_owned(),
@@ -77,6 +126,16 @@ impl ProcessSource for SystemProcesses {
                 exe: p.exe().map(Path::to_path_buf),
             })
             .collect()
+    }
+}
+
+impl ProcessSource for SystemProcesses {
+    fn processes(&self) -> Vec<ProcessInfo> {
+        Self::read(None)
+    }
+
+    fn candidates(&self, names: &[String]) -> Vec<ProcessInfo> {
+        Self::read(Some(names))
     }
 }
 
@@ -126,6 +185,29 @@ mod tests {
     #[test]
     fn stem_falls_back_to_name() {
         assert_eq!(p("Steam", &[], None).stem(), "steam");
+    }
+
+    #[test]
+    fn narrowed_list_keeps_the_details_of_what_it_finds() {
+        let me = std::process::id();
+        let all = SystemProcesses.processes();
+        let mine = all.iter().find(|p| p.pid == me).unwrap();
+        let found = SystemProcesses.candidates(&[mine.name.to_ascii_lowercase()]);
+        assert_eq!(found.iter().find(|p| p.pid == me), Some(mine));
+        assert!(
+            SystemProcesses
+                .candidates(&["no-such-program".into()])
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn short_and_cut_off_names_still_count() {
+        assert!(might_be("steam.exe", "steam"));
+        assert!(might_be("steamwebhelp", "steamwebhelper"));
+        assert!(might_be("Steam Helper (GPU)", "steam helper*"));
+        assert!(might_be("", "steam"));
+        assert!(!might_be("explorer.exe", "steam"));
     }
 
     #[test]
