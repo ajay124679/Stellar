@@ -200,15 +200,16 @@ switch themes and plugins on and off, change a theme's settings and turn Quick C
 off. **Open Stellar** brings up the full window. Don't want it? Switch it off in **System →
 Show Stellar in Steam's title bar** (or `steam-button = false` in `config.toml`).
 
-<img src="docs/media/panel-plugins.webp" alt="The Workshop's Plugins tab: cards for ProtonDB, HowLongToBeat, Library Tools, Playtime Stats, Install Size and Command Palette, with their versions, the permissions worth knowing about, and Install buttons">
+**More plugins: also in the Workshop.** **Workshop → Plugins** (or `stellar plugins
+<search>`) lists plugins that were read before they were listed, each pinned to the exact
+version that was reviewed. Before you install one that needs the internet or a sensitive
+permission, Stellar shows what it asks for, and sensitive permissions stay blocked until you
+allow them in **Trust**. If an update asks for something new, the plugin is switched off until
+you switch it on again. **Add from GitHub…** installs any other plugin from its repository.
+Those are marked *not reviewed*, so only add ones whose author you trust. Made one?
+[Get it listed](docs/MAKE-AND-SHARE.md#6-get-it-listed).
 
-**More plugins: also in the Workshop.** **Workshop → Plugins** (or `stellar plugins <search>`) lists plugins that were read before
-they were listed, each pinned to the exact version that was reviewed. Before you install one
-that needs the internet or a sensitive permission, Stellar shows what it asks for, and sensitive ones
-stay blocked until you allow them in **Trust**. If an update asks for something new, the plugin is
-switched off until you've seen it. **Add from GitHub…** installs any other plugin from its repository; those are
-marked *not reviewed*, so only add ones whose author you trust.
-[Get yours listed](docs/MAKE-AND-SHARE.md#6-get-it-listed).
+<img src="docs/media/panel-plugins.webp" alt="The Workshop's Plugins tab: cards for ProtonDB, HowLongToBeat, Library Tools, Playtime Stats, Install Size and Command Palette, with their versions, the permissions worth knowing about, and Install buttons">
 
 **Plugins that come with Stellar**
 
@@ -321,14 +322,14 @@ you're after.
 * **Add `!important`** before the semicolon. Yours already comes last, but a theme's rule can
   still be more specific.
 * **Check the tab.** Store pages need **Store & Community**, even inside Steam's window.
-* **Did Steam just update?** A name can move or disappear. The rule then does nothing, and nothing
-  else breaks.
+* **Did Steam just update?** A name can move or disappear. The rule then does nothing, and
+  nothing else breaks.
 
 ### Undo, back up, share
 
-**Use Quick CSS** switches all of it off and on again and keeps your text; so does the switch in
-Steam's panel. If a rule hides something you need, that's the way back: Stellar's own window is
-never affected by it.
+**Use Quick CSS** switches all of it off and on again and keeps your text; so does the switch
+in the panel inside Steam. If a rule hides something you need, that's the way back: Stellar's
+own window is never affected by it.
 
 Your rules live in two plain text files in your [Stellar folder](#make-a-theme-in-a-minute),
 `quick.css` and `quick-web.css`. Edit them in VS Code or any other editor and Steam follows each

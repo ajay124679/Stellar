@@ -11,7 +11,7 @@ request it makes there for plugins is a Community profile's public XML, without 
 > client is marked **(unverified on Steam)**. The test
 > suite drives a real Chromium that stands in for Steam's CEF. Valve's actual page
 > structure can only be confirmed on a machine with Steam installed (see
-> [Testing](#testing-strategy)).
+> [Testing](#7-testing-strategy)).
 
 ---
 
