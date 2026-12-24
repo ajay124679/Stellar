@@ -18,17 +18,31 @@ use stellar_core::cdp::TargetId;
 use stellar_core::{
     PageEvent, Realm, Status, Supervisor, SupervisorConfig, SupervisorHandle, World,
 };
-use stellar_loader::{Config, Delivery, Library, LoadError, Paths, compile_themes_with};
+use stellar_loader::{
+    Changed, Config, Delivery, Library, LoadError, Paths, QuickArea, QuickCss, compile_themes_with,
+};
 use stellar_manifest::{Kind, Permission, Risk};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 use crate::bridge;
 use crate::compile::{BindingTokens, PluginStatus, RouteTable, compile_plugins, plugin_world};
+use crate::menu::{self, MenuOp};
 use crate::net::HttpOverride;
 use crate::scan::Finding;
 use crate::storage::PluginStorage;
 
 const MAX_LOGS: usize = 300;
+
+/// Brings up Stellar's window at one of [`crate::VIEWS`], for the button in
+/// Steam. The error is shown to the user.
+#[derive(Clone)]
+pub struct OpenWindow(pub Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>);
+
+impl std::fmt::Debug for OpenWindow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OpenWindow")
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct HostConfig {
@@ -44,6 +58,8 @@ pub struct HostConfig {
     /// Replaces real network requests made for `stellar.net.get` (tests,
     /// embedders). `None` uses the system's curl.
     pub http: Option<HttpOverride>,
+    /// What the button in Steam opens for everything it doesn't do itself.
+    pub open_window: Option<OpenWindow>,
 }
 
 impl HostConfig {
@@ -56,7 +72,20 @@ impl HostConfig {
             debounce: Duration::from_millis(150),
             steam_root: None,
             http: None,
+            open_window: None,
         }
+    }
+}
+
+fn quick_view(quick: &QuickCss, on: bool) -> QuickView {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    (&quick.steam, &quick.web).hash(&mut h);
+    QuickView {
+        on,
+        steam: quick.steam.len(),
+        web: quick.web.len(),
+        rev: format!("{:016x}", h.finish()),
     }
 }
 
@@ -110,6 +139,17 @@ pub struct LogLine {
     pub message: String,
 }
 
+/// The user's Quick CSS, without its text (see [`Host::quick_css`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct QuickView {
+    pub on: bool,
+    /// Size of each file, in bytes.
+    pub steam: usize,
+    pub web: usize,
+    /// Changes whenever either file's content does.
+    pub rev: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct HostState {
     pub packages: Vec<PackageView>,
@@ -118,6 +158,9 @@ pub struct HostState {
     pub logs: Vec<LogLine>,
     /// Increments on every reload.
     pub generation: u64,
+    pub quick: QuickView,
+    /// Whether Stellar's button shows in Steam's title bar.
+    pub steam_button: bool,
 }
 
 impl HostState {
@@ -148,11 +191,29 @@ enum Cmd {
         value: Option<String>,
         reply: oneshot::Sender<Result<String, String>>,
     },
+    /// Save (`Some`) or just read (`None`) the Quick CSS of an area.
+    Quick {
+        area: QuickArea,
+        css: Option<String>,
+        reply: oneshot::Sender<Result<String, String>>,
+    },
+    Setting {
+        setting: Setting,
+        on: bool,
+        reply: oneshot::Sender<Result<String, String>>,
+    },
     Remove {
         id: String,
         reply: oneshot::Sender<Result<(String, std::path::PathBuf), String>>,
     },
     Shutdown(oneshot::Sender<()>),
+}
+
+/// Stellar's own switches that the host acts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setting {
+    QuickCss,
+    SteamButton,
 }
 
 /// Handle to a running host. Cheap to clone.
@@ -206,6 +267,8 @@ impl Host {
             seen: HashMap::new(),
             last_phase: String::new(),
             known_errors: HashSet::new(),
+            quick: QuickCss::default(),
+            menu_binding: String::new(),
         };
         tokio::spawn(lp.run(watcher, cmd_rx));
         Ok(Host {
@@ -286,6 +349,42 @@ impl Host {
         rx.await.map_err(|_| "host stopped".to_owned())?
     }
 
+    async fn ask(
+        &self,
+        cmd: impl FnOnce(oneshot::Sender<Result<String, String>>) -> Cmd,
+    ) -> Result<String, String> {
+        let (reply, rx) = oneshot::channel();
+        self.cmd
+            .send(cmd(reply))
+            .map_err(|_| "host stopped".to_owned())?;
+        rx.await.map_err(|_| "host stopped".to_owned())?
+    }
+
+    /// The user's Quick CSS for an area, as it is now.
+    pub async fn quick_css(&self, area: QuickArea) -> Result<String, String> {
+        self.ask(|reply| Cmd::Quick {
+            area,
+            css: None,
+            reply,
+        })
+        .await
+    }
+
+    /// Save the Quick CSS for an area and put it into Steam at once.
+    pub async fn set_quick_css(&self, area: QuickArea, css: String) -> Result<String, String> {
+        self.ask(|reply| Cmd::Quick {
+            area,
+            css: Some(css),
+            reply,
+        })
+        .await
+    }
+
+    /// Turn one of Stellar's own switches on or off (kept in config.toml).
+    pub async fn set_setting(&self, setting: Setting, on: bool) -> Result<String, String> {
+        self.ask(|reply| Cmd::Setting { setting, on, reply }).await
+    }
+
     /// Take a package off Steam and out of the library: its folder moves to
     /// `backups/` (nothing is deleted) and `config.toml` forgets it. Returns
     /// its qualified id and where it was kept.
@@ -337,6 +436,9 @@ struct Loop {
     /// For the activity log: last connection phase and load errors reported.
     last_phase: String,
     known_errors: HashSet<String>,
+    quick: QuickCss,
+    /// The host function of Stellar's own panel in Steam, never a plugin's.
+    menu_binding: String,
 }
 
 impl Loop {
@@ -357,11 +459,13 @@ impl Loop {
                         None => std::future::pending().await,
                     }
                 } => {
-                    if changed.is_none() {
-                        self.log("host", "warn", "file watcher stopped; hot reload disabled".into());
-                        watcher = None;
-                    } else {
-                        self.apply();
+                    match changed {
+                        Some(Changed::Library) => self.apply(),
+                        Some(Changed::QuickCss) => self.reload_quick(),
+                        None => {
+                            self.log("host", "warn", "file watcher stopped; hot reload disabled".into());
+                            watcher = None;
+                        }
                     }
                 }
                 ev = events.recv() => match ev {
@@ -379,6 +483,8 @@ impl Loop {
                     Some(Cmd::SetEnabled { id, on, reply }) => { let r = self.set_enabled(&id, on); let _ = reply.send(r); }
                     Some(Cmd::Grant { id, permission, on, reply }) => { let r = self.grant(&id, permission, on); let _ = reply.send(r); }
                     Some(Cmd::SetOption { id, name, value, reply }) => { let r = self.set_option(&id, &name, value.as_deref()); let _ = reply.send(r); }
+                    Some(Cmd::Quick { area, css, reply }) => { let r = self.quick(area, css); let _ = reply.send(r); }
+                    Some(Cmd::Setting { setting, on, reply }) => { let r = self.set_setting(setting, on); let _ = reply.send(r); }
                     Some(Cmd::Remove { id, reply }) => { let r = self.remove(&id); let _ = reply.send(r); }
                     Some(Cmd::Shutdown(tx)) => {
                         self.sup.shutdown().await;
@@ -426,6 +532,9 @@ impl Loop {
         // Millennium themes read with the options chosen for them.
         let lib = Library::scan_with(&self.cfg.paths, &self.profile, &cfg.theme_options);
 
+        let (quick, quick_problem) = QuickCss::load(&self.cfg.paths);
+        self.quick = quick;
+
         // Serve the enabled themes' files before any window links them.
         self.theme_files.update(&lib, &cfg);
         // Only needed while a theme is on, so Steam's bundles aren't read
@@ -435,6 +544,7 @@ impl Loop {
             .iter()
             .filter_map(|id| lib.get(id))
             .any(|p| p.manifest.kind == Kind::Theme)
+            || (cfg.quick_css && self.quick.wants_classes())
         {
             self.refresh_classes();
         }
@@ -444,6 +554,16 @@ impl Loop {
         );
         let plan = compile_plugins(&lib, &cfg, &self.cfg.routes, &mut self.tokens);
         self.sup.set_layer("plugins", plan.sets);
+        self.put_quick(cfg.quick_css);
+        self.menu_binding = self.tokens.get(menu::MENU_SET_ID);
+        self.sup.set_layer(
+            "menu",
+            if cfg.steam_button {
+                vec![menu::compile_menu(&self.menu_binding)]
+            } else {
+                Vec::new()
+            },
+        );
 
         self.bindings = plan
             .bindings
@@ -537,6 +657,7 @@ impl Loop {
                     e.message.lines().next().unwrap_or_default()
                 )
             })
+            .chain(quick_problem)
             .collect();
         for line in current
             .difference(&self.known_errors)
@@ -551,7 +672,140 @@ impl Loop {
             s.errors = errors;
             s.config_error = config_error;
             s.generation = self.generation;
+            s.quick = quick_view(&self.quick, cfg.quick_css);
+            s.steam_button = cfg.steam_button;
         });
+        self.refresh_menus();
+    }
+
+    /// Put the Quick CSS into Steam (or take it out).
+    fn put_quick(&self, on: bool) {
+        let sets = if on {
+            self.quick.compile(self.classes.as_deref())
+        } else {
+            Vec::new()
+        };
+        self.sup.set_layer("quick", sets);
+    }
+
+    /// Read or save Quick CSS. Saving is on the path of every pause in
+    /// typing, so only the Quick CSS is compiled again.
+    fn quick(&mut self, area: QuickArea, css: Option<String>) -> Result<String, String> {
+        let Some(css) = css else {
+            return Ok(self.quick.get(area).to_owned());
+        };
+        if css != self.quick.get(area) {
+            self.quick.save(&self.cfg.paths, area, &css)?;
+            return Ok(self.quick_changed());
+        }
+        Ok(quick_view(&self.quick, self.last_config.quick_css).rev)
+    }
+
+    /// A Quick CSS file was written: by the panel just now (then there's
+    /// nothing left to do) or in the user's own editor.
+    fn reload_quick(&mut self) {
+        let (quick, problem) = QuickCss::load(&self.cfg.paths);
+        if let Some(p) = problem {
+            self.log("loader", "error", p);
+        }
+        if quick != self.quick {
+            self.quick = quick;
+            self.quick_changed();
+        }
+    }
+
+    fn quick_changed(&mut self) -> String {
+        let on = self.last_config.quick_css;
+        if on && self.quick.wants_classes() && self.classes.is_none() {
+            self.refresh_classes();
+        }
+        self.put_quick(on);
+        let view = quick_view(&self.quick, on);
+        let rev = view.rev.clone();
+        self.state_tx.send_if_modified(|s| {
+            let changed = s.quick != view;
+            s.quick = view;
+            changed
+        });
+        rev
+    }
+
+    fn set_setting(&mut self, setting: Setting, on: bool) -> Result<String, String> {
+        let path = self.cfg.paths.config_file();
+        let mut cfg = Config::load(&path).map_err(|e| e.to_string())?;
+        let (slot, name) = match setting {
+            Setting::QuickCss => (&mut cfg.quick_css, "Quick CSS"),
+            Setting::SteamButton => (&mut cfg.steam_button, "the button in Steam"),
+        };
+        if *slot != on {
+            *slot = on;
+            cfg.save(&path).map_err(|e| e.to_string())?;
+            self.log(
+                "stellar",
+                "info",
+                format!("{name} is {}", if on { "on" } else { "off" }),
+            );
+        }
+        self.apply();
+        Ok(name.to_owned())
+    }
+
+    /// Tell Stellar's panel in Steam to show the current state. Closed ones
+    /// ignore it.
+    fn refresh_menus(&self) {
+        for page in self.sup.status().pages {
+            if page.applied.iter().any(|a| a == menu::MENU_SET_ID) {
+                let sup = self.sup.clone();
+                tokio::spawn(async move {
+                    let _ = sup
+                        .evaluate(
+                            &page.target_id,
+                            World::Isolated(menu::MENU_WORLD.into()),
+                            "globalThis.__stellarMenu && globalThis.__stellarMenu.changed()",
+                        )
+                        .await;
+                });
+            }
+        }
+    }
+
+    /// Answer Stellar's own panel in Steam.
+    fn on_menu(&mut self, target_id: TargetId, context_id: i64, payload: &str) {
+        let Some((id, op)) = menu::parse(payload) else {
+            return;
+        };
+        let done = |r: Result<String, String>| r.map(|_| Value::Null);
+        let result = match op {
+            Err(e) => Err(e),
+            Ok(MenuOp::State) => Ok(menu::view(&self.state_tx.borrow())),
+            Ok(MenuOp::SetEnabled { id, on }) => done(self.set_enabled(&id, on)),
+            Ok(MenuOp::SetOption { id, name, value }) => {
+                done(self.set_option(&id, &name, value.as_deref()))
+            }
+            Ok(MenuOp::QuickCss(on)) => done(self.set_setting(Setting::QuickCss, on)),
+            Ok(MenuOp::Open(view)) => match self.cfg.open_window.clone() {
+                None => Err("Open Stellar from the Start menu to do that.".into()),
+                Some(open) => {
+                    // May start a program: not on the host's loop.
+                    let sup = self.sup.clone();
+                    tokio::spawn(async move {
+                        let r = tokio::task::spawn_blocking(move || (open.0)(&view))
+                            .await
+                            .unwrap_or_else(|_| Err("Stellar's window didn't open.".into()))
+                            .map(|()| Value::Null);
+                        let _ = sup
+                            .evaluate(
+                                &target_id,
+                                Realm::Context(context_id),
+                                bridge::reply_js(id, &r),
+                            )
+                            .await;
+                    });
+                    return;
+                }
+            },
+        };
+        self.reply(target_id, context_id, id, result);
     }
 
     fn set_enabled(&mut self, id: &str, on: bool) -> Result<String, String> {
@@ -655,6 +909,10 @@ impl Loop {
                 payload,
                 context_id,
             } => {
+                if name == self.menu_binding {
+                    self.on_menu(target_id, context_id, &payload);
+                    return;
+                }
                 let Some((short, qid)) = self.bindings.get(&name).cloned() else {
                     return;
                 };

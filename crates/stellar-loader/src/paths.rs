@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 /// <home>/config.toml   enabled packages, grants
 /// <home>/themes/       one directory per theme
 /// <home>/plugins/      one directory per plugin
+/// <home>/quick.css     the user's own CSS (and quick-web.css), over any theme
 /// <home>/state/        runtime state (status snapshot, plugin storage) — not watched
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]

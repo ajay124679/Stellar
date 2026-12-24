@@ -28,7 +28,7 @@ pub use assets::{Asset, AssetSource, Assets};
 pub use backoff::Backoff;
 pub use classify::{PageKind, Pattern, Rule, SteamProfile};
 pub use error::CoreError;
-pub use inject::{Injection, InjectionSet, Realm, TargetMatcher, World};
+pub use inject::{Injection, InjectionSet, LAST_STYLES, Realm, TargetMatcher, World};
 pub use locate::{
     Endpoint, IdentityPolicy, LocateError, LocatorConfig, PageInfo, Source, TargetRow, list_pages,
     list_targets, locate,

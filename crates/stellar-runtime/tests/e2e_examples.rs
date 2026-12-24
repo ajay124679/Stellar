@@ -173,6 +173,7 @@ async fn all_examples_work_together() {
         watch: false,
         debounce: Duration::from_millis(100),
         steam_root: Some(steam.path().to_path_buf()),
+        open_window: None,
         http: Some(stellar_runtime::HttpOverride(std::sync::Arc::new(
             |url: &str, _: &[(String, String)]| Ok(game_sites(url)),
         ))),
@@ -459,6 +460,7 @@ async fn faceit_stats_on_a_community_profile() {
         watch: false,
         debounce: Duration::from_millis(100),
         steam_root: None,
+        open_window: None,
         http: Some(http),
     })
     .unwrap();
@@ -816,6 +818,7 @@ async fn faceit_stats_with_the_key_a_release_carries() {
         watch: false,
         debounce: Duration::from_millis(100),
         steam_root: None,
+        open_window: None,
         http: Some(http),
     })
     .unwrap();
@@ -907,6 +910,7 @@ async fn faceit_stats_on_every_profile_you_open() {
         watch: false,
         debounce: Duration::from_millis(100),
         steam_root: None,
+        open_window: None,
         http: Some(http),
     })
     .unwrap();
@@ -1006,6 +1010,7 @@ async fn theme_settings_restyle_the_open_window() {
         debounce: Duration::from_millis(100),
         steam_root: None,
         http: None,
+        open_window: None,
     })
     .unwrap();
 

@@ -1194,6 +1194,11 @@ async fn run(cli: &Cli, paths: &Paths, opts: RunOptions) -> Result {
         ..SupervisorConfig::default()
     };
     cfg.watch = watch;
+    let window = std::sync::Arc::new(crate::panel::Window::default());
+    let opener = window.clone();
+    cfg.open_window = Some(stellar_runtime::OpenWindow(std::sync::Arc::new(
+        move |view| opener.open(view),
+    )));
     let host = stellar_runtime::Host::start(cfg)?;
 
     let updater = crate::update::Updater::new(paths);
@@ -1204,6 +1209,7 @@ async fn run(cli: &Cli, paths: &Paths, opts: RunOptions) -> Result {
         panel_port,
         paths.clone(),
         profile_label,
+        window,
     )
     .await?;
     // Ask GitHub about a newer Stellar in the background (at most every six
@@ -1391,6 +1397,13 @@ async fn shutdown_signal() {
 }
 
 fn open_browser(url: &str) {
+    if open_url(url).is_err() {
+        ui::hint(format!("open {url} in your browser"));
+    }
+}
+
+/// Open a URL in the user's browser.
+pub(crate) fn open_url(url: &str) -> std::io::Result<()> {
     let (prog, args): (&str, Vec<&str>) = if cfg!(target_os = "windows") {
         // Not `cmd /C start`: cmd would treat `&` in the URL as a command separator.
         ("rundll32", vec!["url.dll,FileProtocolHandler", url])
@@ -1399,9 +1412,10 @@ fn open_browser(url: &str) {
     } else {
         ("xdg-open", vec![url])
     };
-    if std::process::Command::new(prog).args(args).spawn().is_err() {
-        ui::hint(format!("open {url} in your browser"));
-    }
+    std::process::Command::new(prog)
+        .args(args)
+        .spawn()
+        .map(drop)
 }
 
 // ── launch / doctor / new ──────────────────────────────────────────────

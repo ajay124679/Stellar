@@ -25,15 +25,24 @@ pub struct DaemonInfo {
 }
 
 impl DaemonInfo {
-    /// The panel address; the token travels in the fragment, never over HTTP.
-    pub fn panel_url(&self) -> String {
-        format!("http://{}/#token={}", self.api, self.token)
+    /// The panel address, at a view if given; the token travels in the
+    /// fragment, never over HTTP.
+    pub fn panel_url(&self, view: Option<&str>) -> String {
+        let view = view.map(|v| format!("&view={v}")).unwrap_or_default();
+        format!("http://{}/#token={}{view}", self.api, self.token)
     }
 
     /// The origin the window is allowed to stay on.
     pub fn origin(&self) -> String {
         format!("http://{}/", self.api)
     }
+}
+
+/// The page to open the window at: `--view=css`, as the button in Steam asks
+/// for. Anything but a plain word is ignored.
+pub fn wanted_view(args: impl Iterator<Item = String>) -> Option<String> {
+    args.filter_map(|a| a.strip_prefix("--view=").map(str::to_owned))
+        .find(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_lowercase()))
 }
 
 fn daemon_file(paths: &Paths) -> PathBuf {
@@ -214,8 +223,21 @@ mod tests {
         );
         let d = read_daemon(&paths).unwrap();
         assert_eq!(d.pid, 42);
-        assert_eq!(d.panel_url(), "http://127.0.0.1:4321/#token=abc123");
+        assert_eq!(d.panel_url(None), "http://127.0.0.1:4321/#token=abc123");
+        assert_eq!(
+            d.panel_url(Some("css")),
+            "http://127.0.0.1:4321/#token=abc123&view=css"
+        );
         assert_eq!(d.origin(), "http://127.0.0.1:4321/");
+    }
+
+    #[test]
+    fn reads_the_view_to_open_at() {
+        let view = |args: &[&str]| wanted_view(args.iter().map(|a| (*a).to_owned()));
+        assert_eq!(view(&["stellar-app"]), None);
+        assert_eq!(view(&["stellar-app", "--view=css"]).as_deref(), Some("css"));
+        assert_eq!(view(&["stellar-app", "--view=css&token=1"]), None);
+        assert_eq!(view(&["stellar-app", "--view="]), None);
     }
 
     #[test]

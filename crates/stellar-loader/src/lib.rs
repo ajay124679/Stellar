@@ -22,6 +22,7 @@ mod config;
 mod library;
 pub mod millennium;
 mod paths;
+mod quick;
 pub mod remove;
 mod watch;
 
@@ -31,7 +32,8 @@ pub use compile::{
 pub use config::{Config, ConfigError};
 pub use library::{Library, LoadError, MillenniumTheme, Package};
 pub use paths::Paths;
-pub use watch::{Watcher, watch};
+pub use quick::{MAX_QUICK_CSS, QuickArea, QuickCss};
+pub use watch::{Changed, Watcher, watch};
 
 /// The design tokens every theme may reference as `var(--stellar-*)`.
 pub const DESIGN_TOKENS_CSS: &str = include_str!("../../../design/tokens.css");

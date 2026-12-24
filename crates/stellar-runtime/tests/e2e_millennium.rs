@@ -69,6 +69,7 @@ async fn a_millennium_theme_runs_its_scripts_once_allowed() {
         debounce: Duration::from_millis(100),
         steam_root: None,
         http: None,
+        open_window: None,
     })
     .unwrap();
 
@@ -239,6 +240,7 @@ async fn millennium_patches_link_files_into_the_windows_they_match() {
         debounce: Duration::from_millis(100),
         steam_root: None,
         http: None,
+        open_window: None,
     })
     .unwrap();
 
@@ -398,6 +400,7 @@ async fn millennium_themes_go_inline_where_served_files_cant_load() {
         debounce: Duration::from_millis(100),
         steam_root: None,
         http: None,
+        open_window: None,
     })
     .unwrap();
 
@@ -490,6 +493,7 @@ async fn millennium_themes_get_readable_class_names_on_hashed_steam_builds() {
         debounce: Duration::from_millis(100),
         steam_root: Some(steam.path().to_path_buf()),
         http: None,
+        open_window: None,
     })
     .unwrap();
 
@@ -595,6 +599,7 @@ async fn millennium_themes_work_on_steams_rolldown_build() {
         debounce: Duration::from_millis(100),
         steam_root: Some(steam.path().to_path_buf()),
         http: None,
+        open_window: None,
     })
     .unwrap();
 
@@ -663,6 +668,7 @@ async fn dropdown_windows_grow_to_fit_a_themes_bigger_menus() {
         debounce: Duration::from_millis(100),
         steam_root: None,
         http: None,
+        open_window: None,
     })
     .unwrap();
 

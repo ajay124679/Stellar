@@ -36,7 +36,7 @@ pub fn web_only(targets: &[Target]) -> bool {
 
 /// Steam's own client windows (everything a Millennium patch can name,
 /// except web pages and the overlay).
-fn client_windows() -> TargetMatcher {
+pub(crate) fn client_windows() -> TargetMatcher {
     TargetMatcher::Kinds(vec![
         PageKind::MainWindow,
         PageKind::FriendsList,
@@ -336,16 +336,16 @@ fn add_class_aliases(
         0,
         Injection::script(
             format!("{order:02}-millennium-classes"),
-            crate::classes::alias_js(&map),
+            crate::classes::alias_js("theme", &map),
             World::Isolated("stellar".into()),
         )
         .only(client_windows()),
     );
     set.teardown = Some(match set.teardown.take() {
-        Some((w, js)) => (w, format!("{js}\n{}", crate::classes::UNALIAS_JS)),
+        Some((w, js)) => (w, format!("{js}\n{}", crate::classes::unalias_js("theme"))),
         None => (
             World::Isolated("stellar".into()),
-            crate::classes::UNALIAS_JS.to_owned(),
+            crate::classes::unalias_js("theme"),
         ),
     });
 }

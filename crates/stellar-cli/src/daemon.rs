@@ -21,8 +21,13 @@ pub struct DaemonInfo {
 
 impl DaemonInfo {
     pub fn panel_url(&self) -> String {
-        format!("http://{}/#token={}", self.api, self.token)
+        panel_url(self.api, &self.token)
     }
+}
+
+/// The token travels in the fragment, never over HTTP.
+pub fn panel_url(api: SocketAddr, token: &str) -> String {
+    format!("http://{api}/#token={token}")
 }
 
 fn file(paths: &Paths) -> std::path::PathBuf {

@@ -6,11 +6,21 @@ use notify::{Event, EventKind, RecursiveMode, Watcher as _};
 use tokio::sync::mpsc;
 
 use crate::paths::Paths;
+use crate::quick::QuickArea;
+
+/// What a burst of changes touched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Changed {
+    /// Only the Quick CSS files: nothing needs scanning again.
+    QuickCss,
+    /// Packages or the config.
+    Library,
+}
 
 /// Keeps the OS watcher alive; drop it to stop watching.
 pub struct Watcher {
     _inner: notify::RecommendedWatcher,
-    rx: mpsc::UnboundedReceiver<()>,
+    rx: mpsc::UnboundedReceiver<Changed>,
     debounce: Duration,
 }
 
@@ -26,19 +36,23 @@ impl Watcher {
     /// Resolves after a burst of changes has settled (editors often write a
     /// file in several steps: truncate, write, rename, chmod). Returns `None`
     /// if the watcher died.
-    pub async fn changed(&mut self) -> Option<()> {
-        self.rx.recv().await?;
+    pub async fn changed(&mut self) -> Option<Changed> {
+        let mut what = self.rx.recv().await?;
         loop {
             match tokio::time::timeout(self.debounce, self.rx.recv()).await {
-                Ok(Some(())) => continue,
+                Ok(Some(c)) => {
+                    if c == Changed::Library {
+                        what = c;
+                    }
+                }
                 Ok(None) => return None,
-                Err(_) => return Some(()),
+                Err(_) => return Some(what),
             }
         }
     }
 }
 
-/// Watch `themes/`, `plugins/` and `config.toml` under `paths.home`.
+/// Watch `themes/`, `plugins/`, `config.toml` and the Quick CSS files under `paths.home`.
 /// The `state/` directory (written by Stellar itself) is ignored.
 pub fn watch(paths: &Paths, debounce: Duration) -> notify::Result<Watcher> {
     paths.ensure().map_err(notify::Error::io)?;
@@ -49,11 +63,22 @@ pub fn watch(paths: &Paths, debounce: Duration) -> notify::Result<Watcher> {
             if matches!(ev.kind, EventKind::Access(_)) {
                 return;
             }
-            let relevant = ev.paths.iter().any(|p| {
-                !filter.is_state_path(p) && !p.extension().is_some_and(|e| e == "tmp" || e == "swp")
-            });
-            if relevant {
-                let _ = tx.send(());
+            let is_quick =
+                |p: &std::path::Path| QuickArea::ALL.iter().any(|a| a.file(&filter) == p);
+            let mut relevant = ev
+                .paths
+                .iter()
+                .filter(|p| {
+                    !filter.is_state_path(p)
+                        && !p.extension().is_some_and(|e| e == "tmp" || e == "swp")
+                })
+                .peekable();
+            if relevant.peek().is_some() {
+                let _ = tx.send(if relevant.all(|p| is_quick(p)) {
+                    Changed::QuickCss
+                } else {
+                    Changed::Library
+                });
             }
         }
         Err(e) => tracing::warn!(%e, "file watcher error"),

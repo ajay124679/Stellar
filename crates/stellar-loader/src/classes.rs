@@ -348,14 +348,16 @@ pub fn collect_class_names(css: &str, out: &mut BTreeSet<String>) {
 /// The window script: adds each readable name next to its hash, on every
 /// element now and as Steam renders, and takes only those names away again
 /// (`stop`). Runs in Stellar's isolated world; the classes are the page's.
-pub fn alias_js(map: &ClassMap) -> String {
+/// Each `owner` (the theme, Quick CSS) has its own names: a name both want
+/// stays while either does, because the other puts it back.
+pub fn alias_js(owner: &str, map: &ClassMap) -> String {
     let mut entries: Vec<(&String, &Vec<String>)> = map.aliases.iter().collect();
     entries.sort();
     let json = serde_json::to_string(&entries).unwrap_or_else(|_| "[]".into());
     format!(
         r#"(() => {{
-  const prev = window.__stellarClassAliases;
-  if (prev) prev.stop();
+  const all = (window.__stellarClassAliases ||= {{}});
+  if (all.{owner}) all.{owner}.stop();
   const MAP = new Map({json});
   const owned = new WeakMap();
   const update = (el) => {{
@@ -388,14 +390,14 @@ pub fn alias_js(map: &ClassMap) -> String {
     tree(document.documentElement);
     seen.observe(document.documentElement, {{ subtree: true, childList: true, attributes: true, attributeFilter: ['class'] }});
   }};
-  window.__stellarClassAliases = {{
+  all.{owner} = {{
     stop() {{
       seen.disconnect();
       for (const el of document.querySelectorAll('[class]')) {{
         const had = owned.get(el);
         if (had) for (const n of had) el.classList.remove(n);
       }}
-      delete window.__stellarClassAliases;
+      delete all.{owner};
     }},
   }};
   if (document.documentElement) start();
@@ -405,8 +407,11 @@ pub fn alias_js(map: &ClassMap) -> String {
 }
 
 /// Takes the readable names back out (theme turned off).
-pub const UNALIAS_JS: &str =
-    "    if (window.__stellarClassAliases) window.__stellarClassAliases.stop();";
+pub fn unalias_js(owner: &str) -> String {
+    format!(
+        "    if (window.__stellarClassAliases && window.__stellarClassAliases.{owner}) window.__stellarClassAliases.{owner}.stop();"
+    )
+}
 
 #[cfg(test)]
 mod tests {
@@ -533,6 +538,6 @@ mod tests {
         let used: BTreeSet<String> = ["BottomBar".to_owned()].into();
         let r = m.restricted(&used);
         assert_eq!(r.aliases.len(), 1);
-        assert!(alias_js(&r).contains("_3Z7VQ1IMk4E3HsHvrkLNgo"));
+        assert!(alias_js("theme", &r).contains("_3Z7VQ1IMk4E3HsHvrkLNgo"));
     }
 }

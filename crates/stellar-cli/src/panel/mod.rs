@@ -14,6 +14,9 @@
 //!   origins).
 
 mod assets;
+mod window;
+
+pub use window::Window;
 
 use std::hash::{BuildHasher, Hasher};
 use std::net::SocketAddr;
@@ -22,8 +25,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use stellar_loader::Paths;
-use stellar_runtime::Host;
+use stellar_loader::{MAX_QUICK_CSS, Paths, QuickArea};
+use stellar_runtime::{Host, Setting};
 
 use crate::update::Updater;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -69,6 +72,7 @@ pub async fn serve(
     port: Option<u16>,
     paths: Paths,
     profile: String,
+    window: Arc<Window>,
 ) -> Result<Server, String> {
     let listener = TcpListener::bind(("127.0.0.1", port.unwrap_or(0)))
         .await
@@ -76,6 +80,9 @@ pub async fn serve(
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     let token = random_token();
     let quit = Arc::new(Notify::new());
+    if panel {
+        window.served_at(crate::daemon::panel_url(addr, &token));
+    }
     let ctx = Ctx {
         quit: quit.clone(),
         host,
@@ -86,6 +93,7 @@ pub async fn serve(
         home: paths.home.display().to_string(),
         paths,
         profile,
+        window,
     };
     let task = tokio::spawn(async move {
         loop {
@@ -119,6 +127,7 @@ struct Ctx {
     panel: bool,
     home: String,
     profile: String,
+    window: Arc<Window>,
 }
 
 struct Request {
@@ -126,6 +135,8 @@ struct Request {
     path: String,
     query: Vec<(String, String)>,
     headers: Vec<(String, String)>,
+    /// What arrived of the body along with the head.
+    body: Vec<u8>,
 }
 
 impl Request {
@@ -197,8 +208,9 @@ async fn read_request(stream: &mut TcpStream) -> Option<Request> {
             return None;
         }
     }
-    let head = std::str::from_utf8(&buf).ok()?;
-    let head = &head[..head.find("\r\n\r\n")?];
+    let end = buf.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let body = buf.split_off(end + 4);
+    let head = std::str::from_utf8(&buf[..end]).ok()?;
     let mut lines = head.split("\r\n");
     let mut first = lines.next()?.split(' ');
     let method = first.next()?.to_owned();
@@ -216,13 +228,37 @@ async fn read_request(stream: &mut TcpStream) -> Option<Request> {
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
         .collect();
-    // Request bodies are never needed; anything sent is ignored.
     Some(Request {
         method,
         path: pct_decode(path),
         query,
         headers,
+        body,
     })
+}
+
+/// The rest of the request's body, as text. Only for calls that take one,
+/// after the token check; everywhere else a body is ignored.
+async fn read_text(
+    stream: &mut TcpStream,
+    req: &mut Request,
+    max: usize,
+) -> Result<String, String> {
+    let len: usize = req
+        .header("content-length")
+        .and_then(|v| v.parse().ok())
+        .ok_or("the request has no length")?;
+    if len > max {
+        return Err(format!("that's too big ({} KB at most)", max / 1024));
+    }
+    let mut body = std::mem::take(&mut req.body);
+    let had = body.len().min(len);
+    body.resize(len, 0);
+    tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut body[had..]))
+        .await
+        .map_err(|_| "the request didn't arrive in time".to_owned())?
+        .map_err(|e| e.to_string())?;
+    String::from_utf8(body).map_err(|_| "that isn't text".into())
 }
 
 async fn respond(
@@ -278,7 +314,7 @@ fn snapshot(ctx: &Ctx) -> Value {
 }
 
 async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
-    let Some(req) = read_request(&mut stream).await else {
+    let Some(mut req) = read_request(&mut stream).await else {
         return respond(&mut stream, 400, "text/plain", b"bad request", &[]).await;
     };
 
@@ -349,11 +385,15 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
         .await;
     }
 
-    let parts: Vec<&str> = req.path.trim_start_matches("/api/").split('/').collect();
+    let path = req.path.clone();
+    let parts: Vec<&str> = path.trim_start_matches("/api/").split('/').collect();
     match (req.method.as_str(), parts.as_slice()) {
         ("GET", ["ping"]) => json_reply(&mut stream, 200, &json!({"ok": true})).await,
         ("GET", ["state"]) => json_reply(&mut stream, 200, &snapshot(&ctx)).await,
-        ("GET", ["events"]) => stream_events(stream, ctx).await,
+        ("GET", ["events"]) => {
+            let app = req.query("shell") == Some("desktop");
+            stream_events(stream, ctx, app).await
+        }
         ("POST", ["reload"]) => {
             ctx.host.reload();
             json_reply(&mut stream, 200, &json!({"ok": true})).await
@@ -396,6 +436,50 @@ async fn handle(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
                 return json_reply(&mut stream, 400, &json!({"error": "which option?"})).await;
             }
             let r = ctx.host.set_option(id, &name, value.as_deref()).await;
+            result_reply(&mut stream, r).await
+        }
+        // The user's Quick CSS: `steam` (its own windows) or `web` (Store and
+        // Community). The body of a POST is the whole new text.
+        ("GET", ["quick", area]) => {
+            let r = match area.parse::<QuickArea>() {
+                Ok(a) => ctx.host.quick_css(a).await,
+                Err(e) => Err(e),
+            };
+            match r {
+                Ok(css) => {
+                    let quick = ctx.host.state().quick;
+                    json_reply(&mut stream, 200, &json!({ "css": css, "rev": quick.rev })).await
+                }
+                Err(e) => json_reply(&mut stream, 404, &json!({ "error": e })).await,
+            }
+        }
+        ("POST", ["quick", area]) => {
+            let r = match area.parse::<QuickArea>() {
+                Ok(a) => match read_text(&mut stream, &mut req, MAX_QUICK_CSS).await {
+                    Ok(css) => ctx.host.set_quick_css(a, css).await,
+                    Err(e) => Err(e),
+                },
+                Err(e) => Err(e),
+            };
+            match r {
+                Ok(rev) => json_reply(&mut stream, 200, &json!({ "ok": true, "rev": rev })).await,
+                Err(e) => json_reply(&mut stream, 409, &json!({ "error": e })).await,
+            }
+        }
+        (
+            "POST",
+            [
+                "settings",
+                which @ ("quick-css" | "steam-button"),
+                state @ ("on" | "off"),
+            ],
+        ) => {
+            let setting = if *which == "quick-css" {
+                Setting::QuickCss
+            } else {
+                Setting::SteamButton
+            };
+            let r = ctx.host.set_setting(setting, *state == "on").await;
             result_reply(&mut stream, r).await
         }
         ("GET", ["update"]) => json_reply(&mut stream, 200, &json!(ctx.updater.view())).await,
@@ -603,19 +687,27 @@ async fn result_reply(stream: &mut TcpStream, r: Result<String, String>) -> std:
 
 /// Server-sent events: the full state on connect and after every change
 /// (coalesced), plus a heartbeat so dead connections are noticed.
-async fn stream_events(mut stream: TcpStream, ctx: Ctx) -> std::io::Result<()> {
+async fn stream_events(mut stream: TcpStream, ctx: Ctx, app: bool) -> std::io::Result<()> {
     stream
         .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n")
         .await?;
     let mut status = ctx.host.supervisor().watch_status();
     let mut state = ctx.host.watch_state();
     let mut heartbeat = tokio::time::interval(Duration::from_secs(15));
+    // Stellar's own window (not a browser tab, which couldn't come to the
+    // front) can be asked to show a view.
+    let mut asked = app.then(|| ctx.window.connected());
     loop {
         let frame = format!("event: state\ndata: {}\n\n", snapshot(&ctx));
         stream.write_all(frame.as_bytes()).await?;
         tokio::select! {
             r = status.changed() => { if r.is_err() { return Ok(()); } }
             r = state.changed() => { if r.is_err() { return Ok(()); } }
+            Some(view) = async { asked.as_mut()?.recv().await.ok() }, if asked.is_some() => {
+                let frame = format!("event: open\ndata: {}\n\n", json!({ "view": view }));
+                stream.write_all(frame.as_bytes()).await?;
+                continue;
+            }
             _ = heartbeat.tick() => {
                 stream.write_all(b": keep-alive\n\n").await?;
                 continue;

@@ -5,7 +5,7 @@
 //!
 //! The window has no system frame. The panel's own top bar is the title bar:
 //! it sends window commands (`win:drag`, `win:minimize`, `win:maximize`,
-//! `win:close`, `win:resize:*`) over WebView2's message channel, and the app
+//! `win:close`, `win:focus`, `win:resize:*`) over WebView2's message channel, and the app
 //! pushes the window's state back with `window.__stellarShellState(…)`.
 
 use std::cell::RefCell;
@@ -48,6 +48,7 @@ const BG: (u8, u8, u8, u8) = (4, 6, 13, 255);
 pub fn run() -> i32 {
     let smoke = std::env::args().any(|a| a == "--smoke-test");
     let paths = Paths::from_env();
+    let view = engine::wanted_view(std::env::args());
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -117,6 +118,10 @@ pub fn run() -> i32 {
         Err(e) => return browser_instead(&format!("WebView2 is unavailable: {e}")),
     };
     window.set_visible(true);
+    if view.is_some() {
+        // Asked for from inside Steam, so Steam is in front.
+        window.set_focus();
+    }
 
     // Attach to a Stellar that's already running (another window, or a
     // terminal), or start our own engine.
@@ -160,7 +165,7 @@ pub fn run() -> i32 {
         match event {
             Event::UserEvent(UserEvent::Ready(info)) => {
                 *origin.borrow_mut() = Some(info.origin());
-                let _ = webview.load_url(&info.panel_url());
+                let _ = webview.load_url(&info.panel_url(view.as_deref()));
                 daemon = Some(info);
                 if smoke {
                     probe_until_ready(proxy.clone());
@@ -249,6 +254,11 @@ fn window_command(window: &Window, cmd: &str) {
         "win:drag" => {
             // Hands the drag to Windows, so snapping and Aero Shake work.
             let _ = window.drag_window();
+        }
+        // The button in Steam asked for this window.
+        "win:focus" => {
+            window.set_minimized(false);
+            window.set_focus();
         }
         "win:minimize" => window.set_minimized(true),
         "win:maximize" => window.set_maximized(!window.is_maximized()),

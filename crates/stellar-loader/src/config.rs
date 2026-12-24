@@ -24,6 +24,12 @@ pub struct Config {
     /// six hours). Nothing is sent but the request itself.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub check_updates: bool,
+    /// Put the user's Quick CSS (`quick.css`, `quick-web.css`) into Steam.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub quick_css: bool,
+    /// Show Stellar's button and panel in Steam's title bar.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub steam_button: bool,
     /// Millennium themes' options, as chosen in the settings panel:
     /// `theme:<id>` → option → value. Unset options use the theme's default.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -35,14 +41,17 @@ fn is_true(b: &bool) -> bool {
 }
 
 impl Default for Config {
-    /// Programmatic default: nothing enabled, no design tokens. Update checks
-    /// stay on, so saving a config built from this never turns them off.
+    /// Programmatic default: nothing enabled, no design tokens. Settings
+    /// that are on by default stay on, so saving a config built from this
+    /// never turns them off.
     fn default() -> Self {
         Self {
             enabled: Vec::new(),
             grants: BTreeMap::new(),
             design_tokens: false,
             check_updates: true,
+            quick_css: true,
+            steam_button: true,
             theme_options: BTreeMap::new(),
         }
     }

@@ -220,6 +220,10 @@ fn js_string(s: &str) -> String {
         .replace('\u{2029}', "\\u2029")
 }
 
+/// Style sets whose id starts with this stay after every other stylesheet,
+/// Stellar's own included: the user's own CSS has the last word.
+pub const LAST_STYLES: &str = "stellar:quick";
+
 /// Installs or updates a Stellar `<style>`. Works at document start (before
 /// `<head>` exists), keeps the element last in `<head>` so later Steam
 /// stylesheets do not silently out-rank equal-specificity theme rules, and
@@ -238,9 +242,11 @@ pub fn style_apply_js(dom_key: &str, css: &str) -> String {
   // Moving a <style> makes the browser parse it again, so it only moves
   // when someone else's stylesheet lands after it, not for every script a
   // page adds to <head> (Steam's store adds dozens while it loads).
+  // Stellar's own sheets don't count either, except for the one that goes last.
+  const LAST = {last};
   const sheetAfter = (el) => {{
     for (let n = el.nextElementSibling; n; n = n.nextElementSibling) {{
-      if (n.hasAttribute('data-stellar')) continue;
+      if (!LAST && n.hasAttribute('data-stellar')) continue;
       if (n.tagName === 'STYLE' || (n.tagName === 'LINK' && /\bstylesheet\b/i.test(n.rel))) return true;
     }}
     return false;
@@ -284,6 +290,7 @@ pub fn style_apply_js(dom_key: &str, css: &str) -> String {
 }})()"#,
         key = js_string(dom_key),
         css = js_string(css),
+        last = dom_key.starts_with(LAST_STYLES),
     )
 }
 

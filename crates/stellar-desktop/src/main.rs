@@ -8,6 +8,9 @@
 //! `stellar-app --background` (what Windows runs at sign-in, when that's on)
 //! only makes sure the engine is running, and opens no window.
 //!
+//! `--view=css` opens the window at one of the panel's pages; the button in
+//! Steam uses it.
+//!
 //! Elsewhere it runs `stellar run --panel --open`, which shows the same panel
 //! in the browser.
 

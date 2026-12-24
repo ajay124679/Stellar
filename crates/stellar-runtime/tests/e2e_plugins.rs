@@ -73,6 +73,7 @@ async fn host(browser: &Browser, fixtures: &Fixtures, paths: &Paths) -> Host {
         debounce: Duration::from_millis(100),
         steam_root: None,
         http: None,
+        open_window: None,
     })
     .unwrap()
 }
