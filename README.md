@@ -551,12 +551,12 @@ against, so you get a warning when that changes.
 | Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
 | Manifests, hot reload, theme switching | ✅ End-to-end tests |
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
-| SpaceTheme and the twelve plugins | ✅ End-to-end tests, with ProtonDB, Wikidata, HowLongToBeat and CheapShark played by stand-ins. ProtonDB, Wikidata and CheapShark were also checked live, and Price History on copies of real Store pages; HowLongToBeat's own pages weren't. Achievement Progress was built from other projects' descriptions of Steam's files, not a real Steam folder. Those two, Library Tools, Playtime Stats, ProtonDB and HowLongToBeat aren't yet confirmed on a live Steam client |
+| SpaceTheme and the twelve plugins | ✅ End-to-end tests, with ProtonDB, Wikidata, HowLongToBeat and CheapShark played by stand-ins. ProtonDB, Wikidata and CheapShark were also checked live, and Price History on copies of real Store pages; HowLongToBeat's own pages weren't. Price History and Achievement Progress are confirmed on Steam for Windows; Library Tools, Playtime Stats, ProtonDB and HowLongToBeat aren't yet |
 | CLI and local API | ✅ Integration tests against the real binary |
-| Quick CSS, the button in Steam | ✅ End-to-end tests, and tried on Steam's own stylesheet with Aika, SpaceTheme and no theme. Not yet confirmed on a live client |
+| Quick CSS, the button in Steam | ✅ End-to-end tests, and tried on Steam's own stylesheet with Aika, SpaceTheme and no theme. The button is confirmed on Steam for Windows; Quick CSS isn't yet |
 | Plugin Workshop | ✅ Tests, plus installs from the real GitHub |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
-| **A live Steam client** | ✅ **Running on Steam for Windows** (the screenshots above): the main window and its top bar, the library, game pages and Community profiles in Steam's own browser, with a Millennium theme (Aika), the Command Palette, Install Size and FACEIT Stats |
+| **A live Steam client** | ✅ **Running on Steam for Windows** (the screenshots above): the main window and its top bar, the library, game pages and Community profiles in Steam's own browser, with a Millennium theme (Aika), the Command Palette, Install Size, FACEIT Stats, Achievement Progress and, on Store pages, Price History |
 | Friends list, Big Picture, the sign-in and loading windows | ⚠️ Not yet confirmed on a live client. Their window titles and routes are configurable, so a Steam update that renames them is fixed in settings, not code |
 
 If something doesn't show in your Steam, `stellar targets` lists the windows Stellar can
