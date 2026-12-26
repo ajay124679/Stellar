@@ -2,6 +2,52 @@
   "about": "Stellar's plugin Workshop. Each entry names the exact commit that was reviewed. How to add yours: docs/MAKE-AND-SHARE.md",
   "plugins": [
     {
+      "id": "price-history",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/price-history",
+      "commit": "50ed583819ccac38e92c893fc51d0d5b7f06ecd7",
+      "name": "Price History",
+      "author": "Stellar",
+      "description": "On a game's Store page: the lowest price it has ever had, and which shop is cheapest now.",
+      "version": "1.0.0",
+      "permissions": [
+        "dom-read",
+        "dom-write",
+        "storage",
+        "network",
+        "web"
+      ],
+      "tags": [
+        "games",
+        "store",
+        "prices"
+      ],
+      "stellar": ">=1.6, <2",
+      "license": "MIT",
+      "updated": "2026-12-26"
+    },
+    {
+      "id": "achievement-progress",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/achievement-progress",
+      "commit": "50ed583819ccac38e92c893fc51d0d5b7f06ecd7",
+      "name": "Achievement Progress",
+      "author": "Stellar",
+      "description": "How close you are to 100% in a game, with the easiest achievements left. Read only.",
+      "version": "1.0.0",
+      "permissions": [
+        "dom-write",
+        "library"
+      ],
+      "tags": [
+        "games",
+        "achievements"
+      ],
+      "stellar": ">=1.6, <2",
+      "license": "MIT",
+      "updated": "2026-12-26"
+    },
+    {
       "id": "protondb",
       "repo": "ajay124679/Stellar",
       "path": "examples/plugins/protondb",
