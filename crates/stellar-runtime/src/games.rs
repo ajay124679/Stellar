@@ -106,7 +106,7 @@ pub fn games(lib: &SteamLibrary) -> Games {
 }
 
 /// The account that signed in last, else the one whose settings changed last.
-fn current_account(root: &Path) -> Option<u32> {
+pub(crate) fn current_account(root: &Path) -> Option<u32> {
     let userdata = root.join("userdata");
     let config = |id: u32| userdata.join(id.to_string()).join("config/localconfig.vdf");
     let recent = read_kv(&root.join("config/loginusers.vdf"))

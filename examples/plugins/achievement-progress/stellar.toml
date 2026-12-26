@@ -1,0 +1,16 @@
+manifest = 1
+id = "achievement-progress"
+kind = "plugin"
+name = "Achievement Progress"
+version = "1.0.0"
+authors = ["Stellar contributors"]
+description = "How far you are through a game's achievements, on its library page, with your latest ones and the easiest left to get. In the library, the games you're closest to finishing. It only reads what Steam already keeps on this PC: it can't unlock anything, and sends nothing anywhere."
+license = "MIT"
+permissions = ["dom-write", "library"]
+
+[compat]
+stellar = ">=1.6, <2"
+
+[[inject]]
+targets = ["main-window"]
+js = ["achievements.js"]

@@ -13,6 +13,7 @@
 //! The architecture decision behind this crate is recorded in
 //! `docs/adr/0003-plugin-runtime.md`.
 
+mod achievements;
 mod bridge;
 mod compile;
 mod games;

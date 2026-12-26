@@ -169,6 +169,15 @@ const PROFILE_PAGE: &str = r#"<style>body{background:#1b2838;color:#c6d4df;font:
 <div class="profile_leftcol"><h2>Recent Activity</h2><p>Counter-Strike 2 · 41.6 hrs on record</p></div>
 <div class="profile_rightcol"><div class="profile_count_link">Games 128</div><div class="profile_count_link">Friends 42</div></div></div>"#;
 
+/// The parts of a game's Store page that plugins look for, named as on the
+/// real one: the price's currency and the boxes it's bought from.
+const STORE_PAGE: &str = r#"<style>body{background:#1b2838;color:#c6d4df;font:13px Arial,sans-serif}
+.leftcol{width:616px;margin:24px auto}.game_area_purchase_game{background:linear-gradient(-60deg,#5b6f7f,#32475a);border-radius:4px;padding:16px;margin-bottom:16px}
+h2{margin:0;color:#fff;font-weight:400}</style>
+<div class="leftcol game_description_column"><div id="game_area_purchase" class="game_area_purchase"><div class="game_area_purchase_game_wrapper">
+<div class="game_area_purchase_game"><h2 class="title">Buy Portal 2</h2><div class="discount_final_price">£1.70</div></div></div></div></div>
+<meta itemprop="priceCurrency" content="GBP">"#;
+
 impl Fixtures {
     pub async fn start() -> Fixtures {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -191,6 +200,9 @@ impl Fixtures {
                         // name in the path so `url:steamcommunity.com/...` targets match.
                         p if p.starts_with("/steamcommunity.com/") => {
                             ("Steam Community :: Ada", PROFILE_PAGE)
+                        }
+                        p if p.starts_with("/store.steampowered.com/") => {
+                            ("Portal 2 on Steam", STORE_PAGE)
                         }
                         _ => (
                             "Steam",

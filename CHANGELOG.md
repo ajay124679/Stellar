@@ -3,6 +3,28 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.6.0]
+
+### Added
+
+- **Price History**: on a game's Store page, the lowest price it has ever had, when that was,
+  and which shop is cheapest right now, above the buy box and in your theme's style. US prices
+  from [CheapShark](https://www.cheapshark.com). Only the game's number is sent. It runs on
+  Store pages, so allow its `web` permission in the Library first.
+- **Achievement Progress**: how far you are through a game's achievements, on its page, with
+  your latest and the easiest left. On the library, the games you're closest to finishing. It
+  reads what Steam keeps on this PC, can't unlock anything, and sends nothing.
+- For plugin authors: `stellar.steam.achievements()` and `stellar.steam.achievementProgress()`.
+  See [docs/PLUGINS.md](docs/PLUGINS.md).
+
+### Changed
+
+- **The `library` permission now covers achievements** as well as sizes and playtime: which you
+  have, and when you got them. Still read-only, from files on this PC, with no account name or
+  SteamID. Its description in the panel says so.
+- Requests Stellar makes for plugins say they come from `Stellar/<version>`, as public APIs ask,
+  instead of from curl. They still say nothing about you.
+
 ## [1.5.0]
 
 ### Added

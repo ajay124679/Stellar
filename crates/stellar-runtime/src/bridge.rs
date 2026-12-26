@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use stellar_manifest::Permission;
 
+use crate::achievements;
 use crate::games;
 use crate::library::{self, SteamLibrary};
 use crate::net;
@@ -47,6 +48,8 @@ pub(crate) enum Job {
     Http(net::GetRequest),
     /// The games list: many small files and one large one.
     Games(Option<PathBuf>),
+    /// One game's achievements, or with no game, every game's progress.
+    Achievements(Option<PathBuf>, Option<u32>),
 }
 
 impl Job {
@@ -59,6 +62,16 @@ impl Job {
                     return Ok(Value::Null);
                 };
                 serde_json::to_value(games::games(&lib)).map_err(|e| e.to_string())
+            }
+            Self::Achievements(root, app_id) => {
+                let Some(lib) = steam_library(root.as_deref()) else {
+                    return Ok(Value::Null);
+                };
+                match app_id {
+                    Some(id) => serde_json::to_value(achievements::achievements(&lib, id)),
+                    None => serde_json::to_value(achievements::progress(&lib)),
+                }
+                .map_err(|e| e.to_string())
             }
         }
     }
@@ -166,6 +179,24 @@ pub(crate) fn handle(
             }
             Err(e) => Err(e),
         },
+        op @ ("steam.achievements" | "steam.achievementProgress") => {
+            let app_id = need(Permission::Library).and_then(|()| {
+                (op == "steam.achievements")
+                    .then(|| app_id(op, &call.args))
+                    .transpose()
+            });
+            match app_id {
+                Ok(id) => {
+                    let job = Job::Achievements(steam_root.map(Path::to_owned), id);
+                    return Outcome {
+                        reply: None,
+                        log: None,
+                        job: Some((call.id, job)),
+                    };
+                }
+                Err(e) => Err(e),
+            }
+        }
         "net.get" => match need(Permission::Network).and_then(|()| net::parse(&call.args)) {
             Ok(req) => {
                 return Outcome {
@@ -185,17 +216,22 @@ pub(crate) fn handle(
     }
 }
 
-/// The read-only library operations, against `lib` (`None` when Steam's
-/// library folders couldn't be found on this machine).
-fn steam_op(op: &str, args: &Value, lib: Option<&SteamLibrary>) -> Result<Value, String> {
-    let app_id = match args.get("appId") {
+/// The `appId` a call names: a positive number, or one as text.
+fn app_id(op: &str, args: &Value) -> Result<u32, String> {
+    match args.get("appId") {
         Some(Value::Number(n)) => n.as_u64(),
         Some(Value::String(s)) => s.trim().parse().ok(),
         _ => None,
     }
     .and_then(|n| u32::try_from(n).ok())
     .filter(|n| *n > 0)
-    .ok_or_else(|| format!("\"{op}\" needs a numeric appId"))?;
+    .ok_or_else(|| format!("\"{op}\" needs a numeric appId"))
+}
+
+/// The read-only library operations, against `lib` (`None` when Steam's
+/// library folders couldn't be found on this machine).
+fn steam_op(op: &str, args: &Value, lib: Option<&SteamLibrary>) -> Result<Value, String> {
+    let app_id = app_id(op, args)?;
     let Some(lib) = lib else {
         return Ok(Value::Null);
     };
@@ -383,6 +419,39 @@ mod tests {
             json!([{ "appId": 620, "name": "Portal 2", "installed": true,
                      "playtimeMinutes": 0, "recentMinutes": 0, "lastPlayed": 0, "cover": null }])
         );
+    }
+
+    #[test]
+    fn achievements_need_the_permission_and_a_real_app_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut st = PluginStorage::new(dir.path());
+        let mut call = |op: &str, args: Value, perms: &[Permission]| {
+            let payload = json!({ "id": 1, "op": op, "args": args }).to_string();
+            handle("x", perms, &payload, &mut st, None)
+        };
+        for op in ["steam.achievements", "steam.achievementProgress"] {
+            let out = call(op, json!({ "appId": 620 }), &[Permission::DomWrite]);
+            assert!(out.job.is_none());
+            let err = out.reply.unwrap().1.unwrap_err();
+            assert!(err.contains("\"library\" permission"), "{err}");
+        }
+        let out = call("steam.achievements", json!({}), &[Permission::Library]);
+        assert!(out.reply.unwrap().1.is_err());
+        let out = call(
+            "steam.achievements",
+            json!({ "appId": "620" }),
+            &[Permission::Library],
+        );
+        assert!(matches!(
+            out.job,
+            Some((1, Job::Achievements(None, Some(620))))
+        ));
+        let out = call(
+            "steam.achievementProgress",
+            json!({}),
+            &[Permission::Library],
+        );
+        assert!(matches!(out.job, Some((1, Job::Achievements(None, None)))));
     }
 
     #[test]

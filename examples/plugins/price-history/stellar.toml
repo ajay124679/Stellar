@@ -1,0 +1,17 @@
+manifest = 1
+id = "price-history"
+kind = "plugin"
+name = "Price History"
+version = "1.0.0"
+authors = ["Stellar contributors"]
+description = "On a game's Store page: the lowest price it has ever had, when that was, and which shop is cheapest right now, so you know whether to buy or wait. US prices from CheapShark. Only the game's app number is sent, to cheapshark.com."
+license = "MIT"
+permissions = ["dom-read", "dom-write", "storage", "network", "web"]
+
+[compat]
+stellar = ">=1.6, <2"
+
+# Only games' own Store pages: never the cart, the checkout or your account.
+[[inject]]
+targets = ["url:store.steampowered.com/app/"]
+js = ["prices.js"]

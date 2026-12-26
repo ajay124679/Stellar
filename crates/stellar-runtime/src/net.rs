@@ -13,6 +13,8 @@
 //! * no cookies, ever: the host has none, and Steam's session never leaves
 //!   Steam's pages;
 //! * a few request headers (`Authorization`, `Accept`, `Accept-Language`);
+//! * each request says it comes from `Stellar/<version>`, and nothing about
+//!   the person using it;
 //! * at most 1 MiB back, within 10 seconds;
 //! * redirects are followed (at most three), each one checked again by
 //!   these same rules.
@@ -437,7 +439,13 @@ fn curl(req: &GetRequest) -> Result<(u16, String, Option<String>), String> {
 /// curl's config file syntax: one `option = "value"` per line.
 fn curl_config(req: &GetRequest) -> String {
     let quote = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-    let mut c = format!("url = \"{}\"\n", quote(&req.url));
+    // The app and its version, as many public APIs ask for; nothing about the
+    // person using it.
+    let mut c = format!(
+        "url = \"{}\"\nuser-agent = \"Stellar/{}\"\n",
+        quote(&req.url),
+        env!("CARGO_PKG_VERSION")
+    );
     for (name, value) in &req.headers {
         c.push_str(&format!("header = \"{}: {}\"\n", quote(name), quote(value)));
     }
@@ -613,7 +621,12 @@ mod tests {
         };
         assert_eq!(
             curl_config(&req),
-            "url = \"https://example.com/a?b=\\\"c\\\"\"\nheader = \"authorization: Bearer a\\\\b\"\n"
+            concat!(
+                "url = \"https://example.com/a?b=\\\"c\\\"\"\n",
+                "user-agent = \"Stellar/",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nheader = \"authorization: Bearer a\\\\b\"\n"
+            )
         );
         let out = format!("{{\"ok\":1}}{STATUS_MARK}200 ");
         assert_eq!(

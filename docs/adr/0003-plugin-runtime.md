@@ -121,7 +121,7 @@ can't break others. On update the SDK first unloads the previous instance, which
 | `dom-read` | normal | Disclosure only. Reading the DOM can't be blocked meaningfully in-page |
 | `dom-write` | normal | Best-effort guard: common mutators (`appendChild`, `insertBefore`, `replaceChildren`, `remove`, `innerHTML`/`outerHTML`/`textContent` setters, `setAttribute`, `insertAdjacent*`, `append`/`prepend`) throw in the plugin's world |
 | `storage` | normal | `stellar.storage` rejects. The **host also refuses** the RPC |
-| `library` | normal | `stellar.steam` rejects. The **host also refuses** the RPC. Read-only: games, sizes, playtime, a drive and a folder *name* from Steam's own files, never full paths, account names or SteamIDs |
+| `library` | normal | `stellar.steam` rejects. The **host also refuses** the RPC. Read-only: games, sizes, playtime, achievement progress, a drive and a folder *name* from Steam's own files, never full paths, account names or SteamIDs |
 | `network` | elevated | `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` and `sendBeacon` throw in the plugin's world. `stellar.net.get` (an HTTPS GET the host makes: public hosts only, no cookies) is refused by the host |
 | `cookies` | **sensitive** | `document.cookie` throws in the plugin's world |
 | `main-world` | **sensitive** | The plugin runs isolated, which is the default |

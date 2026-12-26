@@ -19,7 +19,8 @@ pub enum Permission {
     /// Persist small amounts of data through Stellar's host storage.
     Storage,
     /// Read which games are installed or were played, their playtime and
-    /// how much disk space they use, from Steam's own files. Read-only.
+    /// achievements, and how much disk space they use, from Steam's own
+    /// files. Read-only.
     Library,
     /// Make network requests (`fetch`, XHR, WebSocket) from the page.
     Network,

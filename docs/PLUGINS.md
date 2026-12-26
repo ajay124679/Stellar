@@ -68,6 +68,10 @@ await stellar.steam.appSize(appId)              // installed size, or null (need
 await stellar.steam.games()                     // null without Steam (needs "library")
   // → { account, games: [{ appId, name, installed, playtimeMinutes,
   //     recentMinutes, lastPlayed, cover }] }
+await stellar.steam.achievements(appId)         // null when Steam has none stored (needs "library")
+  // → { appId, unlocked, total, list: [{ id, name, description, hidden,
+  //     unlocked, unlockedAt, percent }] }
+await stellar.steam.achievementProgress()       // → [{ appId, unlocked, total }], every game counted
 stellar.steam.showGame(appId)                   // its library page; only from a click or key press
 await stellar.steam.openInstallFolder(appId)    // only from a click or key press; true if opened
 
@@ -99,6 +103,15 @@ Unix seconds (0 for never); `cover`, when Steam has it cached, loads from
 `/assets/<cover>`. `account` is an opaque key for telling accounts on one PC apart, not a
 SteamID. It's null when nobody is signed in.
 
+**`stellar.steam.achievements()`** is read-only too: nothing in Stellar can unlock or reset an
+achievement. `unlocked` and `total` are the counts Steam's own library page shows. `list` has
+every achievement this PC has details for, which can be fewer than `total`; `unlockedAt` is
+Unix seconds (0 when locked or unknown), and `percent` is the share of players who have it, or
+null. Don't show the text of one that is `hidden` and still locked. Steam stores all this once
+the game's library page has loaded, so ask again a few seconds after the first null. The files
+aren't documented (`userdata/<account>/config/librarycache` and `appcache/stats`): if Steam
+changes them, what can't be read is left out.
+
 **`stellar.ui.pill`** adds a small label to the row on a game's banner, or to the corner of
 the library, next to other plugins' pills and in the theme's colours:
 
@@ -127,7 +140,7 @@ SpaceTheme's own colours are picked up without that.
 own `fetch` (Content-Security-Policy), and most APIs don't allow cross-origin requests.
 `stellar.net.get` is made by Stellar itself, with tighter rules than the page has: it
 refuses anything but `https://` on a public host (so no `localhost`, debug port or LAN),
-never sends cookies, and checks every redirect it follows (at most three) the same way. It uses the system's `curl` (built into
+never sends cookies, says it comes from `Stellar/<version>`, and checks every redirect it follows (at most three) the same way. It uses the system's `curl` (built into
 Windows 10 and later). Plugins that call it are flagged by `stellar inspect` unless they
 declare `network`.
 

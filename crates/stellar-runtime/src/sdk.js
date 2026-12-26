@@ -442,6 +442,10 @@ const sdk = Object.freeze({
     appSize: (appId) => send('steam.appSize', { appId: Number(appId) }),
     /** Installed and played games, with names and playtime. */
     games: () => send('steam.games', {}),
+    /** One game's achievements, or null when Steam has none stored. */
+    achievements: (appId) => send('steam.achievements', { appId: Number(appId) }),
+    /** Unlocked and total for every game Steam has counted. */
+    achievementProgress: () => send('steam.achievementProgress', {}),
     /** Goes to a game's library page; only from a click or key press. */
     showGame: (appId) => {
       if (!has('library')) throw new Error(tag + ' showGame requires the "library" permission');

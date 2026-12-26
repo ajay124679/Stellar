@@ -950,7 +950,7 @@ impl Loop {
                                 return;
                             }
                         },
-                        bridge::Job::Games(_) => None,
+                        bridge::Job::Games(_) | bridge::Job::Achievements(..) => None,
                     };
                     let sup = self.sup.clone();
                     let over = self.cfg.http.clone();

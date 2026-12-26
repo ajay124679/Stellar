@@ -278,7 +278,7 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "The Stellar app and engine, Start menu shortcuts and an uninstaller."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecExamples} "SpaceTheme and ten plugins (Command Palette, Library Tools, Playtime Stats, ProtonDB and more), plus Aika, downloaded from its author's GitHub. A starter set is switched on the first time. Any Millennium theme works: drop it in your themes folder."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecExamples} "SpaceTheme and twelve plugins (Command Palette, Library Tools, Playtime Stats, ProtonDB and more), plus Aika, downloaded from its author's GitHub. A starter set is switched on the first time. Any Millennium theme works: drop it in your themes folder."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecStartup} "Starts Stellar in the background, with no window, when you sign in to Windows, so your themes are on as soon as Steam opens."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecReady} "Steam turns on debugging by itself however it's opened, so it never needs restarting for Stellar. Adds one empty file (.cef-enable-remote-debugging) to Steam's folder; Steam's own files don't change."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPath} "Lets you type stellar in Command Prompt or PowerShell. Only changes your own user PATH."

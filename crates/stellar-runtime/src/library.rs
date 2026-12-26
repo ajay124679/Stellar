@@ -176,6 +176,54 @@ fn parse_map(
     }
 }
 
+/// Parse binary KeyValues (`appcache/stats/*.bin`) into the same tree, with
+/// every number as text. Whole files only: one cut short gives `None`.
+pub(crate) fn parse_binary_kv(data: &[u8]) -> Option<Kv> {
+    fn map(data: &[u8], at: &mut usize, depth: usize) -> Option<BTreeMap<String, Kv>> {
+        if depth > 32 {
+            return None;
+        }
+        let bytes = |at: &mut usize, n: usize| {
+            let b = data.get(*at..at.checked_add(n)?)?;
+            *at += n;
+            Some(b)
+        };
+        let text = |at: &mut usize| {
+            let n = data.get(*at..)?.iter().position(|b| *b == 0)?;
+            let s = String::from_utf8_lossy(&data[*at..*at + n]).into_owned();
+            *at += n + 1;
+            Some(s)
+        };
+        let mut into = BTreeMap::new();
+        loop {
+            // Not every file closes its outermost level.
+            if depth == 0 && *at == data.len() && !into.is_empty() {
+                return Some(into);
+            }
+            let tag = bytes(at, 1)?[0];
+            if tag == 0x08 || tag == 0x0b {
+                return Some(into);
+            }
+            let key = text(at)?;
+            let value = match tag {
+                0x00 => Kv::Map(map(data, at, depth + 1)?),
+                0x01 => Kv::Str(text(at)?),
+                // An int32, given unsigned: these hold bit fields and times.
+                0x02 | 0x04 | 0x06 => {
+                    Kv::Str(u32::from_le_bytes(bytes(at, 4)?.try_into().ok()?).to_string())
+                }
+                0x03 => Kv::Str(f32::from_le_bytes(bytes(at, 4)?.try_into().ok()?).to_string()),
+                0x07 | 0x0a => {
+                    Kv::Str(u64::from_le_bytes(bytes(at, 8)?.try_into().ok()?).to_string())
+                }
+                _ => return None,
+            };
+            into.insert(key, value);
+        }
+    }
+    map(data, &mut 0, 0).map(Kv::Map)
+}
+
 /// Like [`read_kv`] for `localconfig.vdf`, which is larger and can hold text
 /// that isn't valid UTF-8 (friends' old names).
 pub(crate) fn read_kv_lossy(path: &Path) -> Option<Kv> {

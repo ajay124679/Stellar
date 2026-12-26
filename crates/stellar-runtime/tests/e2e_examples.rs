@@ -95,6 +95,21 @@ fn fake_steam(root: &Path) {
 }"#,
     )
     .unwrap();
+    // Steam's own record of the account's achievements.
+    let cache = account.join("librarycache");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(
+        cache.join("achievement_progress.json"),
+        r#"{"mapCache":[[730,{"appid":730,"unlocked":3,"total":4}]]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        cache.join("730.json"),
+        r#"[["achievements",{"version":2,"data":{"nTotal":4,"nAchieved":3,
+"vecHighlight":[{"strID":"A","strName":"A New Beginning","bAchieved":true,"rtUnlocked":1700000000,"flAchieved":88.1}],
+"vecUnachieved":[{"strID":"B","strName":"Global Expert","bAchieved":false,"flAchieved":12.4}]}}]]"#,
+    )
+    .unwrap();
     std::fs::create_dir_all(apps.join("workshop")).unwrap();
     std::fs::write(
         apps.join("workshop/appworkshop_730.acf"),
@@ -137,8 +152,11 @@ async fn all_examples_work_together() {
         design_tokens: true,
         ..Config::default()
     };
-    // FACEIT Stats waits for its `web` grant, as a user would give it.
-    cfg.grant("plugin:faceit-stats", Permission::Web);
+    // These two wait for their `web` grant, as a user would give it.
+    const WEB: [&str; 2] = ["plugin:faceit-stats", "plugin:price-history"];
+    for id in WEB {
+        cfg.grant(id, Permission::Web);
+    }
     cfg.save(&paths.config_file()).unwrap();
 
     // Pre-seed storage: a break reminder due almost at once.
@@ -196,7 +214,7 @@ async fn all_examples_work_together() {
         assert_eq!(p.state, "active", "{} is {}", p.id, p.state);
         assert!(
             // SpaceTheme ships exactly as its authors publish it, warnings and all.
-            p.warnings.is_empty() || p.id == "plugin:faceit-stats" || p.id == SPACETHEME,
+            p.warnings.is_empty() || WEB.contains(&p.id.as_str()) || p.id == SPACETHEME,
             "{}: {:?}",
             p.id,
             p.warnings
@@ -205,7 +223,7 @@ async fn all_examples_work_together() {
     kit::eventually(
         &page,
         "document.querySelectorAll('[data-stellar-plugin]').length",
-        json!(9),
+        json!(10),
     )
     .await;
 
@@ -352,9 +370,20 @@ async fn all_examples_work_together() {
     };
     kit::eventually(&page, &pill("playtime-stats"), json!("0 minpast 2 weeks")).await;
     kit::eventually(&page, &pill("library-tools"), json!("Pick a game")).await;
+    kit::eventually(
+        &page,
+        &pill("achievement-progress"),
+        json!("Nearly done75%"),
+    )
+    .await;
     assert_eq!(kit::eval(&page, &pill("protondb")).await, Value::Null);
     kit::eval(&page, "history.pushState({}, '', '/library/app/730'); true").await;
     kit::eventually(&page, &pill("protondb"), json!("Gold")).await;
+    kit::eventually(&page, &pill("achievement-progress"), json!("3/475%")).await;
+    assert_eq!(
+        kit::eval(&page, "[...document.querySelector('[data-stellar-plugin=\"achievement-progress\"]').shadowRoot.querySelectorAll('.name')].map((e) => e.textContent)").await,
+        json!(["Global Expert", "A New Beginning"])
+    );
     kit::eventually(&page, &pill("howlongtobeat"), json!("8½ hmain story")).await;
     kit::eventually(&page, &pill("library-tools"), json!("Tag")).await;
     assert_eq!(kit::eval(&page, &pill("playtime-stats")).await, Value::Null);
@@ -368,6 +397,10 @@ async fn all_examples_work_together() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(kit::eval(&page, &pill("protondb")).await, Value::Null);
     assert_eq!(kit::eval(&page, &pill("howlongtobeat")).await, Value::Null);
+    assert_eq!(
+        kit::eval(&page, &pill("achievement-progress")).await,
+        Value::Null
+    );
     kit::eval(&page, "history.pushState({}, '', '/library'); true").await;
     kit::eventually(&page, &pill("library-tools"), json!("Pick a game1 hidden")).await;
     // What was saved: marks and history under an opaque account key.
@@ -413,6 +446,131 @@ async fn all_examples_work_together() {
         json!(false),
     )
     .await;
+    host.shutdown().await;
+}
+
+/// CheapShark, as it answered for Portal 2.
+fn cheapshark(url: &str) -> (u16, String) {
+    match url.strip_prefix("https://www.cheapshark.com/api/1.0/games?") {
+        Some("steamAppID=620") => (200, r#"[{"gameID":"36","steamAppID":"620","cheapest":"1.99","external":"Portal 2"}]"#.into()),
+        Some("id=36") => (200, r#"{"info":{"title":"Portal 2"},"cheapestPriceEver":{"price":"0.99","date":1561480000},"deals":[{"storeID":"3","dealID":"xy%3D","price":"2.49","retailPrice":"9.99"},{"storeID":"1","dealID":"rwQ2%2BmM6b2VE%3D","price":"1.99","retailPrice":"9.99"}]}"#.into()),
+        _ => (404, "[]".into()),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn price_history_on_a_store_page() {
+    let _serial = SERIAL.lock().await;
+    use std::sync::{Arc, Mutex};
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    copy_dir(
+        &examples().join("plugins/price-history"),
+        &paths.home.join("plugins/price-history"),
+    );
+    Config {
+        enabled: vec!["plugin:price-history".into()],
+        ..Config::default()
+    }
+    .save(&paths.config_file())
+    .unwrap();
+    type Seen = Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>;
+    let seen: Seen = Arc::default();
+    let log = seen.clone();
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: stellar_core::SteamProfile::default(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+        open_window: None,
+        http: Some(stellar_runtime::HttpOverride(Arc::new(
+            move |url: &str, headers: &[(String, String)]| {
+                log.lock().unwrap().push((url.to_owned(), headers.to_vec()));
+                Ok(cheapshark(url))
+            },
+        ))),
+    })
+    .unwrap();
+
+    // Nothing on the Store until it's allowed there.
+    let (_a, page) = kit::open_page(
+        &test,
+        &fixtures.url("/store.steampowered.com/app/620/Portal_2/"),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let there = "!!document.querySelector('[data-stellar-plugin]')";
+    assert_eq!(kit::eval(&page, there).await, json!(false));
+    assert!(seen.lock().unwrap().is_empty());
+    host.grant("plugin:price-history", Permission::Web, true)
+        .await
+        .unwrap();
+
+    // Above the buy box, dressed like it, and plain about whose prices these are.
+    let card = "document.querySelector('#game_area_purchase > [data-stellar-plugin=\"price-history\"]:first-child')";
+    let words = |sel: &str| {
+        format!(
+            "{card} && [...{card}.shadowRoot.querySelectorAll('{sel}')].map((e) => e.textContent)"
+        )
+    };
+    kit::eventually(
+        &page,
+        &words(".amount, .fact:nth-child(2) .aside, .verdict, .from"),
+        json!([
+            "US$0.99-90%",
+            "US$1.99-80%",
+            "at Steam",
+            "Has been 50% cheaper",
+            "US prices from CheapShark; yours may differ"
+        ]),
+    )
+    .await;
+    assert_eq!(
+        kit::eval(&page, &words("li .shop")).await,
+        json!(["Steam", "Green Man Gaming"])
+    );
+    assert_eq!(
+        kit::eval(&page, &format!("getComputedStyle({card}).backgroundImage === getComputedStyle(document.querySelector('.game_area_purchase_game')).backgroundImage")).await,
+        json!(true)
+    );
+    // Two questions, with nothing in them but numbers; none on the next visit.
+    let asked = |n: usize| {
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), n, "{seen:?}");
+        for (url, headers) in seen.iter() {
+            assert!(url.starts_with("https://www.cheapshark.com/"), "{url}");
+            assert!(headers.iter().all(|(n, _)| n == "accept"), "{headers:?}");
+        }
+    };
+    asked(2);
+    let (_b, again) =
+        kit::open_page(&test, &fixtures.url("/store.steampowered.com/app/620/")).await;
+    kit::eventually(&again, &format!("!!{card}"), json!(true)).await;
+    asked(2);
+
+    // Not on the cart, and not for a game CheapShark doesn't follow.
+    let (_c, cart) = kit::open_page(&test, &fixtures.url("/store.steampowered.com/cart/")).await;
+    let (_d, free) = kit::open_page(&test, &fixtures.url("/store.steampowered.com/app/730/")).await;
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(kit::eval(&cart, there).await, json!(false));
+    assert_eq!(kit::eval(&free, there).await, json!(false));
+    asked(3);
+    assert!(
+        host.state().logs.iter().all(|l| l.level != "error"),
+        "{:?}",
+        host.state().logs
+    );
     host.shutdown().await;
 }
 
