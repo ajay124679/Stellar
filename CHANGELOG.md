@@ -25,6 +25,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Requests Stellar makes for plugins say they come from `Stellar/<version>`, as public APIs ask,
   instead of from curl. They still say nothing about you.
 
+### Fixed
+
+- Themes sometimes loaded only in part when Stellar connected to a Steam that was already open,
+  and stayed that way until Steam restarted. An open menu could ask for the theme's files before
+  the window it belongs to was ready, and that put every window on a simpler fallback. All
+  windows are now made ready first, and one that still can't load the files is tried again.
+
 ## [1.5.0]
 
 ### Added

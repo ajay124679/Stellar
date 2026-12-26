@@ -14,6 +14,7 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 - **Price History**: on a game's Store page, the lowest price it has ever had and which shop is cheapest now, so you know whether to buy or wait. US prices from CheapShark. Allow its `web` permission in the Library first.
 - **Achievement Progress**: how close you are to 100%, with the easiest achievements left, and the games you've nearly finished.
+- **Themes load fully** when Steam was already open: before, parts could be missing until Steam restarted.
 - From 1.5.0: **Quick CSS**: type CSS in Stellar and Steam changes as you type, on top of any theme. [The guide](https://github.com/ajay124679/Stellar#quick-css) has rules to copy.
 - **A Stellar button in Steam's title bar**: switch themes and plugins and change a theme's settings without leaving Steam.
 - **A plugin Workshop**: install and update reviewed plugins, and see what each one asks for first. Or add any plugin from GitHub.

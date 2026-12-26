@@ -26,7 +26,7 @@ use crate::classify::{PageKind, SteamProfile};
 use crate::error::CoreError;
 use crate::inject::{InjectionSet, Realm};
 use crate::locate::{self, Endpoint, LocatorConfig};
-use crate::page::{Desired, PageCmd, PageWorker, Report};
+use crate::page::{Desired, PageCmd, PageWorker, Report, Serving};
 use crate::status::{PageEvent, PageStatus, Phase, Status};
 
 #[derive(Debug, Clone)]
@@ -192,6 +192,8 @@ pub struct Supervisor {
     events_tx: broadcast::Sender<PageEvent>,
     layers: BTreeMap<String, Vec<InjectionSet>>,
     desired: Desired,
+    /// Closed while no window is getting ready (see [`Serving`]).
+    all_ready: Arc<watch::Sender<()>>,
     status: Status,
 }
 
@@ -216,6 +218,7 @@ impl Supervisor {
             events_tx: events_tx.clone(),
             layers: BTreeMap::new(),
             desired: Arc::new(Vec::new()),
+            all_ready: Arc::new(watch::channel(()).0),
             status: Status::default(),
         };
         tokio::spawn(sup.run());
@@ -441,8 +444,12 @@ impl Supervisor {
         self.status.theme_files = None;
         self.set_phase(Phase::Connected, Some(endpoint));
         backoff.reset();
-        for t in targets {
-            self.upsert_target(&conn, &mut pages, &report_tx, t, &ua);
+        {
+            // None goes ahead before all of them have started.
+            let _starting = self.all_ready.subscribe();
+            for t in targets {
+                self.upsert_target(&conn, &mut pages, &report_tx, t, &ua);
+            }
         }
         self.publish_pages(&pages);
 
@@ -461,14 +468,14 @@ impl Supervisor {
                     }
                     Some(Recv::Event(raw)) => {
                         let Some(event) = raw.decode() else { continue };
-                        // The browser-wide `Fetch` pauses requests with no session.
-                        if raw.session_id.is_none()
-                            && let Event::RequestPaused { request_id, url, method, headers } = event
-                        {
+                        // Only the asset source's own addresses are ever paused: by a
+                        // window, or (with no session) browser-wide. Answered as it
+                        // comes, even from a window not listed yet.
+                        if let Event::RequestPaused { request_id, url, method, headers } = event {
                             if let Some(source) = self.cfg.assets.clone() {
-                                tracing::debug!(%url, "theme file requested");
+                                tracing::debug!(%url, session = ?raw.session_id, "theme file requested");
                                 tokio::spawn(crate::assets::answer(
-                                    conn.clone(), None, source, request_id, url, method, headers,
+                                    conn.clone(), raw.session_id.clone(), source, request_id, url, method, headers,
                                 ));
                             }
                             continue;
@@ -598,31 +605,6 @@ impl Supervisor {
                     }
                 }
             }
-            Event::RequestPaused {
-                request_id,
-                url,
-                method,
-                headers,
-            } => {
-                // Only pages we enabled `Fetch` on pause requests, and only
-                // for the asset source's own addresses.
-                let session = from
-                    .as_ref()
-                    .and_then(|id| pages.get(id))
-                    .and_then(|p| p.session.clone());
-                tracing::debug!(%url, ?from, has_session = session.is_some(), "theme file requested");
-                if let (Some(sid), Some(source)) = (session, self.cfg.assets.clone()) {
-                    tokio::spawn(crate::assets::answer(
-                        conn.clone(),
-                        Some(sid),
-                        source,
-                        request_id,
-                        url,
-                        method,
-                        headers,
-                    ));
-                }
-            }
             Event::BindingCalled {
                 name,
                 payload,
@@ -651,6 +633,14 @@ impl Supervisor {
         ua: &str,
     ) {
         match report {
+            Report::Unserved => {
+                tracing::debug!("a window can't load served files yet; asking all of them again");
+                for p in pages.values() {
+                    if let Some(w) = &p.worker {
+                        let _ = w.send(PageCmd::ServeAgain);
+                    }
+                }
+            }
             Report::Probe(ok) => {
                 // One window that can't load them is enough to put every
                 // window on inline CSS: the theme then looks the same in all.
@@ -816,11 +806,16 @@ impl Supervisor {
             p.kind,
             Arc::clone(&self.desired),
             report_tx.clone(),
-            self.cfg
-                .assets
-                .as_ref()
-                .map(|a| a.0.patterns())
-                .unwrap_or_default(),
+            Serving {
+                patterns: self
+                    .cfg
+                    .assets
+                    .as_ref()
+                    .map(|a| a.0.patterns())
+                    .unwrap_or_default(),
+                all_ready: Arc::clone(&self.all_ready),
+                ticket: Some(self.all_ready.subscribe()),
+            },
             // Check that served files load in each Steam window as it comes,
             // until one can't. Not in the hidden SharedJSContext, which is
             // never themed, nor web pages, which have their own rules.

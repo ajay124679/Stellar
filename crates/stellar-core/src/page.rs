@@ -9,11 +9,12 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::Value;
 use stellar_cdp::commands::{page, runtime};
 use stellar_cdp::{CdpError, Connection, Session, SessionId, TargetInfo};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::classify::PageKind;
 use crate::error::CoreError;
@@ -24,6 +25,30 @@ use crate::inject::{self, Injection, InjectionSet, Realm, World};
 pub(crate) const STYLE_WORLD: &str = "stellar";
 
 pub(crate) type Desired = Arc<Vec<InjectionSet>>;
+
+/// How long windows wait for each other to be ready to load served files.
+const READY_WAIT: Duration = Duration::from_millis(500);
+
+/// What a window needs to load the files Stellar serves.
+pub(crate) struct Serving {
+    /// The addresses to answer (see [`AssetSource`](crate::AssetSource)).
+    pub patterns: Vec<String>,
+    /// Closed while no window is getting ready.
+    pub all_ready: Arc<watch::Sender<()>>,
+    /// Held until this window is ready.
+    pub ticket: Option<watch::Receiver<()>>,
+}
+
+/// Have `session`'s requests for these addresses paused, for us to answer.
+async fn serve_files(session: &Session, patterns: &[String]) -> Result<(), CdpError> {
+    use stellar_cdp::commands::fetch::{Enable, RequestPattern};
+    let patterns = patterns
+        .iter()
+        .cloned()
+        .map(RequestPattern::before_sending)
+        .collect();
+    session.call(&Enable { patterns }).await.map(|_| ())
+}
 
 pub(crate) enum PageCmd {
     Reconcile(Desired),
@@ -39,6 +64,8 @@ pub(crate) enum PageCmd {
     /// The page finished parsing a new document: put back anything that
     /// missed it.
     Loaded,
+    /// Ask again for this window's requests for served files.
+    ServeAgain,
     /// Remove everything we injected, then exit.
     Unload(oneshot::Sender<()>),
 }
@@ -57,6 +84,8 @@ pub(crate) enum Report {
     Info(TargetInfo),
     /// A full target list from a periodic or lag-triggered resync.
     Targets(Vec<TargetInfo>),
+    /// A window couldn't load the probe stylesheet at first.
+    Unserved,
     /// Whether the window loaded the asset probe stylesheet (`None`: it
     /// couldn't tell, e.g. it has no document yet).
     Probe(Option<bool>),
@@ -126,7 +155,7 @@ impl PageWorker {
         kind: PageKind,
         desired: Desired,
         report: mpsc::UnboundedSender<Report>,
-        fetch_patterns: Vec<String>,
+        serving: Serving,
         probe: Option<String>,
     ) -> mpsc::UnboundedSender<PageCmd> {
         let (tx, mut rx) = mpsc::unbounded_channel();
@@ -154,7 +183,7 @@ impl PageWorker {
                 runtime_enabled: false,
             };
 
-            let exit_error = match w.run(desired, &mut rx, fetch_patterns, probe).await {
+            let exit_error = match w.run(desired, &mut rx, serving, probe).await {
                 Ok(()) => None,
                 Err(e) if e.is_target_gone() || e.is_disconnect() => None,
                 Err(e) => Some(e.to_string()),
@@ -171,24 +200,40 @@ impl PageWorker {
         &mut self,
         desired: Desired,
         rx: &mut mpsc::UnboundedReceiver<PageCmd>,
-        fetch_patterns: Vec<String>,
+        serving: Serving,
         probe: Option<String>,
     ) -> Result<(), CdpError> {
+        let Serving {
+            patterns,
+            all_ready,
+            mut ticket,
+        } = serving;
         self.session.call(&page::Enable {}).await?;
         // Before anything is injected, so the first request for a served
         // file is already ours to answer.
-        if !fetch_patterns.is_empty() {
-            use stellar_cdp::commands::fetch::{Enable, RequestPattern};
-            let patterns = fetch_patterns
-                .into_iter()
-                .map(RequestPattern::before_sending)
-                .collect();
-            if let Err(e) = self.session.call(&Enable { patterns }).await {
+        if !patterns.is_empty() {
+            let session = self.session.clone();
+            let asked = serve_files(&session, &patterns);
+            tokio::pin!(asked);
+            let answer = match tokio::time::timeout(READY_WAIT, &mut asked).await {
+                Ok(answer) => answer,
+                Err(_) => {
+                    // A window this slow doesn't hold up the others.
+                    ticket = None;
+                    asked.await
+                }
+            };
+            if let Err(e) = answer {
                 if e.is_target_gone() || e.is_disconnect() {
                     return Err(e);
                 }
                 tracing::warn!(%e, "this Steam build won't let Stellar serve theme files");
             }
+            // Steam's menus and dialogs load files through the window that
+            // opened them. One that asks for a file before that window is
+            // ready keeps going to the network, so all get ready first.
+            drop(ticket);
+            let _ = tokio::time::timeout(READY_WAIT, all_ready.closed()).await;
         }
         // The page may have finished loading before we subscribed, in which
         // case no load event will ever tell us its real title.
@@ -206,13 +251,24 @@ impl PageWorker {
             let session = self.session.clone();
             let report = self.report.clone();
             tokio::spawn(async move {
-                let js = crate::assets::probe_js(&url);
-                let mut eval = stellar_cdp::commands::runtime::Evaluate::value(js);
-                eval.await_promise = Some(true);
-                let ok = match session.call(&eval).await {
-                    Ok(r) => r.into_value().ok().and_then(|v| v.as_bool()),
-                    Err(_) => None,
+                let loads = async |tries| {
+                    let js = crate::assets::probe_js(&url, tries);
+                    let mut eval = stellar_cdp::commands::runtime::Evaluate::value(js);
+                    eval.await_promise = Some(true);
+                    match session.call(&eval).await {
+                        Ok(r) => r.into_value().ok().and_then(|v| v.as_bool()),
+                        Err(_) => None,
+                    }
                 };
+                let mut ok = loads(1).await;
+                if ok == Some(false) {
+                    // The window that opened this one has to be asked again,
+                    // and which that is isn't always known: all of them are.
+                    // The theme's links try again by themselves.
+                    let _ = report.send(Report::Unserved);
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    ok = loads(3).await;
+                }
                 let _ = report.send(Report::Probe(ok));
             });
         }
@@ -237,6 +293,13 @@ impl PageWorker {
                 }
                 PageCmd::Loaded => {
                     self.refresh_document(&desired).await?;
+                }
+                PageCmd::ServeAgain => {
+                    if let Err(e) = serve_files(&self.session, &patterns).await
+                        && (e.is_target_gone() || e.is_disconnect())
+                    {
+                        return Err(e);
+                    }
                 }
                 PageCmd::Evaluate {
                     realm,

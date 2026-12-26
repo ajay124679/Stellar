@@ -688,3 +688,64 @@ async fn dropdown_windows_grow_to_fit_a_themes_bigger_menus() {
     );
     host.shutdown().await;
 }
+
+/// Menus load files through the window that opened them. Ones already open
+/// when Stellar connects must not ask before that window is ready: they'd
+/// go to the network, and one such menu put every window on inline CSS.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn menus_already_open_get_a_themes_files() {
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    let dir = paths.themes().join("Moon-Dust-main");
+    write(
+        &dir.join("skin.json"),
+        r#"{"name": "Moon Dust", "author": "someone", "Patches": [{"MatchRegexString": "Menu$", "TargetCss": "menu.css"}]}"#,
+    );
+    write(&dir.join("menu.css"), "html { --moon-menu: 1; }");
+    Config {
+        enabled: vec!["theme:moon-dust".into()],
+        ..Config::default()
+    }
+    .save(&paths.config_file())
+    .unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, main) = kit::open_page(&test, &fixtures.url("/library")).await;
+    let mut menus = Vec::new();
+    for n in 0..8 {
+        menus.push(open_popup(&test, &main, &format!("{n} Menu"), "<p>Library</p>").await);
+    }
+
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable::default(),
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+        http: None,
+        open_window: None,
+    })
+    .unwrap();
+    for menu in &menus {
+        kit::eventually(
+            menu,
+            "getComputedStyle(document.documentElement).getPropertyValue('--moon-menu').trim()",
+            json!("1"),
+        )
+        .await;
+    }
+    // Every window's check has been and gone by now.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let logs = host.state().logs;
+    assert!(logs.iter().all(|l| l.level != "warn"), "{logs:?}");
+    host.shutdown().await;
+}

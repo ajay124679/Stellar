@@ -61,10 +61,10 @@ pub fn probe_answer() -> Asset {
 }
 
 /// Run in a window: link `url` as a stylesheet and say whether it loaded,
-/// trying a few times (the page that serves this window may still be being
+/// trying up to `tries` times (the page that serves this window may still be being
 /// attached). The link is taken out again either way. Fits in a CDP call's
 /// time limit.
-pub(crate) fn probe_js(url: &str) -> String {
+pub(crate) fn probe_js(url: &str, tries: u8) -> String {
     let url = serde_json::to_string(url).unwrap_or_default();
     format!(
         r#"(async () => {{
@@ -82,7 +82,7 @@ pub(crate) fn probe_js(url: &str) -> String {
     head.appendChild(el);
   }});
   let last = null;
-  for (let i = 0; i < 3; i++) {{
+  for (let i = 0; i < {tries}; i++) {{
     if (i) await new Promise((r) => setTimeout(r, 1000));
     last = await once();
     if (last) return true;
