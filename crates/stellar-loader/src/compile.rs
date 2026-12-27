@@ -126,6 +126,10 @@ pub fn compile_themes_with(
     }
 
     let any_theme = !themes.is_empty();
+    // Before the themes themselves, whose scripts it keeps in check.
+    if delivery == Delivery::Linked && themes.iter().any(|p| runs_scripts(p, cfg)) {
+        sets.push(steam_navigation_set());
+    }
     for (order, pkg) in themes.into_iter().enumerate() {
         let mut set = compile_theme(pkg, base_of(lib, pkg), order, delivery);
         if let Some(classes) = classes {
@@ -144,10 +148,7 @@ pub fn compile_themes_with(
         }
         if let (Some(m), Delivery::Linked) = (&pkg.millennium, delivery) {
             // Its scripts: only once the user has allowed them.
-            let allowed = cfg
-                .granted(&pkg.qualified_id())
-                .contains(&stellar_manifest::Permission::MainWorld);
-            add_millennium(&mut set, pkg, m, order, allowed);
+            add_millennium(&mut set, pkg, m, order, runs_scripts(pkg, cfg));
         }
         sets.push(set);
     }
@@ -155,6 +156,72 @@ pub fn compile_themes_with(
         sets.push(menu_fit_set());
     }
     sets
+}
+
+/// Whether `pkg` is a Millennium theme whose scripts the user has allowed.
+fn runs_scripts(pkg: &Package, cfg: &Config) -> bool {
+    pkg.millennium.as_ref().is_some_and(|m| m.has_scripts())
+        && cfg
+            .granted(&pkg.qualified_id())
+            .contains(&stellar_manifest::Permission::MainWorld)
+}
+
+/// Set id for keeping Steam's page changes Steam's own.
+pub const STEAM_NAVIGATION_SET_ID: &str = "stellar:steam-navigation";
+
+/// Theme scripts run in Steam's own world and can put themselves between a
+/// click and the page it opens, by replacing the functions of Steam's router
+/// (Aika does, to fade between pages). When such a script then waits for
+/// something that never comes, no button in Steam does anything any more,
+/// even after Stellar has stopped. So the router keeps Steam's functions:
+/// replacing them has no effect, and quietly, because an error would stop
+/// the rest of the theme's scripts. Stopping makes them plain functions again.
+///
+/// The router (`MainWindowBrowserManager.m_history`) lives in the hidden page
+/// that opened the window, and may be made after it. The functions put on it
+/// belong to that page too, so they outlive the window. If Steam renames any
+/// of this, nothing is touched.
+fn steam_navigation_set() -> InjectionSet {
+    const JS: &str = r#"(() => {
+  if (window.__stellarNavigation) return;
+  let steam = window;
+  try { for (let i = 0; i < 5 && steam.opener && steam.opener !== steam && steam.opener.document; i++) steam = steam.opener; } catch (_) {}
+  const KEEP = `
+    if (router.__stellarRestore) return;
+    const had = [];
+    Object.defineProperty(router, '__stellarRestore', { configurable: true, value() {
+      for (const [name, own] of had) if (own) Object.defineProperty(router, name, own); else delete router[name];
+      delete router.__stellarRestore;
+    } });
+    for (const name of ['push', 'replace', 'go', 'goBack', 'goForward', 'back', 'forward']) {
+      const own = Object.getOwnPropertyDescriptor(router, name), steams = router[name];
+      if (typeof steams !== 'function' || (own && !own.configurable)) continue;
+      Object.defineProperty(router, name, { configurable: true, enumerable: !!own && own.enumerable, get: () => steams, set() {} });
+      had.push([name, own]);
+    }`;
+  const router = () => { try { return steam.MainWindowBrowserManager.m_history || null; } catch (_) { return null; } };
+  let timer = 0, tries = 300;
+  const keep = () => {
+    const r = router();
+    if (r) { try { new steam.Function('router', KEEP)(r); } catch (e) { console.warn("[stellar] couldn't look after Steam's navigation:", e); } }
+    else if (tries-- > 0) timer = setTimeout(keep, 100);
+  };
+  window.__stellarNavigation = { stop() {
+    clearTimeout(timer);
+    try { const r = router(); if (r && r.__stellarRestore) r.__stellarRestore(); } catch (_) {}
+    delete window.__stellarNavigation;
+  } };
+  keep();
+})();"#;
+    InjectionSet {
+        id: STEAM_NAVIGATION_SET_ID.into(),
+        matcher: client_windows(),
+        items: vec![Injection::script("keep", JS, World::Main)],
+        teardown: Some((
+            World::Main,
+            "if (window.__stellarNavigation) window.__stellarNavigation.stop();".into(),
+        )),
+    }
 }
 
 /// Set id for fitting Steam's dropdown windows to a theme's menus.

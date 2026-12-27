@@ -749,3 +749,111 @@ async fn menus_already_open_get_a_themes_files() {
     assert!(logs.iter().all(|l| l.level != "warn"), "{logs:?}");
     host.shutdown().await;
 }
+
+/// A theme's script that takes over Steam's router and never lets a click
+/// through (as Aika's page fade does once a page change fails) must not stop
+/// Steam's buttons from working, and nothing of it may stay behind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_themes_scripts_cant_hold_up_steams_page_changes() {
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    let dir = paths.themes().join("Moon-Dust-main");
+    write(
+        &dir.join("skin.json"),
+        r#"{"name": "Moon Dust", "author": "someone", "Patches": [{"MatchRegexString": "Dialog$", "TargetJs": "main.js"}]}"#,
+    );
+    write(
+        &dir.join("main.js"),
+        "const h = window.opener.MainWindowBrowserManager.m_history;\n\
+         for (const k of ['push', 'goBack']) h[k] = () => {};\n\
+         document.documentElement.dataset.moon = 'ran';\n",
+    );
+    let mut config = Config {
+        enabled: vec!["theme:moon-dust".into()],
+        ..Config::default()
+    };
+    config.grant("theme:moon-dust", Permission::MainWorld);
+    config.save(&paths.config_file()).unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, steam) = kit::open_page(&test, &fixtures.url("/library")).await;
+    // One function of its own, one from its class: both kinds are kept.
+    kit::eval(
+        &steam,
+        "window.went = [];
+         class Router { goBack() { went.push('back'); } }
+         const router = new Router();
+         router.push = function (to) { went.push(to); };
+         window.steamsPush = router.push;
+         window.MainWindowBrowserManager = { m_history: router };
+         true",
+    )
+    .await;
+    let window = open_popup(&test, &steam, "Some Dialog", "<p>Page</p>").await;
+
+    let start = || {
+        Host::start(HostConfig {
+            paths: paths.clone(),
+            supervisor: SupervisorConfig {
+                locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+                profile: fixtures.profile(),
+                ..Default::default()
+            },
+            routes: RouteTable::default(),
+            watch: false,
+            debounce: Duration::from_millis(100),
+            steam_root: None,
+            http: None,
+            open_window: None,
+        })
+        .unwrap()
+    };
+    // Twice: quitting and coming back must work just as well.
+    for _ in 0..2 {
+        kit::eval(
+            &window,
+            "delete document.documentElement.dataset.moon; true",
+        )
+        .await;
+        let host = start();
+        kit::eventually(
+            &steam,
+            "'__stellarRestore' in MainWindowBrowserManager.m_history",
+            json!(true),
+        )
+        .await;
+        // (Modules run once per window, so only the first round runs it.)
+        if kit::eval(&window, "!window.moonRan").await == json!(true) {
+            kit::eventually(
+                &window,
+                "document.documentElement.dataset.moon || null",
+                json!("ran"),
+            )
+            .await;
+            kit::eval(&window, "window.moonRan = true").await;
+        }
+        assert_eq!(
+            kit::eval(
+                &steam,
+                "(() => { went.length = 0; const r = MainWindowBrowserManager.m_history; r.push('/library/app/1'); r.goBack(); return went.join(); })()"
+            )
+            .await,
+            json!("/library/app/1,back")
+        );
+        host.shutdown().await;
+        assert_eq!(
+            kit::eval(
+                &steam,
+                "(() => { const r = MainWindowBrowserManager.m_history, d = Object.getOwnPropertyDescriptor(r, 'push');
+                   return [d.value === steamsPush, d.writable, Object.keys(r).join(), Object.hasOwn(r, 'goBack'), '__stellarRestore' in r]; })()"
+            )
+            .await,
+            json!([true, true, "push", false, false]),
+            "Steam's own router is back as it was"
+        );
+    }
+}

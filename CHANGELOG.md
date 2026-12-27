@@ -31,6 +31,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   and stayed that way until Steam restarted. An open menu could ask for the theme's files before
   the window it belongs to was ready, and that put every window on a simpler fallback. All
   windows are now made ready first, and one that still can't load the files is tried again.
+- Steam's buttons could stop working with a theme whose scripts are allowed. Aika's scripts hold
+  back each page change to fade between pages, and one page change that failed left Steam's page
+  covered and clicks going nowhere, even after quitting Stellar. A theme's scripts can no longer
+  get between a click and the page it opens. Aika's fade between pages is off as a result.
+  Restart Steam once after updating.
 
 ## [1.5.0]
 

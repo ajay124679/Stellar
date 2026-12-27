@@ -103,6 +103,10 @@ away and its scripts wait for you: the Library shows **scripts off**, and **Allo
 (or **Trust**) turns them on. They run inside Steam's own JavaScript, as they do under
 Millennium, so only allow scripts from themes you trust.
 
+One thing they can't do is replace the functions Steam uses to change pages. A script that did
+could stop every button in Steam, so Stellar keeps Steam's own. Aika's fade between pages works
+that way, so it doesn't play.
+
 ## Updating a theme
 
 When the author of a theme in the Workshop publishes a new version, an **Update** button
