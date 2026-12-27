@@ -560,7 +560,7 @@ against, so you get a warning when that changes.
 | Quick CSS, the button in Steam | ✅ End-to-end tests, and tried on Steam's own stylesheet with Aika, SpaceTheme and no theme. The button is confirmed on Steam for Windows; Quick CSS isn't yet |
 | Plugin Workshop | ✅ Tests, plus installs from the real GitHub |
 | Control panel | ✅ Playwright: routes, toggles, permission flow, phone layout, reduced motion |
-| **A live Steam client** | ✅ **Running on Steam for Windows** (the screenshots above): the main window and its top bar, the library, game pages and Community profiles in Steam's own browser, with a Millennium theme (Aika), the Command Palette, Install Size, FACEIT Stats, Achievement Progress and, on Store pages, Price History |
+| **A live Steam client** | ✅ **Running on Steam for Windows** (the screenshots above): the main window and its top bar, the library, game pages and Community profiles in Steam's own browser, with a Millennium theme (Aika), the Command Palette, Install Size, FACEIT Stats, Achievement Progress, Refund Countdown and, on Store pages, Price History |
 | Friends list, Big Picture, the sign-in and loading windows | ⚠️ Not yet confirmed on a live client. Their window titles and routes are configurable, so a Steam update that renames them is fixed in settings, not code |
 
 If something doesn't show in your Steam, `stellar targets` lists the windows Stellar can
