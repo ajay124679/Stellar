@@ -47,7 +47,7 @@ can't break your install. Quit Stellar and Steam is exactly as it was.
 * **Always on.** Closing the window leaves Stellar running in the background, and it can
   start when you sign in. It notices Steam within about a second, so windows are themed as
   they open.
-* **Plugins that ask first.** Twelve come with Stellar (Command Palette, Library Tools, Playtime
+* **Plugins that ask first.** Thirteen come with Stellar (Command Palette, Library Tools, Playtime
   Stats, ProtonDB and more), and the Workshop lists reviewed ones by other people. Each runs
   in its own isolated JavaScript world, and can't use the internet, your cookies or Steam's
   own code unless you allow it.
@@ -223,6 +223,7 @@ Those are marked *not reviewed*, so only add ones whose author you trust. Made o
 | **Playtime Stats** | none | Hours per day, week and month, and what you played most, in a pill on the library. Steam keeps only totals, so the history starts the day you turn it on. Stays on your PC |
 | **ProtonDB** | none | On a game's page: how well it runs on Linux and Steam Deck, from [ProtonDB](https://www.protondb.com) |
 | **Achievement Progress** | none | How far you are through a game's achievements, on its page, with your latest and the easiest left to get (hidden ones stay secret). On the library, the games you're closest to finishing. Read from what Steam already keeps on your PC: it can't unlock anything and sends nothing |
+| **Refund Countdown** | none | On a game's page: how long you can still refund it, by [Steam's 14-day, 2-hour rule](https://store.steampowered.com/steam_refunds/): "9 days to refund, 1 h 12 m of play left". On the library, every game you could still refund, soonest first. It only counts: it never asks for a refund, and Steam decides each one |
 | **Price History** | none | On a game's Store page: the lowest price it has ever had and when, and which shop is cheapest now. US prices from [CheapShark](https://www.cheapshark.com), which follows Steam and other official shops. Allow its `web` permission in the Library first |
 | **HowLongToBeat** | none | On a game's page: how long the main story, extras and 100% take, from [HowLongToBeat](https://howlongtobeat.com). Games are matched through [Wikidata](https://www.wikidata.org/wiki/Property:P2816), so ones it doesn't list show nothing |
 | **Break Reminder** | none | A gentle nudge after 30, 45, 60 or 90 minutes. Resets after a real break |
@@ -409,7 +410,7 @@ what it needs in its manifest. Everything is enforced at runtime:
 |---|---|---|
 | `dom-read`, `dom-write` | normal | Read and change Steam's page |
 | `storage` | normal | `stellar.storage` |
-| `library` | normal | `stellar.steam`: your games, their sizes, playtime and achievements, read-only from Steam's files on this PC |
+| `library` | normal | `stellar.steam`: your games, their sizes, playtime, achievements and purchase dates, read-only from Steam on this PC |
 | `network` | elevated | `fetch` and friends (blocked otherwise), and `stellar.net.get` |
 | `cookies` | **sensitive** | `document.cookie`. **Blocked until you run `stellar grant`** |
 | `main-world` | **sensitive** | Run alongside Steam's own JavaScript. **Blocked until granted** |
@@ -551,7 +552,7 @@ against, so you get a warning when that changes.
 | Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
 | Manifests, hot reload, theme switching | ✅ End-to-end tests |
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
-| SpaceTheme and the twelve plugins | ✅ End-to-end tests, with ProtonDB, Wikidata, HowLongToBeat and CheapShark played by stand-ins. ProtonDB, Wikidata and CheapShark were also checked live, and Price History on copies of real Store pages; HowLongToBeat's own pages weren't. Price History and Achievement Progress are confirmed on Steam for Windows; Library Tools, Playtime Stats, ProtonDB and HowLongToBeat aren't yet |
+| SpaceTheme and the thirteen plugins | ✅ End-to-end tests, with ProtonDB, Wikidata, HowLongToBeat and CheapShark played by stand-ins. ProtonDB, Wikidata and CheapShark were also checked live, and Price History on copies of real Store pages; HowLongToBeat's own pages weren't. Price History and Achievement Progress are confirmed on Steam for Windows; Refund Countdown, Library Tools, Playtime Stats, ProtonDB and HowLongToBeat aren't yet |
 | CLI and local API | ✅ Integration tests against the real binary |
 | Quick CSS, the button in Steam | ✅ End-to-end tests, and tried on Steam's own stylesheet with Aika, SpaceTheme and no theme. The button is confirmed on Steam for Windows; Quick CSS isn't yet |
 | Plugin Workshop | ✅ Tests, plus installs from the real GitHub |

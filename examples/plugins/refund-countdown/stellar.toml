@@ -1,0 +1,16 @@
+manifest = 1
+id = "refund-countdown"
+kind = "plugin"
+name = "Refund Countdown"
+version = "1.0.0"
+authors = ["Stellar contributors"]
+description = "How long you can still refund a game: the days left and the play time left, on its library page, by Steam's 14-day, 2-hour rule. In the library, every game you could still refund. It only counts: it never asks Steam for a refund, and sends nothing anywhere."
+license = "MIT"
+permissions = ["dom-write", "library"]
+
+[compat]
+stellar = ">=1.7, <2"
+
+[[inject]]
+targets = ["main-window"]
+js = ["refund.js"]

@@ -126,7 +126,7 @@ const RULES: &[Rule] = &[
         needle: "stellar.steam",
         api: "stellar.steam",
         needs: Some(Permission::Library),
-        note: "read-only: your games, their sizes, playtime and achievements",
+        note: "read-only: your games, their sizes, playtime, achievements and purchase dates",
     },
     Rule {
         needle: "stellar.ui",

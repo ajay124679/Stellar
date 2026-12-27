@@ -50,6 +50,9 @@ pub(crate) enum Job {
     Games(Option<PathBuf>),
     /// One game's achievements, or with no game, every game's progress.
     Achievements(Option<PathBuf>, Option<u32>),
+    /// When one game, or every recent one, was bought. Asked of Steam's own
+    /// window, so the host does this one itself.
+    Purchases(Option<u32>),
 }
 
 impl Job {
@@ -73,6 +76,7 @@ impl Job {
                 }
                 .map_err(|e| e.to_string())
             }
+            Self::Purchases(_) => Ok(Value::Null),
         }
     }
 }
@@ -192,6 +196,23 @@ pub(crate) fn handle(
                         reply: None,
                         log: None,
                         job: Some((call.id, job)),
+                    };
+                }
+                Err(e) => Err(e),
+            }
+        }
+        op @ ("steam.purchase" | "steam.recentPurchases") => {
+            let app_id = need(Permission::Library).and_then(|()| {
+                (op == "steam.purchase")
+                    .then(|| app_id(op, &call.args))
+                    .transpose()
+            });
+            match app_id {
+                Ok(id) => {
+                    return Outcome {
+                        reply: None,
+                        log: None,
+                        job: Some((call.id, Job::Purchases(id))),
                     };
                 }
                 Err(e) => Err(e),
@@ -429,7 +450,12 @@ mod tests {
             let payload = json!({ "id": 1, "op": op, "args": args }).to_string();
             handle("x", perms, &payload, &mut st, None)
         };
-        for op in ["steam.achievements", "steam.achievementProgress"] {
+        for op in [
+            "steam.achievements",
+            "steam.achievementProgress",
+            "steam.purchase",
+            "steam.recentPurchases",
+        ] {
             let out = call(op, json!({ "appId": 620 }), &[Permission::DomWrite]);
             assert!(out.job.is_none());
             let err = out.reply.unwrap().1.unwrap_err();

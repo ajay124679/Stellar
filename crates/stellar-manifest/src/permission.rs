@@ -86,7 +86,7 @@ impl Permission {
             Self::DomWrite => "change what Steam windows display",
             Self::Storage => "save its own settings through Stellar",
             Self::Library => {
-                "see your games, how long and when you played them, and how much disk space they use (read-only, from Steam's files on this PC)"
+                "see your games: when you bought and played them, for how long, your achievements, and the disk space they use (read-only, from Steam on this PC)"
             }
             Self::Network => "send and receive data over the internet from inside Steam",
             Self::Cookies => "read cookies of Steam pages, which can include session credentials",

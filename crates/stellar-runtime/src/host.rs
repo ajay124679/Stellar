@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::Value;
 use stellar_core::cdp::TargetId;
 use stellar_core::{
-    PageEvent, Realm, Status, Supervisor, SupervisorConfig, SupervisorHandle, World,
+    PageEvent, PageKind, Realm, Status, Supervisor, SupervisorConfig, SupervisorHandle, World,
 };
 use stellar_loader::{
     Changed, Config, Delivery, Library, LoadError, Paths, QuickArea, QuickCss, compile_themes_with,
@@ -28,6 +28,7 @@ use crate::bridge;
 use crate::compile::{BindingTokens, PluginStatus, RouteTable, compile_plugins, plugin_world};
 use crate::menu::{self, MenuOp};
 use crate::net::HttpOverride;
+use crate::purchases;
 use crate::scan::Finding;
 use crate::storage::PluginStorage;
 
@@ -950,14 +951,33 @@ impl Loop {
                                 return;
                             }
                         },
-                        bridge::Job::Games(_) | bridge::Job::Achievements(..) => None,
+                        bridge::Job::Games(_)
+                        | bridge::Job::Achievements(..)
+                        | bridge::Job::Purchases(_) => None,
                     };
+                    let in_steam = self
+                        .sup
+                        .status()
+                        .page(&target_id)
+                        .is_some_and(|p| p.kind != PageKind::Web);
                     let sup = self.sup.clone();
                     let over = self.cfg.http.clone();
                     tokio::spawn(async move {
-                        let result = tokio::task::spawn_blocking(move || job.run(over.as_ref()))
-                            .await
-                            .unwrap_or_else(|_| Err("the request failed".into()));
+                        let result = if let bridge::Job::Purchases(app_id) = job {
+                            // Steam's own windows only, never a web page.
+                            let asked = if in_steam {
+                                sup.evaluate(&target_id, World::Main, purchases::expression(app_id))
+                                    .await
+                            } else {
+                                Ok(Value::Null)
+                            };
+                            // Steam changed, or is still starting: not known.
+                            Ok(purchases::read(asked.unwrap_or(Value::Null), app_id))
+                        } else {
+                            tokio::task::spawn_blocking(move || job.run(over.as_ref()))
+                                .await
+                                .unwrap_or_else(|_| Err("the request failed".into()))
+                        };
                         drop(slot);
                         let _ = sup
                             .evaluate(

@@ -446,11 +446,21 @@ const sdk = Object.freeze({
     achievements: (appId) => send('steam.achievements', { appId: Number(appId) }),
     /** Unlocked and total for every game Steam has counted. */
     achievementProgress: () => send('steam.achievementProgress', {}),
+    /** When a game was bought and how long it's been played, or null. */
+    purchase: (appId) => send('steam.purchase', { appId: Number(appId) }),
+    /** The same for every game bought or released in the last 30 days. */
+    recentPurchases: () => send('steam.recentPurchases', {}),
     /** Goes to a game's library page; only from a click or key press. */
     showGame: (appId) => {
       if (!has('library')) throw new Error(tag + ' showGame requires the "library" permission');
       if (!(Number(appId) > 0)) throw new Error(tag + ' showGame needs a numeric appId');
       steamLink('showGame', 'steam://nav/games/details/' + Number(appId));
+    },
+    /** Opens Steam Support's page about a game, in Steam; only from a click or key press. */
+    showSupport: (appId) => {
+      if (!has('library')) throw new Error(tag + ' showSupport requires the "library" permission');
+      if (!(Number(appId) > 0)) throw new Error(tag + ' showSupport needs a numeric appId');
+      steamLink('showSupport', 'steam://url/HelpAppPage/' + Number(appId));
     },
     /** Opens the game's folder; only in response to a click or key press. */
     openInstallFolder: (appId) => (navigator.userActivation && !navigator.userActivation.isActive)

@@ -21,6 +21,7 @@ mod host;
 mod library;
 mod menu;
 mod net;
+mod purchases;
 pub mod scan;
 mod storage;
 mod theme_files;

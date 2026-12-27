@@ -3,6 +3,25 @@
 Notable changes to Stellar. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.7.0]
+
+### Added
+
+- **Refund Countdown**: how long you can still refund a game, on its library page, by Steam's
+  14-day, 2-hour rule: "9 days to refund, 1 h 12 m of play left". It turns amber when little is
+  left, starts the 14 days at release for games bought early, and goes away once a refund no
+  longer fits the rule. On the library, every game you could still refund, soonest first. It
+  only counts, and links to Steam Support: it never asks for a refund, and Steam decides each
+  one.
+- For plugin authors: `stellar.steam.purchase()`, `stellar.steam.recentPurchases()` and
+  `stellar.steam.showSupport()`. See [docs/PLUGINS.md](docs/PLUGINS.md).
+
+### Changed
+
+- **The `library` permission now covers when you bought a game**, for plugins that use it.
+  Still read-only and never sent anywhere by Stellar, with no price, payment or account name.
+  Its description in the panel says so.
+
 ## [1.6.0]
 
 ### Added

@@ -223,7 +223,7 @@ async fn all_examples_work_together() {
     kit::eventually(
         &page,
         "document.querySelectorAll('[data-stellar-plugin]').length",
-        json!(10),
+        json!(11),
     )
     .await;
 
@@ -446,6 +446,218 @@ async fn all_examples_work_together() {
         json!(false),
     )
     .await;
+    host.shutdown().await;
+}
+
+/// Steam's own record of a game, in the window that opened the library's.
+/// `days` ago bought; `over` changes the rest.
+fn steam_app(id: u32, days: f64, over: &str) -> String {
+    format!(
+        "(() => {{ const now = Date.now() / 1000; \
+         const app = Object.assign({{ appid: {id}, display_name: 'Game {id}', app_type: 1, \
+           rt_purchased_time: Math.floor(now - {days} * 86400), rt_steam_release_date: 1500000000, \
+           minutes_playtime_forever: 48, visible_in_game_list: true, subscribed_to: true, \
+           local_per_client_data: {{ display_status: 11 }}, \
+           details: {{ bIsFreeApp: false }} }}, {over}); \
+         window.opener = window.opener || {{ appStore: {{ m_mapApps: new Map() }}, \
+           appDetailsStore: {{ m_mapAppData: new Map() }} }}; \
+         window.opener.appDetailsStore.m_mapAppData.set({id}, {{ details: app.details }}); \
+         window.opener.appStore.m_mapApps.set({id}, app); return true; }})()"
+    )
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn refund_countdown_follows_steams_rule() {
+    let _serial = SERIAL.lock().await;
+    let chrome = require_chrome!();
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    paths.ensure().unwrap();
+    copy_dir(
+        &examples().join("plugins/refund-countdown"),
+        &paths.home.join("plugins/refund-countdown"),
+    );
+    Config {
+        enabled: vec!["plugin:refund-countdown".into()],
+        ..Config::default()
+    }
+    .save(&paths.config_file())
+    .unwrap();
+
+    let fixtures = Fixtures::start().await;
+    let browser = Browser::launch(&chrome, 0, kit::STEAM_UA).await;
+    let test = browser.connect().await;
+    let (_id, page) = kit::open_page(&test, &fixtures.url("/library/app/1")).await;
+    // Bought 4½ days ago, played 48 minutes and then a little more: Steam's
+    // own count is ahead of its library's.
+    kit::eval(&page, &steam_app(730, 4.5, "{}")).await;
+    kit::eval(&page, "window.opener.SteamClient = { Apps: { GetPlaytime: async () => ({ nPlaytimeForever: window.live || 0 }) } }; window.live = 50; true").await;
+
+    let host = Host::start(HostConfig {
+        paths: paths.clone(),
+        supervisor: SupervisorConfig {
+            locator: LocatorConfig::direct(browser.addr, IdentityPolicy::Steam),
+            profile: fixtures.profile(),
+            ..Default::default()
+        },
+        routes: RouteTable {
+            library: "/library".into(),
+            game: r"/library/app/(\d+)".into(),
+        },
+        watch: false,
+        debounce: Duration::from_millis(100),
+        steam_root: None,
+        open_window: None,
+        http: None,
+    })
+    .unwrap();
+
+    let root = "document.querySelector('[data-stellar-plugin=\"refund-countdown\"]')";
+    let pill = format!(
+        "(() => {{ const p = {root}; return !p ? 'none' : p.hidden ? null : \
+         [...p.shadowRoot.querySelectorAll('.main, .sub')].map((e) => e.textContent); }})()"
+    );
+    let soon = format!("{root}.shadowRoot.querySelector('.pill').classList.contains('soon')");
+    let go = |path: &str| format!("history.pushState({{}}, '', '{path}'); true");
+
+    kit::eventually(&page, &pill, Value::Null).await; // app 1 isn't theirs
+    kit::eval(&page, &go("/library/app/730")).await;
+    kit::eventually(
+        &page,
+        &pill,
+        json!(["9 days to refund", "1 h 10 m of play left"]),
+    )
+    .await;
+    assert_eq!(kit::eval(&page, &soon).await, json!(false));
+    let card = kit::eval(
+        &page,
+        &format!("{root}.shadowRoot.querySelector('.card').textContent"),
+    )
+    .await;
+    let card = card.as_str().unwrap();
+    for part in [
+        "9 days left",
+        "Until ",
+        "1 h 10 m left",
+        "50 min of 2 h played",
+        "Steam decides each request",
+        "Open Steam Support",
+    ] {
+        assert!(card.contains(part), "{part:?} in {card}");
+    }
+    // Back from playing: the count goes on.
+    kit::eval(
+        &page,
+        "window.live = 95; window.dispatchEvent(new Event('focus')); true",
+    )
+    .await;
+    kit::eventually(
+        &page,
+        &pill,
+        json!(["9 days to refund", "25 min of play left"]),
+    )
+    .await;
+    assert_eq!(kit::eval(&page, &soon).await, json!(true));
+    // …to its end, on the page that's open.
+    kit::eval(
+        &page,
+        "window.live = 120; window.dispatchEvent(new Event('focus')); true",
+    )
+    .await;
+    kit::eventually(&page, &pill, Value::Null).await;
+    kit::eval(&page, "window.live = 0; true").await;
+    kit::eval(&page, &go("/library/app/1")).await;
+
+    // Each case on a page of its own. `null`: nothing to count, no pill.
+    let cases = [
+        (
+            13.5,
+            "{}",
+            json!(["11 hours to refund", "1 h 12 m of play left"]),
+        ),
+        // Early access and pre-orders: 14 days from release.
+        (
+            40.0,
+            "{ rt_steam_release_date: now - 2.5 * 86400, minutes_playtime_forever: 0 }",
+            json!(["11 days to refund", "2 h of play left"]),
+        ),
+        (
+            60.0,
+            "{ rt_steam_release_date: 0, minutes_playtime_forever: 0, local_per_client_data: { display_status: 13 } }",
+            json!(["Refundable", "not out yet"]),
+        ),
+        (14.1, "{}", Value::Null),
+        (1.0, "{ minutes_playtime_forever: 120 }", Value::Null),
+        (1.0, "{ owner_account_id: 7 }", Value::Null), // family sharing
+        (1.0, "{ subscribed_to: false }", Value::Null),
+        (1.0, "{ app_type: 8 }", Value::Null), // a demo
+        (1.0, "{ details: { bIsFreeApp: true } }", Value::Null),
+        (
+            1.0,
+            "{ details: undefined, BHasStoreTag: (t) => t === 113 }",
+            Value::Null,
+        ), // free
+        // Steam never says whether it is free: shown after a moment.
+        (
+            3.5,
+            "{ details: undefined }",
+            json!(["10 days to refund", "1 h 12 m of play left"]),
+        ),
+        (1.0, "{ rt_purchased_time: undefined }", Value::Null),
+    ];
+    for (i, (days, over, want)) in cases.iter().enumerate() {
+        let id = 1000 + u32::try_from(i).unwrap();
+        kit::eval(&page, &steam_app(id, *days, over)).await;
+        // From a page that has a pill, so that none is an answer.
+        kit::eval(&page, &go("/library/app/730")).await;
+        kit::eventually(
+            &page,
+            &pill,
+            json!(["9 days to refund", "1 h 12 m of play left"]),
+        )
+        .await;
+        kit::eval(&page, &go(&format!("/library/app/{id}"))).await;
+        if want.is_null() {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            assert_eq!(kit::eval(&page, &pill).await, Value::Null, "{over}");
+        } else {
+            kit::eventually(&page, &pill, want.clone()).await;
+        }
+    }
+
+    // The library: what can still go back, soonest first.
+    kit::eval(&page, &go("/library")).await;
+    kit::eventually(
+        &page,
+        &pill,
+        json!(["5 refundable", "first ends in 11 hours"]),
+    )
+    .await;
+    let names =
+        format!("[...{root}.shadowRoot.querySelectorAll('.name')].map((e) => e.textContent)");
+    assert_eq!(
+        kit::eval(&page, &names).await,
+        json!([
+            "Game 1000",
+            "Game 730",
+            "Game 1010",
+            "Game 1001",
+            "Game 1002"
+        ])
+    );
+
+    // Steam changed and nothing is where it was: no pill, and no errors.
+    kit::eval(&page, "window.opener.appStore = {}; true").await;
+    kit::eval(&page, &go("/library/app/730")).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(kit::eval(&page, &pill).await, Value::Null);
+    let logs: Vec<_> = host
+        .state()
+        .logs
+        .into_iter()
+        .filter(|l| l.source.contains("refund") || l.level == "error")
+        .collect();
+    assert!(logs.is_empty(), "{logs:#?}");
     host.shutdown().await;
 }
 

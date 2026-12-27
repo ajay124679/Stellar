@@ -72,6 +72,10 @@ await stellar.steam.achievements(appId)         // null when Steam has none stor
   // → { appId, unlocked, total, list: [{ id, name, description, hidden,
   //     unlocked, unlockedAt, percent }] }
 await stellar.steam.achievementProgress()       // → [{ appId, unlocked, total }], every game counted
+await stellar.steam.purchase(appId)             // null when Steam doesn't say (needs "library")
+  // → { appId, name, purchasedAt, releasedAt, unreleased, playtimeMinutes, running, free }
+await stellar.steam.recentPurchases()           // → [the same], bought or released in the last 30 days
+stellar.steam.showSupport(appId)                // Steam Support's page about it; only from a click or key press
 stellar.steam.showGame(appId)                   // its library page; only from a click or key press
 await stellar.steam.openInstallFolder(appId)    // only from a click or key press; true if opened
 
@@ -89,7 +93,7 @@ Every `on*` returns an unsubscribe function. Handlers registered after the page 
 still receive the current page once, so plugins behave the same whether they load before
 or after Steam.
 
-**`stellar.steam` is read-only and local.** It reads the files Steam keeps on disk
+**`stellar.steam` is read-only and local.** Except for purchase dates (below), it reads the files Steam keeps on disk
 (`libraryfolders.vdf`, each game's `appmanifest_<id>.acf`, Workshop manifests, and the
 shader cache folder) and never talks to Steam or Valve's servers. It gives you sizes, a
 drive letter and a folder *name*, never a full path, since paths can contain the user's
@@ -111,6 +115,16 @@ null. Don't show the text of one that is `hidden` and still locked. Steam stores
 the game's library page has loaded, so ask again a few seconds after the first null. The files
 aren't documented (`userdata/<account>/config/librarycache` and `appcache/stats`): if Steam
 changes them, what can't be read is left out.
+
+**`stellar.steam.purchase()`** is the one thing here that doesn't come from a file:
+Steam has purchase dates in the memory of its library window, so Stellar asks that window with a fixed, read-only
+script ([`purchases.js`](../crates/stellar-runtime/src/purchases.js)). Nothing is sent to
+Valve, and there's no price, payment or receipt in the answer. `purchasedAt` is when the game
+joined the account, in Unix seconds, so a key or a gift has one too. `releasedAt` is 0 when
+Steam has no date, `unreleased` means it was bought ahead and can't be played yet, and `free`
+is null when Steam hasn't said. Games borrowed through Steam Family, demos and soundtracks
+are left out. The names it reads are Steam's own and undocumented: if an update changes them,
+the answer is null, so treat null as "don't know".
 
 **`stellar.ui.pill`** adds a small label to the row on a game's banner, or to the corner of
 the library, next to other plugins' pills and in the theme's colours:

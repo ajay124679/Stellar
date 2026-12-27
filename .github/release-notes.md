@@ -12,7 +12,8 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 
 ## What's in {{VERSION}}
 
-- **Price History**: on a game's Store page, the lowest price it has ever had and which shop is cheapest now, so you know whether to buy or wait. US prices from CheapShark. Allow its `web` permission in the Library first.
+- **Refund Countdown**: how long you can still refund a game, by Steam's 14-day, 2-hour rule: the days and the play time left, on its library page, and a list of everything still refundable on your library. It only counts; Steam decides each refund. Turn it on in the Library.
+- From 1.6.0: **Price History**: on a game's Store page, the lowest price it has ever had and which shop is cheapest now, so you know whether to buy or wait. US prices from CheapShark. Allow its `web` permission in the Library first.
 - **Achievement Progress**: how close you are to 100%, with the easiest achievements left, and the games you've nearly finished.
 - **Steam's buttons always work**: a theme's scripts can no longer hold back page changes. Restart Steam once after updating.
 - **Themes load fully** when Steam was already open: before, parts could be missing until Steam restarted.
@@ -25,8 +26,8 @@ Prefer no installer? `Stellar-{{VERSION}}-windows-x64.zip` holds the same two pr
 - Upgrading? The old looks and Theme Tuner are switched off and kept in your `backups` folder, not deleted.
 - From 1.0.7: FACEIT Stats works on Community profiles (allow its `web` permission in **Trust**).
 - From 1.0.4–1.0.6: Millennium themes like Aika style the library, top bar, menus and dialogs on current Steam builds; plugins recognise game pages; dropdowns grow to fit themed menus; faster rescans.
-- Stellar runs in the background and starts when you sign in; *Steam starts ready* means no launch flag; twelve plugins, all sandboxed.
+- Stellar runs in the background and starts when you sign in; *Steam starts ready* means no launch flag; thirteen plugins, all sandboxed.
 
 See [CHANGELOG.md](https://github.com/ajay124679/Stellar/blob/HEAD/CHANGELOG.md) for the details.
 
-The two new plugins, the button in Steam and Quick CSS haven't been confirmed on many PCs yet. If something looks off, a [Steam compatibility report](https://github.com/ajay124679/Stellar/issues/new?template=steam_report.yml) helps a lot.
+Refund Countdown and Quick CSS haven't been confirmed on many PCs yet. If something looks off, a [Steam compatibility report](https://github.com/ajay124679/Stellar/issues/new?template=steam_report.yml) helps a lot.
