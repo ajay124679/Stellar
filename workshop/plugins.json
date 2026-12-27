@@ -2,6 +2,28 @@
   "about": "Stellar's plugin Workshop. Each entry names the exact commit that was reviewed. How to add yours: docs/MAKE-AND-SHARE.md",
   "plugins": [
     {
+      "id": "refund-countdown",
+      "repo": "ajay124679/Stellar",
+      "path": "examples/plugins/refund-countdown",
+      "commit": "15bbdd1419166c413f0d798a575a90b61599f048",
+      "name": "Refund Countdown",
+      "author": "Stellar",
+      "description": "How long you can still refund a game, by Steam's 14-day, 2-hour rule. Read only.",
+      "version": "1.0.0",
+      "permissions": [
+        "dom-write",
+        "library"
+      ],
+      "tags": [
+        "games",
+        "refunds",
+        "playtime"
+      ],
+      "stellar": ">=1.7, <2",
+      "license": "MIT",
+      "updated": "2026-12-27"
+    },
+    {
       "id": "price-history",
       "repo": "ajay124679/Stellar",
       "path": "examples/plugins/price-history",
