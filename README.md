@@ -232,6 +232,9 @@ Those are marked *not reviewed*, so only add ones whose author you trust. Made o
 <img src="docs/media/example-price-history.webp" alt="Price History above the buy box on Cyberpunk 2077's Store page in the Aika theme: lowest ever $17.99 on 17 June 2026, best price now $17.99 at Steam and GOG, marked Lowest price ever, right now">
 <p align="center"><sub><b>Price History</b> on a Store page, in Aika. Rendered on a copy of the real page, not in the Steam client</sub></p>
 
+<img src="docs/media/example-refund-countdown.webp" alt="Refund Countdown in the Aika theme. On a game's page: 9 days and 1 hour 12 minutes of play left, with a button to Steam Support. On the library: four games still refundable, the first with 33 hours left, in amber">
+<p align="center"><sub><b>Refund Countdown</b> on a game's page and on the library, in Aika. Rendered with made-up games, not in the Steam client</sub></p>
+
 ## Quick CSS
 
 Quick CSS is for small changes of your own: hide a shelf, swap the font, round the covers.
@@ -552,7 +555,7 @@ against, so you get a warning when that changes.
 | Connection, injection, reloads and restarts | ✅ End-to-end tests against real Chromium |
 | Manifests, hot reload, theme switching | ✅ End-to-end tests |
 | Plugin sandbox, SDK, permissions | ✅ End-to-end tests; the guards are mutation-tested |
-| SpaceTheme and the thirteen plugins | ✅ End-to-end tests, with ProtonDB, Wikidata, HowLongToBeat and CheapShark played by stand-ins. ProtonDB, Wikidata and CheapShark were also checked live, and Price History on copies of real Store pages; HowLongToBeat's own pages weren't. Price History and Achievement Progress are confirmed on Steam for Windows; Refund Countdown, Library Tools, Playtime Stats, ProtonDB and HowLongToBeat aren't yet |
+| SpaceTheme and the thirteen plugins | ✅ End-to-end tests, with ProtonDB, Wikidata, HowLongToBeat and CheapShark played by stand-ins. ProtonDB, Wikidata and CheapShark were also checked live, and Price History on copies of real Store pages; HowLongToBeat's own pages weren't. Price History, Achievement Progress and Refund Countdown are confirmed on Steam for Windows; Library Tools, Playtime Stats, ProtonDB and HowLongToBeat aren't yet |
 | CLI and local API | ✅ Integration tests against the real binary |
 | Quick CSS, the button in Steam | ✅ End-to-end tests, and tried on Steam's own stylesheet with Aika, SpaceTheme and no theme. The button is confirmed on Steam for Windows; Quick CSS isn't yet |
 | Plugin Workshop | ✅ Tests, plus installs from the real GitHub |
